@@ -456,7 +456,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               </div>
             </div>
           )}
-          {onConvertToBooking && (
+          {onConvertToBooking && !isUpNext && (
             <Button
               type="button"
               variant="outline"

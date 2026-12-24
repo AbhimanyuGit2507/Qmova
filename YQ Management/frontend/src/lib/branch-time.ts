@@ -15,6 +15,22 @@ function safeZone(tz?: string | null): string | undefined {
   }
 }
 
+/** "Johannesburg" rather than "Africa/Johannesburg". */
+export const zoneCity = (tz?: string | null) => (tz ?? '').split('/').pop()!.replace(/_/g, ' ');
+
+/** True when the branch clock differs from this device's, so it is worth saying. */
+export function isOtherZone(tz?: string | null, at = new Date()): boolean {
+  const zone = safeZone(tz);
+  return Boolean(zone) && zoneOffset(at, zone!) !== -at.getTimezoneOffset();
+}
+
+/** Every time zone, always including the one already chosen (browsers leave UTC out). */
+export function timeZoneOptions(current?: string | null): string[] {
+  const zones =
+    (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+  return current && !zones.includes(current) ? [current, ...zones] : zones;
+}
+
 export function formatBranchTime(
   date: Date | string | number,
   tz?: string | null,

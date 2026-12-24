@@ -60,8 +60,14 @@ describe('PermissionsGuard', () => {
       ForbiddenException,
     );
     await expect(guard.canActivate(context)).rejects.toThrow(
-      /You do not have permission/,
+      /Ask an owner or admin/,
     );
+  });
+
+  it('names the permission to turn on, in the words the owner sees', async () => {
+    reflector.getAllAndOverride.mockReturnValue('payments:record');
+    const context = createMockContext({ role: Role.STAFF, allowedPages: [] });
+    await expect(guard.canActivate(context)).rejects.toThrow(/"Take payments"/);
   });
 
   it('should allow MANAGER if required page is in allowedPages', async () => {

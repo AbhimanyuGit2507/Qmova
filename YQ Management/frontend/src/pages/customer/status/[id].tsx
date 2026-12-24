@@ -40,6 +40,7 @@ import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
 import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { formatMinorCurrency, ticketTotalCents } from '@/lib/currency';
 import { formatBranchTime } from '@/lib/branch-time';
+import { customerTax } from '@/lib/tax-defaults';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -1549,9 +1550,7 @@ export default function CustomerLiveStatus() {
               latestPayment?.method ||
               (isPaid ? tr('Paid') : tr('Pay at Counter'));
 
-            const defaultTaxRate = currency.toUpperCase() === 'ZAR' ? 15 : currency.toUpperCase() === 'GBP' ? 20 : currency.toUpperCase() === 'EUR' ? 20 : currency.toUpperCase() === 'INR' ? 18 : 0;
-            const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
-            const isTaxInclusive = tenant?.taxConfig?.taxInclusive !== undefined ? Boolean(tenant.taxConfig.taxInclusive) : (currency.toUpperCase() === 'ZAR');
+            const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
             const computedSubtotal = invoice?.subtotal ?? (taxRate > 0 ? (isTaxInclusive ? Math.round(amountCents / (1 + taxRate / 100)) : amountCents) : amountCents);
             const computedTax = invoice?.totalTax ?? (taxRate > 0 ? (isTaxInclusive ? (amountCents - computedSubtotal) : Math.round(amountCents * (taxRate / 100))) : 0);
 

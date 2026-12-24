@@ -41,15 +41,16 @@ export class InvitationController {
     req: AuthenticatedRequest,
     body: CreateInvitationDto,
   ): CreateInvitationDto {
+    const role = resolveInviteRole(body.role, req.user.role);
     return {
       ...body,
-      role: resolveInviteRole(body.role, req.user.role),
+      role,
       allowedLocationIds: resolveInviteLocations(
         body.allowedLocationIds,
         req.user.allowedLocationIds,
         req.user.role,
       ),
-      allowedPages: resolveInvitePages(body.allowedPages, req.user),
+      allowedPages: resolveInvitePages(body.allowedPages, req.user, role),
     };
   }
 
@@ -118,6 +119,7 @@ export class InvitationController {
     const invitation = await this.invitationService.createJoinCode(
       req.user.tenantId,
       role,
+      resolveInvitePages(undefined, req.user, role),
     );
     return { success: true, invitation };
   }

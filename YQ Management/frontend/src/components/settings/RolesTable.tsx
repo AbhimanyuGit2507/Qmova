@@ -65,8 +65,8 @@ const FEATURE_MATRIX: FeatureRow[] = [
   {
     category: 'Analytics & Reports',
     features: [
-      { label: 'View operational analytics', owner: true, admin: true, manager: true, staff: false },
-      { label: 'Export reports', owner: true, admin: true, manager: true, staff: false },
+      { label: 'View operational analytics', owner: true, admin: true, manager: 'partial', staff: false },
+      { label: 'Export reports', owner: true, admin: true, manager: 'partial', staff: false },
       { label: 'View revenue analytics', owner: true, admin: true, manager: false, staff: false },
     ],
   },

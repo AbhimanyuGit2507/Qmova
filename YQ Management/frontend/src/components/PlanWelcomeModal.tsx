@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect } from 'react';
 import {
   Zap,
   CheckCircle2,
@@ -16,7 +16,6 @@ import {
   Crown,
 } from 'lucide-react';
 import Link from 'next/link';
-import Confetti from 'react-confetti';
 import { usePlan } from '../hooks/usePlan';
 import { planWelcomeStorageKey } from '../lib/onboarding-queue';
 import {
@@ -46,26 +45,18 @@ const FEATURE_DISPLAY: Record<
   textToSpeech: { icon: Globe, label: 'TV Text-to-Speech' },
 };
 
-function onResize(notify: () => void) {
-  window.addEventListener('resize', notify);
-  return () => window.removeEventListener('resize', notify);
-}
-
 /**
  * Plan welcome dialog mounted by AdminLayout's onboarding queue.
  */
 export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
   const plan = usePlan();
-  const width = useSyncExternalStore(onResize, () => window.innerWidth, () => 1200);
-  const height = useSyncExternalStore(onResize, () => window.innerHeight, () => 800);
-  const windowDimensions = { width, height };
 
-  const dismiss = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(planWelcomeStorageKey(plan.planName, plan.status), '1');
-    }
-    if (onDismiss) onDismiss();
-  };
+  // Seen once is enough: opening another page must not bring it back.
+  useEffect(() => {
+    localStorage.setItem(planWelcomeStorageKey(plan.planName, plan.status), '1');
+  }, [plan.planName, plan.status]);
+
+  const dismiss = () => onDismiss?.();
 
   const displayPlan = plan.isTrialActive ? 'Free Trial' : plan.planName || 'Starter';
 
@@ -76,16 +67,6 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
 
   return (
     <>
-      <Confetti
-        width={windowDimensions.width}
-        height={windowDimensions.height}
-        recycle={false}
-        numberOfPieces={220}
-        gravity={0.16}
-        colors={['#1571FF', '#10B981', '#F59E0B', '#64748B']}
-        style={{ zIndex: 100000, pointerEvents: 'none', position: 'fixed', inset: 0 }}
-      />
-
       <Dialog open onOpenChange={(open) => !open && dismiss()} size="lg" flush>
         <DialogHeader onClose={dismiss}>
           <div className="flex items-center gap-3">
@@ -98,7 +79,7 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <DialogTitle>{displayPlan} Plan Active</DialogTitle>
+                <DialogTitle>You are on the {displayPlan} plan</DialogTitle>
                 <Badge tone="success" size="sm">
                   {plan.isTrialActive ? '14-Day Trial' : 'Active'}
                 </Badge>
@@ -106,7 +87,7 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
               <DialogDescription>
                 {plan.isTrialActive
                   ? `You have ${plan.trialDaysLeft} day${plan.trialDaysLeft !== 1 ? 's' : ''} of complimentary access to explore Qmova.`
-                  : 'Your workspace plan limits and automation features are ready to use.'}
+                  : 'Everything below is ready to use.'}
               </DialogDescription>
             </div>
           </div>
@@ -115,7 +96,7 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
         <DialogBody className="space-y-4">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold uppercase tracking-wider text-outline">
-              Unlocked Capabilities
+              Included in your plan
             </span>
             <span className="font-mono text-on-surface-variant">
               {enabledFeatures.length} enabled
@@ -153,7 +134,7 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
 
           <p className="flex items-center gap-1.5 text-xs text-on-surface-variant">
             <Shield className="size-3.5 text-success shrink-0" />
-            Encrypted workspace billing with zero interruption to active visitor queues.
+            Your customers and live queue carry on as normal.
           </p>
         </DialogBody>
 

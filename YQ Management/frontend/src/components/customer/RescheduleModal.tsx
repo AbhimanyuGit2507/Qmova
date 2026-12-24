@@ -1,3 +1,4 @@
+import { zoneCity } from '@/lib/branch-time';
 import { getLocale, tr } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, AlertCircle } from 'lucide-react';
@@ -244,7 +245,7 @@ export function RescheduleModal({
           {isConvert ? tr('Book a Time Instead') : tr('Reschedule')}
         </DialogTitle>
         <DialogDescription>
-          {`${tr('Pick a new date and time slot.')}${timezone ? ` ${tr('Times shown in {timezone}.', { timezone })}` : ''}`}
+          {`${tr('Pick a new date and time slot.')}${timezone ? ` ${tr('Times shown in {timezone}.', { timezone: zoneCity(timezone) })}` : ''}`}
         </DialogDescription>
       </DialogHeader>
 

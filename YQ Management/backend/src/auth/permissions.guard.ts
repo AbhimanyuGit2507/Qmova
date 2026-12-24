@@ -5,6 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { TEAM_ACTIONS, TEAM_PAGES } from '@yq/shared';
 import { REQUIRE_PAGE_PERMISSION_KEY } from './permissions.decorator';
 
 /**
@@ -49,8 +50,13 @@ export class PermissionsGuard implements CanActivate {
       !allowed.includes(requiredPageId) &&
       !allowed.includes(PAGE_ALIASES[requiredPageId])
     ) {
+      const label = [...TEAM_ACTIONS, ...TEAM_PAGES].find(
+        (item) => item.id === requiredPageId,
+      )?.label;
       throw new ForbiddenException(
-        `You do not have permission to access the '${requiredPageId}' feature.`,
+        label
+          ? `Your account can't do this yet. Ask an owner or admin to turn on "${label}" for you under Team & Staff.`
+          : "Your account can't open this. Ask an owner or admin for access.",
       );
     }
 

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useRouter } from 'next/router';
+import { canAccessPath } from '../lib/navigation';
+import { useAuth } from './AuthContext';
 import { Button } from './ui';
 
 interface Step {
@@ -40,30 +42,33 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   const [closed, setClosed] = useState(
     () => typeof window === 'undefined' || Boolean(localStorage.getItem('yq_has_seen_tour')),
   );
-  const isOpen = canStart && !closed;
   const router = useRouter();
+  const { user } = useAuth();
+  // Only the parts this person can open, and only from a page the tour is about.
+  const steps = STEPS.filter((s) => canAccessPath(user, s.route));
+  const onTourPage = steps.some((s) => s.route === router.pathname);
+  const isOpen = canStart && !closed && Boolean(user) && onTourPage;
 
+  const targetId = steps[currentStep]?.elementId;
   useEffect(() => {
-    if (!isOpen) return;
-    const step = STEPS[currentStep];
-    if (!step) return;
+    if (!isOpen || !targetId) return;
 
     const timer = setTimeout(() => {
-      const element = document.getElementById(step.elementId);
+      const element = document.getElementById(targetId);
       if (element) {
         element.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [currentStep, isOpen, router.pathname]);
+  }, [targetId, isOpen, router.pathname]);
 
   const handleNext = () => {
-    if (currentStep < STEPS.length - 1) {
+    if (currentStep < steps.length - 1) {
       const next = currentStep + 1;
       setCurrentStep(next);
       sessionStorage.setItem('yq_tour_step', next.toString());
-      const nextStep = STEPS[next];
+      const nextStep = steps[next];
       if (nextStep?.route && router.pathname !== nextStep.route) {
         router.push(nextStep.route);
       }
@@ -80,7 +85,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
 
   if (!isOpen) return null;
 
-  const step = STEPS[currentStep];
+  const step = steps[currentStep];
   if (!step) return null;
 
   // Below dialogs, and away from the bottom-right corner where forms keep Save.
@@ -91,7 +96,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
           <h3 className="text-sm font-semibold text-on-surface">{step.title}</h3>
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-on-surface-variant">
-              {currentStep + 1}/{STEPS.length}
+              {currentStep + 1}/{steps.length}
             </span>
             <button
               type="button"
@@ -109,7 +114,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
             Skip
           </Button>
           <Button type="button" size="sm" onClick={handleNext}>
-            {currentStep < STEPS.length - 1 ? 'Next' : 'Got it'}
+            {currentStep < steps.length - 1 ? 'Next' : 'Got it'}
           </Button>
         </div>
       </div>

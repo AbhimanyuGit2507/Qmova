@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ROLE_DEFAULT_ACCESS, TEAM_ACTIONS, TEAM_PAGES } from '@yq/shared';
 import { fetchApi } from '../../lib/api';
 import { patientRecordAccess, withPatientRecordAccess, type PatientRecordAccess } from '@/lib/clinical-grant';
 import { cn } from '@/lib/utils';
@@ -145,7 +146,7 @@ export function UserPermissionsModal({
       setRole('STAFF');
       setAllowedLocationIds([]);
       setAllowedServiceIds([]);
-      setAllowedPages(['queues', 'service-desk', 'people']);
+      setAllowedPages(ROLE_DEFAULT_ACCESS.STAFF);
       setAllowWorkspaceSettings(false);
       setStep(1);
     }
@@ -163,36 +164,8 @@ export function UserPermissionsModal({
     enabled: isOpen,
   });
 
-  const corePages = [
-    { id: 'queues', label: 'Queues' },
-    { id: 'service-desk', label: 'Service Desk' },
-    { id: 'my-desk', label: 'My Desk' },
-    { id: 'appointments', label: 'Appointments' },
-    { id: 'journeys', label: 'Journeys' },
-    { id: 'inbox', label: 'Inbox' },
-    { id: 'people', label: 'People' },
-    { id: 'analytics', label: 'Analytics' },
-    { id: 'check-in', label: 'Scanner' },
-  ];
-
-  const flowOperations = [
-    { id: 'flow:advance', label: 'Advance Steps', description: 'Mark a step as completed' },
-    {
-      id: 'flow:skip',
-      label: 'Skip Optional Steps',
-      description: 'Skip an optional step on behalf of the customer',
-    },
-    {
-      id: 'flow:revert',
-      label: 'Revert Skipped Steps',
-      description: 'Undo a skip and return a step to active',
-    },
-    {
-      id: 'flow:redeem',
-      label: 'Redeem Entitlements',
-      description: 'Scan and redeem collection/entitlement steps',
-    },
-  ];
+  const corePages = TEAM_PAGES;
+  const flowOperations = TEAM_ACTIONS;
 
   const settingsPages = [
     { id: 'settings-workspace', label: 'Workspace & Identity' },
@@ -546,7 +519,7 @@ export function UserPermissionsModal({
               <div>
                 <div className="mb-2.5 flex items-center justify-between">
                   <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
-                    <LayoutDashboard className="size-3.5 text-primary" /> Core Pages
+                    <LayoutDashboard className="size-3.5 text-primary" /> Pages they can open
                   </h4>
                   <div className="flex items-center gap-2 text-xs">
                     <button
@@ -623,9 +596,9 @@ export function UserPermissionsModal({
               </fieldset>
 
               <div>
-                <h4 className="text-xs font-semibold text-on-surface">Service Flow Operations</h4>
+                <h4 className="text-xs font-semibold text-on-surface">During a visit</h4>
                 <p className="mb-2.5 mt-0.5 text-xs text-on-surface-variant">
-                  Control which step actions this staff member can perform on active visits.
+                  What this person can do while a customer is being served.
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {flowOperations.map((op) => (
@@ -721,7 +694,13 @@ export function UserPermissionsModal({
                     <button
                       key={r.id}
                       type="button"
-                      onClick={() => setRole(r.id as 'STAFF' | 'MANAGER' | 'ADMIN' | 'OWNER')}
+                      onClick={() => {
+                        setRole(r.id as 'STAFF' | 'MANAGER' | 'ADMIN' | 'OWNER');
+                        // A new role starts with what it needs; extra ticks already given stay.
+                        setAllowedPages((pages) => [
+                          ...new Set([...pages, ...(ROLE_DEFAULT_ACCESS[r.id] ?? [])]),
+                        ]);
+                      }}
                       className={cn(
                         'w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors',
                         isSelected

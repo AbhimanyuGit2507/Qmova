@@ -465,7 +465,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             allowAppointments: true,
           },
           {
-            name: 'Tire / Oil Change',
+            name: 'Tyre / Oil Change',
             expectedDuration: 45,
             allowAppointments: true,
           },

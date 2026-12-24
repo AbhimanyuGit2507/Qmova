@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
+import { timeZoneOptions } from '@/lib/branch-time';
 import { ChoiceCard, Field, Input, Notice, Skeleton, Button } from '@/components/ui';
 import { NativeSelect } from '@/components/offering/controls';
 import { countryCodes } from '@/lib/country-codes';
@@ -229,7 +230,7 @@ export function StepBusiness({
           </div>
           <Field label="Time zone">
             <NativeSelect value={form.timezone} onChange={(e) => set({ timezone: e.target.value })}>
-              {Intl.supportedValuesOf('timeZone').map((tz) => (
+              {timeZoneOptions(form.timezone).map((tz) => (
                 <option key={tz} value={tz}>
                   {tz}
                 </option>
@@ -314,7 +315,8 @@ export function StepBusiness({
             {form.industryKey && form.industryKey !== 'other' && subTypes.length > 0 && (
               <fieldset className="mt-1 flex flex-col gap-2.5">
                 <legend className="mb-1 text-[14px] font-semibold text-[#0A1E2B]">
-                  Exact business type
+                  Which one is closest? <span className="text-destructive" aria-hidden>*</span>
+                  <span className="sr-only">(required)</span>
                 </legend>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {subTypes.map((s) => {

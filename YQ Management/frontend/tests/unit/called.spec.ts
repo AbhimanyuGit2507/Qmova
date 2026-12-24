@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { deskState, isRecentlyCalled } from '../../src/lib/called';
+import { deskState, isRecentlyCalled, isTicketCalled } from '../../src/lib/called';
 
 const now = Date.parse('2026-12-15T10:10:00Z');
 test.describe('isRecentlyCalled', () => {
@@ -21,4 +21,17 @@ test.describe('deskState', () => {
     expect(deskState({ currentState: 'WAITING', metadata: { lastAnnouncedAt: new Date().toISOString() } })).toBe('CALLED'));
   test('a started visit reads as in service even if it was just called', () =>
     expect(deskState({ currentState: 'IN_SERVICE', metadata: { lastAnnouncedAt: new Date().toISOString() } })).toBe('IN_SERVICE'));
+});
+
+test.describe("isTicketCalled (customer's ticket page)", () => {
+  const calledAt = '2026-12-15T10:09:50Z';
+  test('a waiting ticket that was just called', () =>
+    expect(isTicketCalled({ currentState: 'WAITING', calledAt }, now)).toBe(true));
+  test('still called when the phone clock is behind', () =>
+    expect(isTicketCalled({ currentState: 'WAITING', calledAt }, now - 60_000)).toBe(true));
+  test('an old call, no call, or a finished visit is not called', () => {
+    expect(isTicketCalled({ currentState: 'WAITING', calledAt }, now + 11 * 60_000)).toBe(false);
+    expect(isTicketCalled({ currentState: 'WAITING', calledAt: null }, now)).toBe(false);
+    expect(isTicketCalled({ currentState: 'COMPLETED', calledAt }, now)).toBe(false);
+  });
 });

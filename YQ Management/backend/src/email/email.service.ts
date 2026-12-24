@@ -3,6 +3,7 @@ import {
   Logger,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { TEAM_ROLE_LABELS } from '@yq/shared';
 import {
   createBrandEmailLayout,
   generateOtpBoxHtml,
@@ -326,19 +327,20 @@ export class EmailService {
     code: string,
   ) {
     try {
-      const title = 'You have been invited to join Qmova';
-      const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Workspace Collaboration Invitation</h2>
-      <p style="color: #4b5563; line-height: 1.6;">You have been invited to join the <strong>${workspaceName}</strong> workspace on Qmova as a <strong>${role}</strong>.</p>
-      <p style="color: #4b5563; line-height: 1.6;">Click the button below to accept your invitation, create your Qmova account, and connect directly to your workspace team:</p>
-      ${generateButtonHtml('Accept Invite & Join Team', inviteUrl)}
+      const roleName = TEAM_ROLE_LABELS[role] ?? 'Team member';
+      const title = `Join ${workspaceName} on Qmova`;
+      const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${workspaceName}</h2>
+      <p style="color: #4b5563; line-height: 1.6;"><strong>${workspaceName}</strong> has added you to their team on Qmova. Your role: <strong>${roleName}</strong>.</p>
+      <p style="color: #4b5563; line-height: 1.6;">Use the button below to create your account and join the team:</p>
+      ${generateButtonHtml('Join the team', inviteUrl)}
       <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-top: 24px;">
-        <p style="margin: 0; font-size: 13px; color: #64748b;">Or join manually by entering your invitation code during signup: <strong style="color: #0f172a; font-family: monospace; font-size: 14px; letter-spacing: 1px;">${code}</strong></p>
+        <p style="margin: 0; font-size: 13px; color: #64748b;">Your invitation code, if you are asked for it: <strong style="color: #0f172a; font-family: monospace; font-size: 14px; letter-spacing: 1px;">${code}</strong></p>
       </div>
-      <p style="color: #4b5563; line-height: 1.6; font-size: 14px; margin-top: 24px;">This secure invitation link is valid for <strong>3 days</strong>. If you do not recognize this invitation, simply disregard this notice.</p>`;
+      <p style="color: #4b5563; line-height: 1.6; font-size: 14px; margin-top: 24px;">The link works for <strong>3 days</strong>. If you were not expecting this, you can ignore it.</p>`;
 
       const htmlContent = createBrandEmailLayout({
         title,
-        preheader: `You've been invited to join ${workspaceName} as ${role}`,
+        preheader: `You've been invited to join ${workspaceName} as ${roleName}`,
         content,
       });
 
@@ -346,7 +348,7 @@ export class EmailService {
         to: email,
         subject: `Invitation to join ${workspaceName} on Qmova`,
         htmlContent,
-        textContent: `You have been invited to join ${workspaceName} as ${role}. Accept your invitation at: ${inviteUrl} (Code: ${code})`,
+        textContent: `You have been invited to join ${workspaceName} as ${roleName}. Accept your invitation at: ${inviteUrl} (Code: ${code})`,
         senderName: `${this.senderName} Team`,
       });
 
@@ -502,8 +504,8 @@ export class EmailService {
     const frontendUrl =
       process.env.FRONTEND_URL ||
       `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}`;
-    const inviteLink = `${frontendUrl}/onboarding?inviteCode=${inviteCode}`;
-    const roleName = role === 'MANAGER' ? 'Service Provider' : 'Team Member';
+    const inviteLink = `${frontendUrl}/register?inviteCode=${inviteCode}`;
+    const roleName = TEAM_ROLE_LABELS[role] ?? 'Team member';
 
     const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${workspaceName}</h2>
     <p style="color: #4b5563; line-height: 1.6;">${inviterName} has invited you to join <strong>${workspaceName}</strong> as a <strong>${roleName}</strong>.</p>

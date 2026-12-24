@@ -1,4 +1,6 @@
 import { tr, trn, useLanguage } from '@/lib/i18n';
+import { isTicketCalled } from '@/lib/called';
+import { customerTax } from '@/lib/tax-defaults';
 import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
 import { fetchApi, getBackendUrl } from "../../../../lib/api";
 import React, { useCallback, useEffect, useState } from 'react';
@@ -600,7 +602,7 @@ export default function StatusPage() {
                   tenantId={tenant.id}
                   customerPhone={firstActive.customer?.phone}
                   hasEmail={Boolean(firstActive.customer?.email)}
-                  isServing={firstActive.currentState === 'CALLED' || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
+                  isServing={isTicketCalled(firstActive, nowMs) || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
                   isCompleted={false}
                   whatsappConnected={tenant?.whatsappConnected}
                   pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
@@ -633,7 +635,7 @@ export default function StatusPage() {
             // Sort current visits: CALLED/IN_SERVICE > WAITING/CHECKED_IN > Upcoming Appointments
             currentVisits.sort((a, b) => {
               const getPriority = (v: AnyFixMe) => {
-                if (['CALLED', 'IN_SERVICE', 'SERVING'].includes(v.currentState)) return 1;
+                if (isTicketCalled(v, nowMs) || ['IN_SERVICE', 'SERVING'].includes(v.currentState)) return 1;
                 if (v.currentState === 'WAITING' || v.currentState === 'CHECKED_IN') return 2;
                 if (v.scheduledTime) return 3;
                 return 4;
@@ -650,7 +652,8 @@ export default function StatusPage() {
 
             const renderVisitCard = (visit: AnyFixMe, isPast: boolean) => {
               const isDone = isPast;
-              const isServing = ['CALLED', 'IN_SERVICE', 'SERVING'].includes(visit.currentState);
+              const isCalled = !isDone && isTicketCalled(visit, nowMs);
+              const isServing = isCalled || ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
               const isAppointment = visit.isScheduled || visit.appointmentId != null || visit.scheduledTime != null;
               
               // Determine if booking is "soon" (within 2 hours)
@@ -732,7 +735,7 @@ export default function StatusPage() {
                         )}
                         {isServing && (
                           <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
-                            {tr('Now Serving')}
+                            {isCalled ? tr("It's your turn") : tr('Now Serving')}
                           </span>
                         )}
                       </div>
@@ -783,9 +786,11 @@ export default function StatusPage() {
                   </div>
 
                   {isServing && (
-                    <div className="bg-success-soft border border-success/30 rounded-xl p-3 text-center mb-4">
-                      <p className="text-success font-bold text-sm">
-                        {tr('Now Serving · Proceed to {name}', { name: visit.counter?.name || visit.location?.name || tr('the service desk') })}
+                    <div role="status" className="bg-success-soft border border-success/30 rounded-xl p-3 text-center mb-4">
+                      <p className={`text-success font-bold ${isCalled ? 'text-lg' : 'text-sm'}`}>
+                        {isCalled
+                          ? tr("It's your turn · Please go to {name}", { name: visit.location?.name || tr('the service desk') })
+                          : tr('Now Serving · Proceed to {name}', { name: visit.counter?.name || visit.location?.name || tr('the service desk') })}
                       </p>
                     </div>
                   )}
@@ -855,9 +860,7 @@ export default function StatusPage() {
                     const succeededPayment = visit.bookingPayments?.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
                     const isPaid = !!succeededPayment || invoice?.status === 'PAID';
 
-                    const defaultTaxRate = currency === 'ZAR' ? 15 : currency === 'GBP' ? 20 : currency === 'EUR' ? 20 : currency === 'INR' ? 18 : 0;
-                    const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
-                    const isTaxInclusive = tenant?.taxConfig?.taxInclusive !== undefined ? Boolean(tenant.taxConfig.taxInclusive) : (currency === 'ZAR');
+                    const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
 
                     const rawSubtotalCents = basePriceCents * guestsCount;
                     if (rawSubtotalCents <= 0 && !succeededPayment && !invoice) return null;

@@ -90,7 +90,6 @@ function StationContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
         staffName={user?.name || user?.email || industry.providerLabel}
         stationLabel={stationLabel}
         templateName={currentTemplate?.name}
-        mode={mode}
         timerPresets={
           currentTemplate?.timerPresetsMinutes ||
           industry.roles[0]?.timerPresetsMinutes

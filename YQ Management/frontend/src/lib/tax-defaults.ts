@@ -26,3 +26,9 @@ export function taxMismatch(saved?: string | null, operatingCountries?: string[]
   const expected = taxDefaults(operatingCountries, timezone);
   return expected.country === 'OTHER' || expected.country === saved ? null : expected;
 }
+
+/** Tax shown to customers: only what the business saved, never a guess from the currency. */
+export function customerTax(saved?: { defaultTaxRatePercent?: unknown; taxInclusive?: unknown } | null) {
+  const rate = Number(saved?.defaultTaxRatePercent);
+  return { taxRate: Number.isFinite(rate) && rate > 0 ? rate : 0, isTaxInclusive: Boolean(saved?.taxInclusive) };
+}

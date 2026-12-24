@@ -1,3 +1,4 @@
+import { isOtherZone, zoneCity } from '@/lib/branch-time';
 import { getLocale, tr, useLanguage } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -357,9 +358,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 {tr('When would you like to visit?')}
               </span>
-              {branchTimezone && (
-                <span className="text-xs font-mono text-on-surface-variant">
-                  {branchTimezone}
+              {isOtherZone(branchTimezone) && (
+                <span className="text-xs text-on-surface-variant">
+                  {tr('Times shown in {timezone}.', { timezone: zoneCity(branchTimezone) })}
                 </span>
               )}
             </div>
@@ -409,20 +410,6 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 {tr('Pick Time Slot')}
               </button>
             </div>
-
-            {details.joinMode === 'immediate' && walkInAllowed && (
-              <p className="text-xs text-on-surface-variant">
-                {tr('Wait too long?')}{' '}
-                <button
-                  type="button"
-                  onClick={() => onUpdateDetails({ joinMode: 'appointment' })}
-                  className="inline-flex min-h-11 items-center px-1 font-semibold underline underline-offset-2 cursor-pointer"
-                  style={{ color: 'var(--brand-ink)' }}
-                >
-                  {tr('Book a time instead')}
-                </button>
-              </p>
-            )}
 
             {details.joinMode === 'appointment' && (
               <div className="space-y-4 pt-2 border-t border-border/70">

@@ -108,9 +108,7 @@ export function StepPlan({
         </h1>
         <p className="text-[14.5px] text-[#46596A]">
           Every workspace starts with a <strong>14-day free trial</strong> — no card needed today.
-          {locationsCount > 1
-            ? ` Checked against ${locationsCount} branches and ${servicesCount} service(s).`
-            : ` Checked against 1 branch and ${servicesCount} service(s).`}
+          {` Your setup so far: ${locationsCount} ${locationsCount === 1 ? 'branch' : 'branches'} and ${servicesCount} ${servicesCount === 1 ? 'service' : 'services'}.`}
         </p>
       </header>
 
@@ -130,7 +128,7 @@ export function StepPlan({
           </span>
           <p className="mt-1 text-[17px] font-bold text-[#0A1E2B]">Start with Free Trial</p>
           <p className="text-[13.5px] text-[#46596A]">
-            Explore Service Desk, Station, lobby TV, QR booking, and AI stages before picking a paid tier.
+            Try the live board, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
           </p>
         </div>
         <div className="text-right shrink-0">

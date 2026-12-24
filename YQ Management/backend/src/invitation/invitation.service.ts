@@ -79,7 +79,11 @@ export class InvitationService {
     }
   }
 
-  async createJoinCode(tenantId: string, role: Role = Role.MANAGER) {
+  async createJoinCode(
+    tenantId: string,
+    role: Role = Role.MANAGER,
+    allowedPages: string[] = [],
+  ) {
     this.assertInvitable(role);
     const code = this.generateCode();
     const expiresAt = new Date();
@@ -93,6 +97,7 @@ export class InvitationService {
         role,
         maxUses: 100,
         expiresAt,
+        allowedPages,
       },
     });
   }

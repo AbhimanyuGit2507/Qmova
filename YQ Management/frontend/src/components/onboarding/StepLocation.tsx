@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { CalendarCheck2, MapPin, Plus, QrCode, Repeat, Trash2 } from 'lucide-react';
+import { timeZoneOptions } from '@/lib/branch-time';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { NativeSelect } from '@/components/offering/controls';
 import { StepFooter } from './OnboardingStepper';
@@ -119,7 +120,7 @@ export function StepLocation({
               onChange={(e) => onChange({ timezone: e.target.value })}
               disabled={locked}
             >
-              {Intl.supportedValuesOf('timeZone').map((tz) => (
+              {timeZoneOptions(value.timezone).map((tz) => (
                 <option key={tz} value={tz}>
                   {tz}
                 </option>

@@ -1,3 +1,4 @@
+import { isCalledNow } from './called-marker';
 import {
   NotFoundException,
   BadRequestException,
@@ -402,6 +403,7 @@ export class VisitPublicService {
         scheduledTime: true,
         appointmentId: true,
         accompanyingGuests: true,
+        metadata: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -478,7 +480,8 @@ export class VisitPublicService {
     });
 
     return Promise.all(
-      visits.map(async (visit) => {
+      // metadata can hold staff notes: only the time of the call leaves here.
+      visits.map(async ({ metadata, ...visit }) => {
         let position = 0;
         let ewt = 0;
 
@@ -508,6 +511,9 @@ export class VisitPublicService {
           position,
           estimatedWaitTime: ewt,
           isScheduled: !!visit.scheduledTime,
+          calledAt: isCalledNow(visit.currentState, metadata)
+            ? (metadata as { lastAnnouncedAt: string }).lastAnnouncedAt
+            : null,
         };
       }),
     );

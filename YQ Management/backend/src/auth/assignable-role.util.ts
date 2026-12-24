@@ -1,3 +1,4 @@
+import { ROLE_DEFAULT_ACCESS } from '@yq/shared';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 
@@ -57,14 +58,23 @@ export function resolveInviteLocations(
   return wanted;
 }
 
-/** Pages and patient-record access an inviter may pass on: only their own. */
+/**
+ * Pages and patient-record access an inviter may pass on: only their own.
+ * With no list given, the new person gets the starting access of their role.
+ */
 export function resolveInvitePages(
   requested: string[] | null | undefined,
   actor: { role?: string | null; allowedPages?: string[] | null },
+  inviteRole?: string | null,
 ): string[] {
-  const wanted = requested ?? [];
-  if ((RANK[actor.role as Role] ?? 0) >= RANK.ADMIN) return wanted;
+  const starting = ROLE_DEFAULT_ACCESS[inviteRole ?? ''] ?? [];
+  if ((RANK[actor.role as Role] ?? 0) >= RANK.ADMIN)
+    return requested ?? [...starting];
   const own = actor.allowedPages ?? [];
+  if (!requested)
+    // My Desk is every staff member's own screen, not something to pass on.
+    return starting.filter((page) => page === 'my-desk' || own.includes(page));
+  const wanted = requested;
   if (wanted.some((page) => !own.includes(page))) {
     throw new ForbiddenException(
       'You can only give access that you have yourself. Ask an owner or admin.',

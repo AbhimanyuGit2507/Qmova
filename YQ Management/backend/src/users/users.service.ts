@@ -1,3 +1,4 @@
+import { ROLE_DEFAULT_ACCESS } from '@yq/shared';
 import {
   hasClinicalAccess,
   holdsClinicalGrant,
@@ -522,6 +523,9 @@ export class UsersService {
       }
     };
 
+    const startingAccess =
+      data.allowedPages ?? ROLE_DEFAULT_ACCESS[data.role] ?? [];
+
     if (!existingUser) {
       const code = randomBytes(6).toString('hex').toUpperCase().substring(0, 8);
       const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
@@ -541,7 +545,7 @@ export class UsersService {
               usedCount: 0,
               allowedLocationIds: data.allowedLocationIds || [],
               allowedServiceIds: data.allowedServiceIds || [],
-              allowedPages: data.allowedPages || [],
+              allowedPages: startingAccess,
             },
           })
         : await this.prisma.invitation.create({
@@ -554,7 +558,7 @@ export class UsersService {
               expiresAt,
               allowedLocationIds: data.allowedLocationIds || [],
               allowedServiceIds: data.allowedServiceIds || [],
-              allowedPages: data.allowedPages || [],
+              allowedPages: startingAccess,
             },
           });
 
@@ -608,7 +612,7 @@ export class UsersService {
     }
     return {
       success: true,
-      message: 'Invitation email successfully sent via AWS SES.',
+      message: 'Invitation email sent.',
     };
   }
 

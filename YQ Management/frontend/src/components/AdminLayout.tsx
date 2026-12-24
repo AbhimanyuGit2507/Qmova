@@ -394,7 +394,8 @@ export default function AdminLayout({
     if (!user) return 'unknown';
     if (!isTenantAdmin || planWelcomeDismissed) return 'done';
     if (plan.isLoading) return 'unknown';
-    if (!plan.canAccess || (!plan.planName && !plan.isTrialActive)) return 'done';
+    // The trial is already shown in the sidebar; only a paid plan gets a message.
+    if (!plan.canAccess || !plan.planName || plan.isTrialActive) return 'done';
     if (
       typeof window !== 'undefined' &&
       localStorage.getItem(planWelcomeStorageKey(plan.planName, plan.status))

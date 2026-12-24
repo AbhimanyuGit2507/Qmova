@@ -25,3 +25,20 @@ export function isRecentlyCalled(
 export function deskState(visit: { currentState: string; metadata?: unknown }): string {
   return isRecentlyCalled(visit.currentState, visit.metadata) ? 'CALLED' : visit.currentState;
 }
+
+/**
+ * The same check for the customer's own page, which receives `calledAt` instead
+ * of metadata. `now` may be a few seconds old, or the phone's clock slow, so a
+ * call is never treated as being in the future.
+ */
+export function isTicketCalled(
+  visit: { currentState: string; calledAt?: string | null },
+  now: number = Date.now(),
+): boolean {
+  const at = Date.parse(visit.calledAt ?? '');
+  return isRecentlyCalled(
+    visit.currentState,
+    { lastAnnouncedAt: visit.calledAt ?? undefined },
+    Number.isNaN(at) ? now : Math.max(now, at),
+  );
+}

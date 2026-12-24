@@ -25,6 +25,7 @@ import { shouldAutoTriggerJoin } from '../../../../lib/booking-auto-trigger';
 import { ssrFetch } from '../../../../lib/ssr-fetch';
 import { DEFAULT_BRAND_COLOR } from '../../../../lib/brand-theme';
 import { getMinOnlineThreshold } from '../../../../lib/currency';
+import { customerTax } from '../../../../lib/tax-defaults';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
@@ -1067,24 +1068,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     });
 
     const upperCurr = bookingCurrency.toUpperCase();
-    const defaultTaxRate =
-      upperCurr === 'ZAR'
-        ? 15
-        : upperCurr === 'GB' || upperCurr === 'GBP'
-          ? 20
-          : upperCurr === 'EUR'
-            ? 20
-            : upperCurr === 'INR'
-              ? 18
-              : 0;
-    const taxRate =
-      tenant?.taxConfig?.defaultTaxRatePercent !== undefined
-        ? Number(tenant.taxConfig.defaultTaxRatePercent)
-        : defaultTaxRate;
-    const isTaxInclusive =
-      tenant?.taxConfig?.taxInclusive !== undefined
-        ? Boolean(tenant.taxConfig.taxInclusive)
-        : upperCurr === 'ZAR';
+    const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
 
     const calcBreakdown = (rawCents: number) => {
       if (rawCents <= 0) return { net: 0, tax: 0, total: 0 };
