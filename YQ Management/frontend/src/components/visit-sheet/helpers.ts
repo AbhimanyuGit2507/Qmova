@@ -155,8 +155,6 @@ export const formatMinutesShort = (mins: number): string => {
 
 export const getVisitTimeEstimates = (
   visit: AnyFixMe,
-  peopleAheadCount: number,
-  activeServingVisit?: AnyFixMe,
   opts?: { tz?: string; nowMs?: number },
 ): VisitTimeEstimates => {
   if (!visit || isClosedState(visit.currentState)) {
@@ -184,20 +182,8 @@ export const getVisitTimeEstimates = (
     };
   }
 
-  // Remaining time of anyone currently in service at this desk
-  let servingRemainingMins = 0;
-  if (activeServingVisit && activeServingVisit.serviceStart) {
-    const activeSvcDuration = Math.round(
-      activeServingVisit.service?.emaExpectedDuration ||
-        activeServingVisit.service?.expectedDuration ||
-        activeServingVisit.service?.durationMins ||
-        15,
-    );
-    const elapsedMins = (nowMs - new Date(activeServingVisit.serviceStart).getTime()) / 60000;
-    servingRemainingMins = Math.max(1, Math.round(activeSvcDuration - elapsedMins));
-  }
-
-  const queueWaitMins = servingRemainingMins + peopleAheadCount * serviceDuration;
+  // The same wait the customer sees on their ticket.
+  const queueWaitMins: number = visit.line?.waitMinutes ?? 0;
   const hasCheckedIn = Boolean(
     visit.checkInTime ||
       visit.checkedInAt ||

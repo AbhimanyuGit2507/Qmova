@@ -127,7 +127,11 @@ export function customerEmail(
     (rating ||
       (visit.link
         ? renderEmailButton({
-            text: message?.button ?? 'Open your ticket',
+            // Nobody is asked to rate where ratings are off.
+            text:
+              message && event !== 'VISIT_COMPLETED_REVIEW'
+                ? message.button
+                : 'See your visit',
             url: visit.link,
             bgColor: brand.brandColor,
           })

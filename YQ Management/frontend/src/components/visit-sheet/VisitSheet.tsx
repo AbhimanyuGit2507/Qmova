@@ -54,12 +54,6 @@ export interface VisitSheetProps {
   /** Share one controller with the page so its dialogs render once. Created internally when omitted. */
   controller?: VisitActionsController;
   initialTab?: VisitSheetTab;
-  /** People ahead in the Today list, for wait estimates. */
-  peopleAhead?: number;
-  /** 1-based position shown as a badge when the visit is in the Today list. */
-  queuePosition?: number | null;
-  /** Customer being served in the same queue, for estimates. */
-  activeServingVisit?: AnyFixMe;
   /** Used by the internal controller's "start service" dialog. */
   onOpenScanner?: () => void;
   /** Escape closes the sheet unless a dialog or field has focus. Default true. */
@@ -77,10 +71,10 @@ function mergeVisit(base: AnyFixMe | null | undefined, detail: AnyFixMe | null |
 }
 
 const TAB_LABELS: Record<VisitSheetTab, string> = {
-  flow: 'Flow & Details',
-  billing: 'Billing & Pay',
-  messages: 'WhatsApp & Alerts',
-  history: 'History & Notes',
+  flow: 'Visit',
+  billing: 'Bill',
+  messages: 'Messages',
+  history: 'History',
 };
 
 /** Open today (or earlier) and not finished: the visit the desk is working on. */
@@ -107,9 +101,6 @@ export function VisitSheet({
   layout = 'sheet',
   controller,
   initialTab = 'flow',
-  peopleAhead = 0,
-  queuePosition = null,
-  activeServingVisit,
   onOpenScanner,
   closeOnEscape = true,
 }: VisitSheetProps) {
@@ -310,7 +301,7 @@ export function VisitSheet({
   const showClinical = industry.id === 'healthcare' && !visit.isToken && !pureAppt;
   const hasSteps = getSteps(visit).length > 0;
 
-  const tabProps: VisitTabProps = { visit, controller: ctl, peopleAhead, activeServingVisit };
+  const tabProps: VisitTabProps = { visit, controller: ctl };
 
   return shell(
     <>
@@ -318,14 +309,6 @@ export function VisitSheet({
       <header className="shrink-0 space-y-2.5 border-b border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            {queuePosition ? (
-              <span
-                className="inline-flex min-w-9 items-center justify-center rounded-lg bg-primary px-2.5 py-0.5 font-mono text-base font-black text-white"
-                title={`Position #${queuePosition} in the queue`}
-              >
-                #{queuePosition}
-              </span>
-            ) : null}
             <h2 className="truncate text-base font-bold text-on-surface md:text-lg">
               {getVisitName(visit, 'Walk-in')}
             </h2>
@@ -335,7 +318,7 @@ export function VisitSheet({
                 <Link
                   href={`/dashboard/inbox?phone=${encodeURIComponent(phone)}`}
                   className="inline-flex items-center rounded p-0.5 text-primary hover:bg-primary/10"
-                  title="Open the chat"
+                  title="Open the chat in Inbox"
                   aria-label="Open the chat"
                 >
                   <MessageSquare className="size-3.5" />

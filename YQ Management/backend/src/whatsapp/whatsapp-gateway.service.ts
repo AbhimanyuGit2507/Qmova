@@ -1,3 +1,4 @@
+import { NOT_ON_WHATSAPP } from './whatsapp-evolution.client';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { decryptFields } from '../crypto/field-crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -454,8 +455,13 @@ export class WhatsAppGatewayService {
         : options.list
           ? await this.evolution.sendListMessage(instance, to, options.list)
           : await this.evolution.sendMessage(instance, to, options.body);
-    return res.success
-      ? { success: true, providerId: res.providerId }
+    if (res.success) return { success: true, providerId: res.providerId };
+    return res.error?.includes(NOT_ON_WHATSAPP)
+      ? {
+          success: false,
+          code: 'NOT_ON_WHATSAPP',
+          reason: NOT_ON_WHATSAPP,
+        }
       : { success: false, code: 'PHONE_LINK', reason: REASON.phoneOffline };
   }
 

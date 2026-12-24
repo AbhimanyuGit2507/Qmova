@@ -232,7 +232,7 @@ export const CUSTOMER_MESSAGES: CustomerMessage[] = [
     group: 'VISIT',
     label: 'Next stage',
     hint: 'When a stage that messages the customer starts. A stage with its own message in the journey builder sends that instead.',
-    title: '{{stepName}}',
+    title: 'Now: {{stepName}}',
     body:
       'Hi {{customerName}}, your visit at {{businessName}} is now at *{{stepName}}*.\n\n' +
       'Follow your visit:\n{{trackingUrl}}',

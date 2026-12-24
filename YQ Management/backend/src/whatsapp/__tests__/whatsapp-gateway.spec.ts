@@ -1,4 +1,5 @@
 import { WhatsAppGatewayService } from '../whatsapp-gateway.service';
+import { WhatsappEvolutionClient } from '../whatsapp-evolution.client';
 import { templatesForEvent } from '../meta-template-catalogue';
 
 const active = {
@@ -213,6 +214,25 @@ describe('WhatsAppGatewayService', () => {
       '27821234567',
       called.body,
     );
+  });
+
+  it('says when the number is not on WhatsApp, not that the phone is offline', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          '{"status":400,"error":"Bad Request","response":{"message":[{"exists":false,"number":"27821234567"}]}}',
+          { status: 400 },
+        ),
+      );
+    const client = new WhatsappEvolutionClient(
+      {} as never,
+      {} as never,
+      { logRequest: jest.fn(), logResponse: jest.fn() } as never,
+    );
+    Object.assign(client, { evoUrl: 'http://wa.test' });
+    const { error } = await client.fetchEvo('/message/sendText/x', 'POST', {});
+    expect(error?.message).toBe('This number is not on WhatsApp.');
   });
 
   it('keeps a linked phone working when the official account is not set up', async () => {

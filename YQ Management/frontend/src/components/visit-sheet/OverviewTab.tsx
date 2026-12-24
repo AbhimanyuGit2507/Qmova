@@ -27,7 +27,7 @@ import { SavedRecords } from './SavedRecords';
 import { useNow } from './useNow';
 import { useBranchZone } from '@/hooks/useBranchZone';
 
-export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit }: VisitTabProps) {
+export function OverviewTab({ visit, controller }: VisitTabProps) {
   const industry = useIndustry();
   const { activeLocationId } = useLocation();
   const closed = isClosedState(visit.currentState);
@@ -42,7 +42,7 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
     ? formatZoneShort(tz, visit.scheduledTime || now)
     : null;
   const slot = getSlotTimeRange(visit, tz);
-  const estimates = getVisitTimeEstimates(visit, peopleAhead, activeServingVisit, { tz, nowMs: now });
+  const estimates = getVisitTimeEstimates(visit, { tz, nowMs: now });
   const runningLate = (visit.metadata as AnyFixMe)?.runningLate as
     | { minutes?: number; at?: string }
     | undefined;
@@ -157,7 +157,7 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
             formatDateTime(visit.waitingStart || visit.createdAt, tz)
           )}
         </Fact>
-        <Fact label="People ahead">{peopleAhead}</Fact>
+        {visit.line && <Fact label="People ahead">{visit.line.waitingAhead}</Fact>}
 
         {inService ? (
           <Fact label="Service duration">

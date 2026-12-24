@@ -30,7 +30,6 @@ import {
   PhoneCall,
   AlertTriangle,
   Sparkles,
-  ShieldCheck,
   Check,
   ChevronDown,
   ToggleLeft,
@@ -1334,14 +1333,8 @@ export default function InboxPage() {
               <EmptyState
                 className="max-w-md border-border bg-card shadow-xs"
                 icon={<MessageSquare className="size-6 text-primary" />}
-                title="Customer Care Portal"
-                description='Select a customer conversation from the left or click "+" to start assisting customers directly.'
-                action={
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
-                    <ShieldCheck className="size-3.5 text-primary" />
-                    <span>Secure customer messaging integrated with WhatsApp Cloud API</span>
-                  </div>
-                }
+                title="Choose a chat"
+                description="Pick a customer on the left to read and answer, or press + to write to someone first."
               />
             </div>
           )}

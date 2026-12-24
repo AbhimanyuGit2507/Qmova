@@ -8,6 +8,7 @@ import {
   assertLocationAllowed,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
+import { queuePlace } from './queue-place';
 import { hasClinicalAccess } from '../auth/clinical-access.util';
 import {
   Doer,
@@ -371,6 +372,16 @@ export class VisitQueryService {
         limit: limitNum,
         totalPages: Math.ceil(total / limitNum),
       },
+    };
+  }
+
+  /** For the team: with the place in the line the customer sees as well. */
+  async findWithLine(id: string, tenantId: string) {
+    const visit = await this.findOne(id, tenantId);
+    const waits = ['WAITING', 'CHECKED_IN'].includes(visit.currentState);
+    return {
+      ...visit,
+      line: waits ? await queuePlace(this.prisma, visit) : null,
     };
   }
 

@@ -6,10 +6,6 @@ import type { VisitActionsController } from './useVisitActions';
 export interface VisitTabProps {
   visit: AnyFixMe;
   controller: VisitActionsController;
-  /** Position in the Today list (0 when first or not in the list). */
-  peopleAhead: number;
-  /** Customer currently being served in the same queue, for estimates. */
-  activeServingVisit?: AnyFixMe;
 }
 
 export function Section({

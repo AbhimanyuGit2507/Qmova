@@ -10,6 +10,8 @@ interface Step {
   title: string;
   description: string;
   route: string;
+  /** On a page with tabs: the tab this is about. */
+  tab?: string;
 }
 
 const STEPS: Step[] = [
@@ -31,25 +33,24 @@ const STEPS: Step[] = [
     description:
       'Connect your WhatsApp channel in Settings so customers receive live turn updates.',
     route: '/dashboard/settings/integrations',
+    tab: 'whatsapp',
   },
 ];
 
 export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
-  const [currentStep, setCurrentStep] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    return parseInt(sessionStorage.getItem('yq_tour_step') || '0', 10) || 0;
-  });
   const [closed, setClosed] = useState(
     () => typeof window === 'undefined' || Boolean(localStorage.getItem('yq_has_seen_tour')),
   );
   const router = useRouter();
   const { user } = useAuth();
-  // Only the parts this person can open, and only from a page the tour is about.
+  // Only the parts this person can open, each on the page it is about.
   const steps = STEPS.filter((s) => canAccessPath(user, s.route));
-  const onTourPage = steps.some((s) => s.route === router.pathname);
-  const isOpen = canStart && !closed && Boolean(user) && onTourPage;
+  const { tab } = router.query;
+  const currentStep = steps.findIndex((s) => s.route === router.pathname && (!tab || tab === s.tab));
+  const step = steps[currentStep];
+  const isOpen = canStart && !closed && Boolean(user && step);
 
-  const targetId = steps[currentStep]?.elementId;
+  const targetId = step?.elementId;
   useEffect(() => {
     if (!isOpen || !targetId) return;
 
@@ -65,13 +66,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
 
   const handleNext = () => {
     if (currentStep < steps.length - 1) {
-      const next = currentStep + 1;
-      setCurrentStep(next);
-      sessionStorage.setItem('yq_tour_step', next.toString());
-      const nextStep = steps[next];
-      if (nextStep?.route && router.pathname !== nextStep.route) {
-        router.push(nextStep.route);
-      }
+      void router.push(steps[currentStep + 1].route);
     } else {
       handleClose();
     }
@@ -80,13 +75,9 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   const handleClose = () => {
     setClosed(true);
     localStorage.setItem('yq_has_seen_tour', 'true');
-    sessionStorage.removeItem('yq_tour_step');
   };
 
-  if (!isOpen) return null;
-
-  const step = steps[currentStep];
-  if (!step) return null;
+  if (!isOpen || !step) return null;
 
   // Below dialogs, and away from the bottom-right corner where forms keep Save.
   return (

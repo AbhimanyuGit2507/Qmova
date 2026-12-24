@@ -97,7 +97,7 @@ export class VisitController {
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
-    return this.visitService.findOne(id, req.user.tenantId);
+    return this.visitService.findWithLine(id, req.user.tenantId);
   }
 
   @Patch(':id')

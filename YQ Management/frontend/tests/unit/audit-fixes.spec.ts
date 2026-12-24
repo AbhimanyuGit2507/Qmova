@@ -58,8 +58,18 @@ test('avatar initials come from the name before the email', () => {
 
 test('a closed visit has no estimated wait or finish', () => {
   for (const currentState of ['CANCELLED', 'NO_SHOW', 'COMPLETED']) {
-    expect(getVisitTimeEstimates({ currentState }, 3)).toMatchObject({ estWaitMins: null, estFinishTimeStr: null });
+    expect(getVisitTimeEstimates({ currentState, line: { waitMinutes: 45 } })).toMatchObject({ estWaitMins: null, estFinishTimeStr: null });
   }
+});
+
+test('someone who waits sees the wait of the line, not "ready now"', () => {
+  const visit = { currentState: 'WAITING', waitingStart: '2026-12-18T09:40:00Z', service: { expectedDuration: 15 } };
+  const opts = { tz: 'UTC', nowMs: new Date('2026-12-18T09:48:00Z').getTime() };
+  expect(getVisitTimeEstimates({ ...visit, line: { waitingAhead: 3, waitMinutes: 45 } }, opts)).toMatchObject({
+    estWaitMins: 45,
+    isReadyNow: false,
+  });
+  expect(getVisitTimeEstimates({ ...visit, line: { waitingAhead: 0, waitMinutes: 0 } }, opts).isReadyNow).toBe(true);
 });
 
 test('future unarrived CONFIRMED appointment anchors wait and finish to scheduled start, not walk-in now', () => {
@@ -71,8 +81,6 @@ test('future unarrived CONFIRMED appointment anchors wait and finish to schedule
       scheduledTime: '2026-12-18T10:30:00Z',
       service: { expectedDuration: 15 },
     },
-    0,
-    undefined,
     { tz: 'UTC', nowMs },
   );
   expect(est.estWaitMins).toBe(42);
