@@ -33,6 +33,8 @@ describe('VisitPublicService waiting controls', () => {
       location: { findMany: jest.fn().mockResolvedValue([]) },
       visit: {
         findFirst: jest.fn(),
+        // Today's ticket numbers: asked for when a booking falls on another day.
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
