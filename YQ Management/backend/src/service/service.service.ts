@@ -7,6 +7,7 @@ import {
   worksOn,
   type HoursSource,
 } from './service-hours';
+import { tooLateToJoin } from '../location/smart-rules';
 import { whyLinesClosed } from '../queue/line-open';
 import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
@@ -424,6 +425,7 @@ export class ServiceService {
             timezone: true,
             businessHours: true,
             exceptionDates: true,
+            smartRules: true,
           },
         },
         queues: {
@@ -456,11 +458,13 @@ export class ServiceService {
           queues: (publicService.queues || []).map((queue: any) => {
             const line = lines.get(queue.id);
             const place = line && joinPlace(line);
+            const closed =
+              why.get(queue.id) ?? tooLateToJoin(s, place?.waiting ?? 0, now);
             return {
               ...queue,
               // Full or on a break counts as paused for someone who wants to join.
-              status: why.get(queue.id) ? 'PAUSED' : 'ACTIVE',
-              closedBecause: why.get(queue.id) ?? null,
+              status: closed ? 'PAUSED' : 'ACTIVE',
+              closedBecause: closed,
               waitingCount: place?.waiting ?? 0,
               joinWaitMinutes: place?.wait ?? 0,
             };

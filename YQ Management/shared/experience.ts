@@ -439,8 +439,9 @@ export function formatTtsAnnouncementText(
   privacyMode: 'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY' | string = 'FULL_NAME',
 ): string {
   const token = (vars.token || 'A1').replace(/^#/, '');
+  // "T****i" is for reading, not for saying: the number is enough then.
   const spokenName =
-    privacyMode === 'TICKET_ONLY'
+    privacyMode === 'TICKET_ONLY' || /\*/.test(vars.name || '')
       ? ''
       : privacyMode === 'MASKED_NAME'
         ? (vars.name || '').split(' ')[0] || ''

@@ -27,17 +27,17 @@ import { WebhooksService } from '../webhooks/webhooks.service';
 import { VisitService } from '../visit/visit.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
-import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
+import { resolveTvPrivacyMode } from '../common/privacy.util';
 import { compareWaiting } from '@yq/shared';
-import { whyLinesClosed } from './line-open';
-import { publicWaitingList } from './waiting-today';
+import { countWaiting, whyLinesClosed } from './line-open';
+import { publicCalledList, publicWaitingList } from './waiting-today';
 import {
   STAGE_IN_LINE,
   waitingFor,
   waitingInOrder,
 } from '../visit/queue-place';
 
-import { readSmartRules } from '../location/smart-rules';
+import { readSmartRules, tooLateToJoin } from '../location/smart-rules';
 import { acceptsWalkIns } from './walk-in';
 
 @Injectable()
@@ -251,19 +251,39 @@ export class QueueService {
             expectedDuration: true,
             communicationConfig: true,
             asksPartySize: true,
+            concurrentSlots: true,
+            useLocationHours: true,
+            businessHoursOverride: true,
+            exceptionDatesOverride: true,
+          },
+        },
+        location: {
+          select: {
+            timezone: true,
+            businessHours: true,
+            exceptionDates: true,
+            smartRules: true,
           },
         },
       },
     });
-    const why = await whyLinesClosed(
-      this.prisma,
-      queues.map((q) => q.id),
-    );
+    const ids = queues.map((q) => q.id);
+    const [why, waiting] = await Promise.all([
+      whyLinesClosed(this.prisma, ids),
+      countWaiting(this.prisma, ids),
+    ]);
     // This list feeds walk-in screens: hide appointment-only services, and a
     // queue that has nothing else. The config itself stays private.
     return queues.flatMap((queue) => {
       const open = queue.services.filter(acceptsWalkIns);
       if (queue.services.length > 0 && open.length === 0) return [];
+      const inLine =
+        waiting.find((w) => w.queueId === queue.id)?._count._all ?? 0;
+      const late = open.map((s) =>
+        tooLateToJoin({ ...s, location: queue.location }, inLine),
+      );
+      const closed =
+        why.get(queue.id) ?? (late.every(Boolean) ? (late[0] ?? null) : null);
       return [
         {
           id: queue.id,
@@ -272,9 +292,25 @@ export class QueueService {
           locationId: queue.locationId,
           formConfig: queue.formConfig,
           // Full or on a break counts as paused for someone at a kiosk.
-          status: why.get(queue.id) ? QueueStatus.PAUSED : queue.status,
-          closedBecause: why.get(queue.id) ?? null,
-          services: open.map(({ communicationConfig: _cfg, ...s }) => s),
+          status: closed ? QueueStatus.PAUSED : queue.status,
+          closedBecause: closed,
+          services: open.map(
+            ({
+              id,
+              name,
+              description,
+              department,
+              expectedDuration,
+              asksPartySize,
+            }) => ({
+              id,
+              name,
+              description,
+              department,
+              expectedDuration,
+              asksPartySize,
+            }),
+          ),
         },
       ];
     });
@@ -350,42 +386,7 @@ export class QueueService {
       },
     });
     const privacyMode = resolveTvPrivacyMode(queue?.tenant);
-
-    const visits = await this.prisma.visit.findMany({
-      where: {
-        queueId,
-        currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
-        serviceStart: { not: null },
-      },
-      select: {
-        id: true,
-        displayId: true,
-        currentState: true,
-        createdAt: true,
-        serviceStart: true,
-        queueId: true,
-        locationId: true,
-        serviceId: true,
-        customer: { select: { name: true } },
-        queue: { select: { name: true } },
-        service: { select: { name: true } },
-      },
-      orderBy: { serviceStart: 'desc' },
-      take: 10,
-    });
-
-    if (privacyMode !== 'FULL_NAME') {
-      return visits.map((v) => ({
-        ...v,
-        customer: v.customer
-          ? {
-              ...v.customer,
-              name: applyPrivacyMask(v.customer.name, privacyMode),
-            }
-          : null,
-      }));
-    }
-    return visits;
+    return publicCalledList(this.prisma, { queueId }, privacyMode);
   }
 
   async updateQueueStatus(queueId: string, status: QueueStatus) {
@@ -564,6 +565,7 @@ export class QueueService {
       visitId: nextVisit.id,
       displayId: nextVisit.displayId,
       customerName: nextVisit.customer?.name,
+      calledTo,
       whatsappConnected: isWhatsappConnected,
       hasCustomerPhone: Boolean(nextVisit.customer?.phone),
       whatsappSent: isWhatsappConnected && Boolean(nextVisit.customer?.phone),

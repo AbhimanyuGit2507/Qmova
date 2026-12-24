@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'I have no phone or email': 'मेरे पास फ़ोन या ईमेल नहीं है',
   'Remember your number': 'अपना नंबर याद रखें',
   'Stay close by. We call your number when it is your turn.': 'पास ही रहें। आपकी बारी आने पर हम आपका नंबर बुलाएँगे।',
+  'The line now runs past closing time. Please come another day.': 'कतार अब बंद होने के समय से आगे जा रही है। कृपया किसी और दिन आएँ।',
 };
 

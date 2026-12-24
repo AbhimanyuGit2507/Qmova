@@ -6,23 +6,21 @@ export interface CalledToken {
   id: string;
   displayId?: string;
   customerName?: string;
-  queueName?: string;
+  /** The person or room to go to; empty for the front desk. */
   resourceName?: string;
   serviceName?: string;
   locationName?: string;
   currentState?: string;
-  calledAt?: number;
+  /** When it was called, as the server wrote it down. */
+  calledAt?: string;
 }
 
 export interface UpcomingToken {
   id: string;
   displayId?: string;
   customerName?: string;
-  queueName?: string;
   serviceName?: string;
-  priority?: number;
   currentState?: string;
-  createdAt?: string;
   scheduledTime?: string;
   /** Minutes until this ticket's turn, worked out by the server. */
   waitMinutes?: number;
@@ -40,19 +38,16 @@ export interface TvRawVisitRecord {
   id: string;
   displayId?: string;
   ticketNumber?: string;
-  priority?: number;
   currentState?: string;
-  createdAt?: string;
   scheduledTime?: string;
   waitMinutes?: number;
   joinWaitMinutes?: number;
-  resourceName?: string;
+  calledAt?: string | null;
+  calledTo?: string | null;
   customer?: { name?: string } | null;
-  queue?: { name?: string } | null;
   service?: {
     name?: string;
   } | null;
-  resource?: { name?: string } | null;
   location?: { name?: string } | null;
 }
 
@@ -73,24 +68,8 @@ export interface TvVisitSocketPayload {
   serviceId?: string;
   serviceName?: string;
   resourceName?: string;
+  calledAt?: string;
 }
 
 export type TvBranding = (TenantBranding & { logoUrl?: string }) | null;
 export type TvPlanFeatures = PlanFeatures | null;
-
-export function formatTvCustomerName(
-  rawName: string | undefined,
-  mode: TvPrivacyMode,
-): string {
-  const clean = (rawName || '').trim();
-  if (!clean) return 'Guest';
-  if (mode === 'TICKET_ONLY') return '';
-  if (mode === 'MASKED_NAME') {
-    const parts = clean.split(/\s+/);
-    if (parts.length === 1) {
-      return parts[0].length <= 1 ? '*' : `${parts[0][0]}***`;
-    }
-    return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-  }
-  return clean;
-}

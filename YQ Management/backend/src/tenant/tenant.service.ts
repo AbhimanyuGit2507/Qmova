@@ -1,4 +1,4 @@
-import { publicWaitingList } from '../queue/waiting-today';
+import { publicCalledList, publicWaitingList } from '../queue/waiting-today';
 import {
   Injectable,
   NotFoundException,
@@ -27,7 +27,7 @@ import {
   normalizePortalDomainInput,
 } from '@yq/shared';
 
-import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
+import { resolveTvPrivacyMode } from '../common/privacy.util';
 
 @Injectable()
 export class TenantService {
@@ -422,50 +422,20 @@ export class TenantService {
     const privacyMode = resolveTvPrivacyMode(tenant);
 
     // Unauthenticated TV-display read: also run under tenant RLS (backstop).
-    const visits = await withTenant(this.prisma, tenantId, (tx) =>
-      tx.visit.findMany({
-        where: {
+    return withTenant(this.prisma, tenantId, (tx) =>
+      publicCalledList(
+        tx,
+        {
           tenantId,
           ...(filters?.locationId ? { locationId: filters.locationId } : {}),
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
           ...(filters?.department
             ? { service: { department: filters.department } }
             : {}),
-          currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
-          serviceStart: { not: null },
         },
-        select: {
-          id: true,
-          displayId: true,
-          currentState: true,
-          createdAt: true,
-          serviceStart: true,
-          queueId: true,
-          locationId: true,
-          serviceId: true,
-          customer: { select: { name: true } },
-          queue: { select: { name: true, locationId: true } },
-          service: { select: { name: true } },
-          location: { select: { id: true, name: true } },
-          resource: { select: { name: true } },
-        },
-        orderBy: { serviceStart: 'desc' },
-        take: 10,
-      }),
+        privacyMode,
+      ),
     );
-
-    if (privacyMode !== 'FULL_NAME') {
-      return visits.map((v) => ({
-        ...v,
-        customer: v.customer
-          ? {
-              ...v.customer,
-              name: applyPrivacyMask(v.customer.name, privacyMode),
-            }
-          : null,
-      }));
-    }
-    return visits;
   }
 
   async getTenantUpcomingTokens(

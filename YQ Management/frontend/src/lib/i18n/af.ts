@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'I have no phone or email': "Ek het nie 'n foon of e-pos nie",
   'Remember your number': 'Onthou jou nommer',
   'Stay close by. We call your number when it is your turn.': 'Bly naby. Ons roep jou nommer wanneer dit jou beurt is.',
+  'The line now runs past closing time. Please come another day.': "Die ry loop nou verby sluitingstyd. Kom asseblief op 'n ander dag.",
 };
 

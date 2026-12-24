@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'I have no phone or email': 'Anginayo ifoni noma i-imeyili',
   'Remember your number': 'Khumbula inombolo yakho',
   'Stay close by. We call your number when it is your turn.': 'Hlala eduze. Sibiza inombolo yakho uma sekuyithuba lakho.',
+  'The line now runs past closing time. Please come another day.': 'Umugqa manje udlula isikhathi sokuvala. Sicela ubuye ngolunye usuku.',
 };
 

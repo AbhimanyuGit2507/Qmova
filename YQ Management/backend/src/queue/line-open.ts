@@ -72,7 +72,7 @@ export async function whyLinesClosed(
   return new Map(queues.map((q) => [q.id, why(q)]));
 }
 
-async function countWaiting(
+export async function countWaiting(
   db: Parameters<typeof whyLinesClosed>[0],
   queueIds: string[],
 ) {

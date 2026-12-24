@@ -48,6 +48,31 @@ export function minutesUntilClose(
   );
 }
 
+export const TOO_LATE_TODAY =
+  'The line now runs past closing time. Please come another day.';
+
+/** Why customers can no longer join by themselves today, or null. */
+export function tooLateToJoin(
+  service: HoursSource & {
+    expectedDuration: number;
+    concurrentSlots: number;
+    location?: { smartRules?: unknown } | null;
+  },
+  waiting: number,
+  now: Date = new Date(),
+): string | null {
+  if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
+    return null;
+  return waitRunsPastClose({
+    waiting,
+    expectedDuration: service.expectedDuration,
+    concurrentSlots: service.concurrentSlots,
+    minutesLeft: minutesUntilClose(service, now),
+  })
+    ? TOO_LATE_TODAY
+    : null;
+}
+
 /** True when someone joining now would still be waiting at closing time. */
 export function waitRunsPastClose(opts: {
   waiting: number;

@@ -33,7 +33,7 @@ export function RolesTable() {
       <SectionCardHeader
         icon={<ShieldCheck strokeWidth={1.75} />}
         title="What each role starts with"
-        description="You can add or remove any of these for one person: Team, then Access."
+        description="You can add or remove any of these for one person: Team, then Access. When you invite someone for the front desk, “Take payments” is ticked for you to confirm."
       />
       <SectionCardBody>
         <table className="w-full table-fixed text-sm">

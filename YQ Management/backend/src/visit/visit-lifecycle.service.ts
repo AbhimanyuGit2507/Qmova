@@ -274,6 +274,7 @@ export class VisitLifecycleService {
       visitId: id,
       displayId: visit.displayId,
       customerName: visit.customer?.name,
+      calledTo,
       whatsappConnected: isWhatsappConnected,
       hasCustomerPhone: Boolean(visit.customer?.phone),
       whatsappSent: isWhatsappConnected && Boolean(visit.customer?.phone),

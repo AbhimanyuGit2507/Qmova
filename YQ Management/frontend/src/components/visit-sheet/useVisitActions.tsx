@@ -27,6 +27,7 @@ import {
 } from './helpers';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
+import { sayCalled } from '@/lib/called-toast';
 import { formatMinorCurrency } from '@/lib/currency';
 import { canTakePayments, messageChannels } from '@yq/shared';
 import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
@@ -190,22 +191,11 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       })),
     onSuccess: (outcome, _vars, snap) => {
       if (outcome.queued) return keptForLater(snap);
-      const result = outcome.result;
-      const isWaConnected = Boolean(result?.whatsappConnected ?? tenant?.whatsappConnected);
-      const label = result?.displayId
-        ? `${result.customerName || 'Customer'} (${result.displayId})`
-        : 'Customer';
-      if (!isWaConnected) {
-        toast.warning(`Announcing ${label} on TV display. WhatsApp message not sent, WhatsApp is not connected.`);
-      } else if (result?.hasCustomerPhone === false) {
-        toast.info(`Announcing ${label} on TV display. WhatsApp message not sent, no customer phone number on file.`);
-      } else {
-        toast.success(`Announcing ${label}. TV display and WhatsApp notified.`);
-      }
+      sayCalled(outcome.result);
     },
     onError: (err, _vars, snap) => {
       rollback(snap);
-      toast.error(err?.message || 'Failed to announce');
+      toast.error(err?.message || 'Could not call this customer.');
     },
   });
 

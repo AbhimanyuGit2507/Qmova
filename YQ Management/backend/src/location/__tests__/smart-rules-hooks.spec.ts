@@ -3,6 +3,7 @@ import { fromZonedTime } from 'date-fns-tz';
 import { VisitIntakeService } from '../../visit/visit-intake.service';
 import { QueueService } from '../../queue/queue.service';
 import { TasksService } from '../../tasks/tasks.service';
+import { tooLateToJoin } from '../smart-rules';
 
 const TZ = 'Africa/Johannesburg';
 
@@ -42,6 +43,14 @@ describe('Smart Rule: stop walk-ins when the wait runs past closing', () => {
         'q1',
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('says so before anyone types their details', () => {
+    const now = new Date();
+    const rule = { stopWalkInsPastClosing: true };
+    expect(tooLateToJoin(service(rule), 2, now)).toMatch(/past closing time/);
+    expect(tooLateToJoin(service(rule), 1, now)).toBeNull();
+    expect(tooLateToJoin(service(null), 9, now)).toBeNull();
   });
 
   it('lets the walk-in in when the wait ends before closing', async () => {

@@ -19,11 +19,7 @@ import { claimSlot } from '../booking/slot-capacity';
 import { BOOKING_TX } from '../common/tx-options';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
-import {
-  minutesUntilClose,
-  readSmartRules,
-  waitRunsPastClose,
-} from '../location/smart-rules';
+import { readSmartRules, tooLateToJoin } from '../location/smart-rules';
 import type { Prisma } from '@prisma/client';
 import { type ExtraChoice, priceExtras } from './chosen-extras';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
@@ -281,10 +277,12 @@ export class VisitIntakeService {
           `${svc.name} is by appointment only. Please book a time.`,
         );
       }
-      await this.assertWalkInBeforeClose(
-        { ...svc, location: queue.location },
-        queueId,
-      );
+      // Somebody with a booking has a time already: the rule is for walk-ins.
+      if (!opts.appointment)
+        await this.assertWalkInBeforeClose(
+          { ...svc, location: queue.location },
+          queueId,
+        );
     }
 
     const locationId = queue.locationId;
@@ -969,23 +967,11 @@ export class VisitIntakeService {
   ) {
     if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
       return;
-    const minutesLeft = minutesUntilClose(service);
-    if (minutesLeft === null) return;
     const waiting = await this.prisma.visit.count({
       where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
     });
-    if (
-      waitRunsPastClose({
-        waiting,
-        expectedDuration: service.expectedDuration,
-        concurrentSlots: service.concurrentSlots,
-        minutesLeft,
-      })
-    ) {
-      throw new BadRequestException(
-        `The wait for ${service.name} now runs past closing time. Please book a time instead.`,
-      );
-    }
+    const why = tooLateToJoin(service, waiting);
+    if (why) throw new BadRequestException(why);
   }
 
   async checkInAppointment(

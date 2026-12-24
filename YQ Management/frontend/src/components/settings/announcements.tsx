@@ -68,7 +68,7 @@ const PARTS: { key: 'showClock' | 'showQrCode' | 'showRecentlyServed' | 'showEst
   { key: 'showClock', label: 'Clock', hint: 'The time at the top.' },
   { key: 'showQrCode', label: 'QR code to join', hint: 'People scan it to join the line.' },
   { key: 'showEstimatedWait', label: 'How long the wait is', hint: 'An estimate in minutes.' },
-  { key: 'showRecentlyServed', label: 'Who was just helped', hint: 'The last few tickets.' },
+  { key: 'showRecentlyServed', label: 'Who is being helped', hint: 'Their tickets, with the person or room.' },
 ];
 
 const WORDS = [
