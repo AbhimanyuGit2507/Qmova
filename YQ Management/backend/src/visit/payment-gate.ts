@@ -27,3 +27,15 @@ export function templatePaymentTiming(
     .some((s) => s.type === 'SERVICE' || s.type === 'COLLECTION');
   return afterWork ? 'CHECKOUT' : 'CHECKIN';
 }
+
+/**
+ * Who may let a customer leave without paying. Staff need the "Take payments"
+ * permission; the front desk and above decide for themselves.
+ */
+export function mayWaivePayment(user: {
+  role?: string | null;
+  allowedPages?: string[] | null;
+}): boolean {
+  if (user.role !== 'STAFF') return true;
+  return Boolean(user.allowedPages?.includes('payments:record'));
+}

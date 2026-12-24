@@ -1,3 +1,4 @@
+import { DEFAULT_JOB_TITLE } from '@yq/shared';
 import {
   Injectable,
   NotFoundException,
@@ -167,7 +168,8 @@ export class StaffService {
     const staffMembers = await this.prisma.staff.findMany({
       where: {
         tenantId,
-        ...(locationId && { locationId }),
+        // Someone without a branch works at all of them.
+        ...(locationId && { OR: [{ locationId }, { locationId: null }] }),
       },
       omit: { deskToken: false },
       include: {
@@ -177,12 +179,17 @@ export class StaffService {
       orderBy: { name: 'asc' },
     });
 
-    // Auto-heal any User with role STAFF who doesn't have a staff record yet
+    // Give every STAFF user a staff record, unless they have one at any branch.
+    const linked = locationId
+      ? await this.prisma.staff.findMany({
+          where: { tenantId },
+          select: { userId: true, email: true },
+        })
+      : staffMembers;
+    const linkedUserIds = new Set(linked.map((s) => s.userId));
+    const linkedEmails = new Set(linked.map((s) => s.email?.toLowerCase()));
     const staffUsers = await this.prisma.user.findMany({
-      where: {
-        tenantId,
-        role: 'STAFF',
-      },
+      where: { tenantId, role: 'STAFF' },
       select: {
         id: true,
         email: true,
@@ -192,16 +199,10 @@ export class StaffService {
         allowedServiceIds: true,
       },
     });
-
     const unlinkedUsers = staffUsers.filter(
       (u) =>
-        !staffMembers.some(
-          (s) =>
-            s.userId === u.id ||
-            (s.email &&
-              u.email &&
-              s.email.toLowerCase() === u.email.toLowerCase()),
-        ),
+        !linkedUserIds.has(u.id) &&
+        !linkedEmails.has(u.email?.toLowerCase() || ' '),
     );
 
     if (unlinkedUsers.length > 0) {
@@ -214,7 +215,7 @@ export class StaffService {
             email: u.email,
             name: u.name || u.email.split('@')[0],
             phone: u.phone,
-            title: 'Staff Specialist',
+            title: DEFAULT_JOB_TITLE,
             status: 'ACTIVE',
             deskToken: token,
             locationId: u.allowedLocationIds?.[0] || undefined,

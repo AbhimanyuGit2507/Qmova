@@ -1,0 +1,155 @@
+import { computeTax, defaultTaxConfigForCurrency } from './tax-engine';
+
+/**
+ * What a customer owes for a visit. The desk, the invoice, the online checkout
+ * and the end of a journey all read it from here, so they cannot disagree.
+ */
+export interface BillItem {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface VisitBill {
+  currency: string;
+  items: BillItem[];
+  /** With tax added on top, when the business prices without tax. */
+  total: number;
+  /** The tax inside `total`. */
+  tax: number;
+  paid: number;
+  balanceDue: number;
+}
+
+interface TaxSettings {
+  country?: string;
+  defaultTaxRatePercent?: number;
+  taxInclusive?: boolean;
+}
+
+export interface BillableVisit {
+  accompanyingGuests?: number | null;
+  metadata?: unknown;
+  lineItems?: unknown;
+  service?: {
+    name: string;
+    basePrice?: number | null;
+    priceCurrency?: string | null;
+  } | null;
+  tenant?: { taxConfig?: unknown } | null;
+  /** Once an invoice exists its prices stand, whatever the service costs now. */
+  visitInvoice?: {
+    total: number;
+    totalTax?: number;
+    lineItemsSnap?: unknown;
+  } | null;
+  bookingPayments?: {
+    status: string;
+    amount: number;
+    refundedAmount?: number | null;
+  }[];
+}
+
+/** Load this with the visit before calling `billOf`. */
+export const BILL_INCLUDE = {
+  service: true,
+  tenant: { select: { taxConfig: true } },
+  visitInvoice: {
+    select: { total: true, totalTax: true, lineItemsSnap: true },
+  },
+  bookingPayments: {
+    select: { status: true, amount: true, refundedAmount: true },
+  },
+} as const;
+
+const fromSnapshot = (raw: unknown): BillItem[] =>
+  Array.isArray(raw)
+    ? raw.map((i: any) => ({
+        name: String(i.name ?? 'Item'),
+        quantity: Number(i.quantity ?? i.qty ?? 1),
+        unitPrice: Number(i.unitPrice ?? 0),
+      }))
+    : [];
+
+export function billItems(visit: BillableVisit): BillItem[] {
+  const edited = fromSnapshot(visit.lineItems);
+  if (edited.length) return edited;
+  const invoiced = fromSnapshot(visit.visitInvoice?.lineItemsSnap);
+  if (invoiced.length) return invoiced;
+
+  const items: BillItem[] = [];
+  const price = visit.service?.basePrice ?? 0;
+  if (visit.service && price > 0) {
+    items.push({
+      name: visit.service.name,
+      quantity: 1 + Math.max(0, visit.accompanyingGuests ?? 0),
+      unitPrice: price,
+    });
+  }
+  // Extras picked while booking (a menu, add-ons).
+  const extras = Math.round(
+    Number((visit.metadata as { menuTotal?: number } | null)?.menuTotal ?? 0),
+  );
+  if (extras > 0) {
+    items.push({ name: 'Extras', quantity: 1, unitPrice: extras });
+  }
+  return items;
+}
+
+export function taxSettings(visit: BillableVisit): Required<TaxSettings> {
+  const saved = (visit.tenant?.taxConfig ??
+    defaultTaxConfigForCurrency(visit.service?.priceCurrency)) as TaxSettings;
+  return {
+    country: saved.country ?? 'ZA',
+    defaultTaxRatePercent: Number(saved.defaultTaxRatePercent) || 0,
+    taxInclusive: Boolean(saved.taxInclusive),
+  };
+}
+
+export function taxFor(items: BillItem[], tax: Required<TaxSettings>) {
+  const sum = items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
+  return computeTax(
+    sum,
+    tax.country,
+    tax.defaultTaxRatePercent,
+    tax.taxInclusive,
+  );
+}
+
+function withTax(items: BillItem[], settings: Required<TaxSettings>) {
+  const taxed = taxFor(items, settings);
+  return {
+    total: Math.round(taxed.total),
+    tax: Math.round(taxed.totalTax),
+  };
+}
+
+export function billOf(visit: BillableVisit): VisitBill {
+  const items = billItems(visit);
+  const { total, tax } = visit.visitInvoice
+    ? { total: visit.visitInvoice.total, tax: visit.visitInvoice.totalTax ?? 0 }
+    : withTax(items, taxSettings(visit));
+  const payments = visit.bookingPayments ?? [];
+  const received = payments.filter((p) => p.status === 'SUCCEEDED');
+  const paid = received.reduce(
+    (s, p) => s + p.amount - (p.refundedAmount ?? 0),
+    0,
+  );
+  // "Record as free": staff let this customer off.
+  const free = received.some((p) => p.amount === 0);
+  let balanceDue = free ? 0 : Math.max(0, total - paid);
+  if (total === 0 && received.length === 0) {
+    // No price on the service, but an amount was asked for (a deposit, a fee).
+    balanceDue =
+      payments.find((p) => ['PENDING', 'PENDING_COUNTER'].includes(p.status))
+        ?.amount ?? 0;
+  }
+  return {
+    currency: visit.service?.priceCurrency || 'ZAR',
+    items,
+    total,
+    tax,
+    paid,
+    balanceDue,
+  };
+}

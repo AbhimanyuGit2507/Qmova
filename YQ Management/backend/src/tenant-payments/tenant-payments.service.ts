@@ -1,4 +1,9 @@
 import {
+  BILL_INCLUDE,
+  billOf,
+  type BillableVisit,
+} from '../invoice/visit-bill';
+import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -34,6 +39,15 @@ import Stripe from 'stripe';
 
 const PAID_TOO_LATE =
   'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.';
+
+/** What is still owed. The amount the page sent only counts when nothing is priced. */
+function amountToCharge(visit: BillableVisit, requested: number): number {
+  const bill = billOf(visit);
+  if (bill.total > 0 && bill.balanceDue === 0) {
+    throw new BadRequestException('This visit is already paid.');
+  }
+  return bill.balanceDue || requested;
+}
 
 @Injectable()
 export class TenantPaymentsService {
@@ -465,10 +479,8 @@ export class TenantPaymentsService {
         where: { id: metadata.visitId },
         include: {
           customer: true,
-          service: true,
-          visitInvoice: true,
           visitSteps: { include: { templateStep: true } },
-          tenant: { select: { taxConfig: true } },
+          ...BILL_INCLUDE,
         },
       });
       if (!visit || visit.tenantId !== tenantId) {
@@ -482,31 +494,11 @@ export class TenantPaymentsService {
         );
         if (targetStep?.templateStep?.stepPrice) {
           finalAmount = targetStep.templateStep.stepPrice;
-        } else if (visit.visitInvoice?.total && visit.visitInvoice.total > 0) {
-          finalAmount = visit.visitInvoice.total;
+        } else {
+          finalAmount = amountToCharge(visit, finalAmount);
         }
-      } else if (visit.visitInvoice?.total && visit.visitInvoice.total > 0) {
-        // 2. If an invoice with custom billable items was already compiled
-        finalAmount = visit.visitInvoice.total;
-      } else if (visit.service?.basePrice || visit.metadata?.menuTotal) {
-        // 3. Upfront booking prepayment: base price in cents multiplied by total guests + menu items + exclusive tax
-        const partySize = 1 + (visit.accompanyingGuests || 0);
-        const base = Math.round((visit.service?.basePrice || 0) * partySize);
-        const menuTotal = Math.round(Number(visit.metadata?.menuTotal || 0));
-        const rawSubtotal = base + menuTotal;
-        const taxCfg = visit.tenant?.taxConfig as
-          | { defaultTaxRatePercent?: number; taxInclusive?: boolean }
-          | null
-          | undefined;
-        const taxRate =
-          taxCfg?.defaultTaxRatePercent !== undefined
-            ? Number(taxCfg.defaultTaxRatePercent) || 0
-            : 0;
-        const taxInclusive = Boolean(taxCfg?.taxInclusive);
-        finalAmount =
-          taxRate > 0 && !taxInclusive
-            ? rawSubtotal + Math.round(rawSubtotal * (taxRate / 100))
-            : rawSubtotal;
+      } else {
+        finalAmount = amountToCharge(visit, finalAmount);
       }
     } else if (metadata.appointmentId) {
       appt = await this.prisma.appointment.findUnique({
@@ -1043,22 +1035,7 @@ export class TenantPaymentsService {
           ),
         );
 
-      // Generate Invoice and mark it PAID
-      try {
-        const invoice = await this.invoiceService.generateVisitInvoice(
-          updated.visitId,
-        );
-        if (invoice && invoice.status !== 'PAID') {
-          await this.prisma.visitInvoice.update({
-            where: { id: invoice.id },
-            data: { status: 'PAID', paidAt: new Date() },
-          });
-        }
-      } catch (invErr: any) {
-        this.logger.warn(
-          `Invoice generation on payment completion failed: ${invErr.message}`,
-        );
-      }
+      await this.refreshBill(updated.visitId);
     }
 
     // Send WhatsApp receipt if requested/enabled
@@ -1130,7 +1107,7 @@ export class TenantPaymentsService {
       return count > 0;
     }
     try {
-      return await this.prisma.$transaction(
+      const settled = await this.prisma.$transaction(
         async (tx) => {
           const { count } = await tx.bookingPayment.updateMany({
             where: open,
@@ -1141,6 +1118,8 @@ export class TenantPaymentsService {
         },
         { timeout: 15_000 },
       );
+      if (settled) await this.realtime.visitPaid(visitId, payment.tenantId);
+      return settled;
     } catch (e) {
       if (!isSlotGone(e)) throw e;
     }
@@ -1150,6 +1129,17 @@ export class TenantPaymentsService {
     });
     if (count > 0) await this.refundLatePayment(payment, visitId);
     return false;
+  }
+
+  /** The money is in either way: a problem with the invoice must not undo it. */
+  private async refreshBill(visitId: string) {
+    try {
+      await this.invoiceService.refreshBill(visitId);
+    } catch (err: any) {
+      this.logger.error(
+        `Could not update the invoice of visit ${visitId}: ${err.message}`,
+      );
+    }
   }
 
   private async refundLatePayment(
@@ -1318,39 +1308,7 @@ export class TenantPaymentsService {
       }
     }
 
-    // Generate Invoice and mark it PAID
-    try {
-      const invoice = await this.invoiceService.generateVisitInvoice(visit.id);
-      if (invoice && invoice.status !== 'PAID') {
-        await this.prisma.visitInvoice.update({
-          where: { id: invoice.id },
-          data: { status: 'PAID', paidAt: new Date() },
-        });
-      }
-    } catch (invErr: any) {
-      this.logger.warn(
-        `Invoice generation on manual payment failed: ${invErr.message}`,
-      );
-    }
-
-    const allPayments = await this.prisma.bookingPayment.findMany({
-      where: { visitId: visit.id, status: 'SUCCEEDED' },
-      select: { amount: true, refundedAmount: true },
-    });
-    const totalPaid = allPayments.reduce(
-      (sum, p) => sum + p.amount - p.refundedAmount,
-      0,
-    );
-    const servicePrice = visit.service?.basePrice || 0;
-    const isComplimentary = amount === 0;
-    const newBalance = isComplimentary
-      ? 0
-      : Math.max(0, servicePrice - totalPaid);
-
-    await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: { balanceDue: newBalance },
-    });
+    await this.refreshBill(visit.id);
 
     if (visit.currentState === 'PENDING_PAYMENT') {
       let newState = 'WAITING';
@@ -1369,6 +1327,8 @@ export class TenantPaymentsService {
         },
       });
     }
+
+    await this.realtime.visitPaid(visit.id, tenantId, extra.staffId);
 
     // Broadcast real-time WebSocket events for instant UI reactivity
     this.realtime.broadcastTenantUpdate(tenantId, 'VISIT_UPDATED', {

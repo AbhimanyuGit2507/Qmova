@@ -16,11 +16,13 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
 import { restrictedLocationIds } from './customer.service';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller(['customer', 'customers'])
 export class CustomerController {
   constructor(
@@ -52,7 +54,18 @@ export class CustomerController {
     );
   }
 
+  @Get('lookup')
+  @RequirePagePermission('people', 'service-desk', 'check-in', 'appointments')
+  lookup(@Req() req: AuthenticatedRequest, @Query('q') q?: string) {
+    return this.customerService.lookup(
+      req.user.tenantId,
+      String(q ?? '').slice(0, 80),
+      restrictedLocationIds(req.user),
+    );
+  }
+
   @Get()
+  @RequirePagePermission('people')
   findAll(
     @Req() req: AuthenticatedRequest,
     @Query('cursor') cursor?: string,
@@ -67,6 +80,7 @@ export class CustomerController {
   }
 
   @Get('duplicates')
+  @RequirePagePermission('people')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   duplicates(@Req() req: AuthenticatedRequest) {

@@ -1,11 +1,22 @@
 import {
+  BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { BillItemDto } from './dto/update-bill.dto';
+import {
+  BILL_INCLUDE,
+  BillItem,
+  billItems,
+  billOf,
+  taxFor,
+  taxSettings,
+} from './visit-bill';
 import { PrismaService } from '../prisma/prisma.service';
-import { computeTax, defaultTaxConfigForCurrency } from './tax-engine';
+import { FINAL_STATES } from '../visit/visit-lifecycle';
 import {
   assertLocationAllowed,
   getBranchScope,
@@ -185,24 +196,18 @@ export class InvoiceService {
     }
 
     const tenant = visit.tenant;
-    const taxConfig =
-      (tenant.taxConfig as any) ||
-      defaultTaxConfigForCurrency(visit.service?.priceCurrency);
-
     const succeededPayment = visit.bookingPayments?.[0];
-    const price =
-      visit.service.basePrice && visit.service.basePrice > 0
-        ? visit.service.basePrice
-        : succeededPayment?.amount || 0;
-    const qty = 1; // Assuming 1 service booked per visit
-    const lineItemSubtotal = price * qty;
-
-    const computed = computeTax(
-      lineItemSubtotal,
-      taxConfig.country,
-      taxConfig.defaultTaxRatePercent || 0,
-      taxConfig.taxInclusive || false,
-    );
+    let items = billItems({ ...visit, visitInvoice: null });
+    if (!items.length) {
+      items = [
+        {
+          name: visit.service.name,
+          quantity: 1,
+          unitPrice: succeededPayment?.amount || 0,
+        },
+      ];
+    }
+    const computed = taxFor(items, taxSettings(visit));
 
     // Generate Invoice Number safely with transaction locking on tenant counter
     const updatedTenant = await this.prisma.tenant.update({
@@ -215,14 +220,12 @@ export class InvoiceService {
     const sequence = updatedTenant.invoiceCounter.toString().padStart(4, '0');
     const invoiceNumber = `${prefix}-${year}-${sequence}`;
 
-    const lineItemsSnap = [
-      {
-        name: visit.service.name,
-        qty,
-        unitPrice: price,
-        taxable: true,
-      },
-    ];
+    const lineItemsSnap = items.map((i) => ({
+      name: i.name,
+      qty: i.quantity,
+      unitPrice: i.unitPrice,
+      taxable: true,
+    }));
 
     const totalPaid = (visit.bookingPayments || []).reduce(
       (sum, p) => sum + (p.amount || 0),
@@ -272,36 +275,96 @@ export class InvoiceService {
     return created;
   }
 
+  /**
+   * Brings the invoice and the visit's balance in line with the payments, after
+   * money came in or the bill changed. Part paid stays open.
+   */
+  async refreshBill(visitId: string) {
+    const invoice = await this.generateVisitInvoice(visitId);
+    const visit = await this.prisma.visit.findUniqueOrThrow({
+      where: { id: visitId },
+      include: BILL_INCLUDE,
+    });
+    const bill = billOf(visit);
+    const settled = bill.balanceDue === 0;
+    if ((invoice.status === 'PAID') !== settled) {
+      await this.prisma.visitInvoice.update({
+        where: { id: invoice.id },
+        data: {
+          status: settled ? 'PAID' : 'ISSUED',
+          paidAt: settled ? new Date() : null,
+        },
+      });
+    }
+    await this.prisma.visit.update({
+      where: { id: visitId },
+      data: { balanceDue: bill.balanceDue },
+    });
+    return bill;
+  }
+
+  /** Staff change what is on the bill: parts, extra work, a discount. */
   async updateVisitInvoice(
     visitId: string,
-    lineItems: any[],
-    tenantId?: string,
+    lineItems: BillItemDto[],
+    tenantId: string,
+    /** Only people who handle money may make a bill smaller. */
+    mayLower: boolean,
   ) {
-    const invoice = await this.prisma.visitInvoice.findFirst({
-      where: { visitId, ...(tenantId ? { tenantId } : {}) },
-      include: { tenant: true },
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      include: BILL_INCLUDE,
     });
+    if (!visit) throw new NotFoundException('Visit not found');
+    if (FINAL_STATES.includes(visit.currentState)) {
+      throw new BadRequestException(
+        'This visit is closed, so its bill can no longer change.',
+      );
+    }
+    const items = lineItems.map((i) => ({
+      name: i.name.trim(),
+      quantity: i.qty,
+      unitPrice: i.unitPrice,
+    }));
+    const sum = (list: BillItem[]) =>
+      list.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
+    if (sum(items) < 0) {
+      throw new BadRequestException('A bill cannot be less than zero.');
+    }
+    if (!mayLower && sum(items) < sum(billItems(visit))) {
+      throw new ForbiddenException(
+        'You can add items, but only someone who takes payments can lower a bill.',
+      );
+    }
 
-    if (!invoice)
-      throw new NotFoundException('Invoice not found for this visit');
-
-    const taxConfig =
-      (invoice.tenant.taxConfig as any) || defaultTaxConfigForCurrency();
-
-    let subtotal = 0;
-    lineItems.forEach((item) => {
-      subtotal += item.unitPrice * item.qty;
-    });
-
-    const computed = computeTax(
-      subtotal,
-      taxConfig.country,
-      taxConfig.defaultTaxRatePercent || 0,
-      taxConfig.taxInclusive || false,
+    await this.generateVisitInvoice(visitId, tenantId);
+    await this.saveItems(
+      visitId,
+      items.map((i) => ({
+        name: i.name,
+        qty: i.quantity,
+        unitPrice: i.unitPrice,
+        taxable: true,
+      })),
+      taxFor(items, taxSettings(visit)),
     );
+    const bill = await this.refreshBill(visitId);
+    await this.prisma.outboxEvent.create({
+      data: {
+        type: 'VISIT_UPDATED',
+        payload: { visitId, tenantId, queueId: visit.queueId },
+      },
+    });
+    return bill;
+  }
 
+  private async saveItems(
+    visitId: string,
+    lineItems: object[],
+    computed: ReturnType<typeof taxFor>,
+  ) {
     const updated = await this.prisma.visitInvoice.update({
-      where: { id: invoice.id },
+      where: { visitId },
       data: {
         subtotal: Math.round(computed.subtotal),
         totalTax: Math.round(computed.totalTax),
@@ -310,14 +373,10 @@ export class InvoiceService {
         lineItemsSnap: lineItems as any,
       },
     });
-
     await this.prisma.visit.update({
       where: { id: visitId },
-      data: {
-        lineItems: lineItems as any,
-      },
+      data: { lineItems: lineItems as any },
     });
-
     return updated;
   }
 
@@ -358,39 +417,16 @@ export class InvoiceService {
       ...newItems,
     ];
 
-    const taxConfig =
-      (invoice.tenant?.taxConfig as any) || defaultTaxConfigForCurrency();
-
-    let subtotal = 0;
-    mergedSnap.forEach((item) => {
-      subtotal += (item.unitPrice || 0) * (item.qty || 1);
-    });
-
-    const computed = computeTax(
-      subtotal,
-      taxConfig.country,
-      taxConfig.defaultTaxRatePercent || 0,
-      taxConfig.taxInclusive || false,
+    const computed = taxFor(
+      mergedSnap.map((i) => ({
+        name: i.name,
+        quantity: i.qty || 1,
+        unitPrice: i.unitPrice || 0,
+      })),
+      taxSettings({ tenant: invoice.tenant }),
     );
-
-    const updated = await this.prisma.visitInvoice.update({
-      where: { id: invoice.id },
-      data: {
-        subtotal: Math.round(computed.subtotal),
-        totalTax: Math.round(computed.totalTax),
-        total: Math.round(computed.total),
-        taxLines: computed.taxLines as any,
-        lineItemsSnap: mergedSnap as any,
-      },
-    });
-
-    await this.prisma.visit.update({
-      where: { id: visitId },
-      data: {
-        lineItems: mergedSnap as any,
-      },
-    });
-
+    const updated = await this.saveItems(visitId, mergedSnap, computed);
+    await this.refreshBill(visitId);
     return updated;
   }
 }

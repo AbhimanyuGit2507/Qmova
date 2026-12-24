@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service';
 import { FULL_ACCESS_ROLES } from './branch-scope.util';
 
 const logger = new Logger('MembershipSync');
@@ -55,4 +56,37 @@ export async function syncMembershipFromUser(
       `Membership sync failed for user ${user.id}: ${(err as Error).message}`,
     );
   }
+}
+
+/**
+ * Gives everyone in the business a membership. People who join by invite, or
+ * joined before the table existed, have none, and without one an owner can't
+ * pause their access.
+ */
+export async function backfillMemberships(
+  prisma: PrismaService,
+  tenantId: string,
+): Promise<void> {
+  const missing = await prisma.user.findMany({
+    where: { tenantId, memberships: { none: { tenantId } } },
+    select: {
+      id: true,
+      role: true,
+      allowedLocationIds: true,
+      allowedServiceIds: true,
+    },
+  });
+  if (missing.length === 0) return;
+  await prisma.membership.createMany({
+    data: missing.map((u) => {
+      const user = { ...u, tenantId };
+      return {
+        userId: u.id,
+        tenantId,
+        ...membershipFromUser(user),
+        role: u.role,
+      };
+    }),
+    skipDuplicates: true,
+  });
 }

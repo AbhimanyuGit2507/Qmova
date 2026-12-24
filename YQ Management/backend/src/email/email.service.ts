@@ -9,6 +9,7 @@ import {
   generateOtpBoxHtml,
   generateButtonHtml,
 } from './email-layout';
+import { escapeHtml } from './templates/email-base.template';
 import {
   SESv2Client,
   SendEmailCommand,
@@ -329,8 +330,8 @@ export class EmailService {
     try {
       const roleName = TEAM_ROLE_LABELS[role] ?? 'Team member';
       const title = `Join ${workspaceName} on Qmova`;
-      const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${workspaceName}</h2>
-      <p style="color: #4b5563; line-height: 1.6;"><strong>${workspaceName}</strong> has added you to their team on Qmova. Your role: <strong>${roleName}</strong>.</p>
+      const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${escapeHtml(workspaceName)}</h2>
+      <p style="color: #4b5563; line-height: 1.6;"><strong>${escapeHtml(workspaceName)}</strong> has added you to their team on Qmova. Your role: <strong>${roleName}</strong>.</p>
       <p style="color: #4b5563; line-height: 1.6;">Use the button below to create your account and join the team:</p>
       ${generateButtonHtml('Join the team', inviteUrl)}
       <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-top: 24px;">
@@ -371,7 +372,7 @@ export class EmailService {
   ) {
     try {
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Staff Invitation Expired</h2>
-      <p style="color: #4b5563; line-height: 1.6;">The workspace invitation sent to <strong>${staffEmail}</strong> to join <strong>${workspaceName}</strong> has remained unaccepted for over 3 days and has expired.</p>
+      <p style="color: #4b5563; line-height: 1.6;">The workspace invitation sent to <strong>${escapeHtml(staffEmail)}</strong> to join <strong>${escapeHtml(workspaceName)}</strong> has remained unaccepted for over 3 days and has expired.</p>
       <p style="color: #4b5563; line-height: 1.6;">For organizational security, the joining code has been automatically disabled. You can easily reissue a fresh 3-day invitation anytime directly from your Staff Directory settings in the dashboard.</p>
       ${generateButtonHtml('Manage Staff & Resend', `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}/dashboard/settings/staff`)}`;
 
@@ -407,8 +408,8 @@ export class EmailService {
   ) {
     try {
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Role Updated</h2>
-      <p style="color: #4b5563; line-height: 1.6;">Your role in the workspace <strong>${workspaceName}</strong> has been updated.</p>
-      <p style="color: #4b5563; line-height: 1.6;">You are now assigned the role of <strong>${newRole}</strong>.</p>
+      <p style="color: #4b5563; line-height: 1.6;">Your role in the workspace <strong>${escapeHtml(workspaceName)}</strong> has been updated.</p>
+      <p style="color: #4b5563; line-height: 1.6;">You are now assigned the role of <strong>${escapeHtml(newRole)}</strong>.</p>
       <p style="color: #4b5563; line-height: 1.6;">If you believe this was a mistake, please contact your workspace administrator.</p>
       ${generateButtonHtml('Go to Dashboard', `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}/dashboard`)}`;
 
@@ -439,7 +440,7 @@ export class EmailService {
   ) {
     try {
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Admin Privileges Granted</h2>
-      <p style="color: #4b5563; line-height: 1.6;">You have been granted full <strong>Admin</strong> privileges in the workspace <strong>${workspaceName}</strong> by ${oldAdminEmail}.</p>
+      <p style="color: #4b5563; line-height: 1.6;">You have been granted full <strong>Admin</strong> privileges in the workspace <strong>${escapeHtml(workspaceName)}</strong> by ${escapeHtml(oldAdminEmail)}.</p>
       <p style="color: #4b5563; line-height: 1.6;">You now have full control over the workspace settings, billing, and staff management.</p>
       ${generateButtonHtml('Access Workspace', `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}/dashboard`)}`;
 
@@ -507,8 +508,8 @@ export class EmailService {
     const inviteLink = `${frontendUrl}/register?inviteCode=${inviteCode}`;
     const roleName = TEAM_ROLE_LABELS[role] ?? 'Team member';
 
-    const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${workspaceName}</h2>
-    <p style="color: #4b5563; line-height: 1.6;">${inviterName} has invited you to join <strong>${workspaceName}</strong> as a <strong>${roleName}</strong>.</p>
+    const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Join ${escapeHtml(workspaceName)}</h2>
+    <p style="color: #4b5563; line-height: 1.6;">${escapeHtml(inviterName)} has invited you to join <strong>${escapeHtml(workspaceName)}</strong> as a <strong>${roleName}</strong>.</p>
     <p style="color: #4b5563; line-height: 1.6;">Click the button below to accept the invitation and set up your account. If you already have an account, this link will connect you to the new workspace.</p>
     ${generateButtonHtml('Accept Invitation', inviteLink)}`;
 
@@ -523,7 +524,7 @@ export class EmailService {
 
   async sendWelcomeEmail(email: string, name: string) {
     const subject = 'Welcome to Qmova!';
-    const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Welcome aboard, ${name || 'there'}!</h2>
+    const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Welcome aboard, ${escapeHtml(name || 'there')}!</h2>
     <p style="color: #4b5563; line-height: 1.6;">Your Qmova account has been successfully created. We're thrilled to have you join us.</p>
     <p style="color: #4b5563; line-height: 1.6;">You can now log in and start configuring your workspace to manage queues and services effortlessly.</p>
     ${generateButtonHtml('Go to Dashboard', `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}/dashboard`)}`;

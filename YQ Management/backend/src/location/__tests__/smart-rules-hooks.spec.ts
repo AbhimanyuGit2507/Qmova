@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { fromZonedTime } from 'date-fns-tz';
 import { VisitIntakeService } from '../../visit/visit-intake.service';
 import { QueueService } from '../../queue/queue.service';
@@ -62,10 +62,13 @@ describe('Smart Rule: complete previous visit when calling next', () => {
   const setup = (opts: {
     rules: object | null;
     current?: { id: string; visitSteps: { id: string }[] } | null;
-    completeError?: unknown;
+    /** Finished earlier, now paying at the desk. */
+    paying?: string;
+    unpaid?: boolean;
   }) => {
     const prisma = {
       $executeRaw: jest.fn().mockResolvedValue(1),
+      user: { findUnique: jest.fn().mockResolvedValue({ role: 'MANAGER' }) },
       queue: {
         findUnique: jest.fn().mockResolvedValue({
           id: 'q1',
@@ -76,25 +79,42 @@ describe('Smart Rule: complete previous visit when calling next', () => {
         }),
       },
       visit: {
-        findFirst: jest
-          .fn()
-          // 1st call: caller's in-service visit, 2nd: next waiting visit
-          .mockResolvedValueOnce(opts.current ?? null)
-          .mockResolvedValue({
-            id: 'next',
-            tenantId: 't1',
-            displayId: 'A2',
-            customer: { name: 'B' },
-            service: {},
-            queue: {},
-          }),
+        // The caller's own visits in service, newest first.
+        findMany: jest.fn().mockResolvedValue([
+          ...(opts.paying
+            ? [
+                {
+                  id: opts.paying,
+                  visitSteps: [],
+                  metadata: {
+                    awaitingPayment: {
+                      at: new Date().toISOString(),
+                      amount: 500,
+                      currency: 'ZAR',
+                    },
+                  },
+                },
+              ]
+            : []),
+          ...(opts.current ? [opts.current] : []),
+        ]),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'next',
+          tenantId: 't1',
+          displayId: 'A2',
+          customer: { name: 'B' },
+          service: {},
+          queue: {},
+        }),
       },
       outboxEvent: { create: jest.fn() },
     };
     const visitService = {
-      completeService: opts.completeError
-        ? jest.fn().mockRejectedValue(opts.completeError)
-        : jest.fn().mockResolvedValue({}),
+      completeService: jest
+        .fn()
+        .mockResolvedValue(
+          opts.unpaid ? { id: 'mine', awaitingPayment: { amount: 500 } } : {},
+        ),
     };
     const svc = new QueueService(
       prisma as any,
@@ -111,7 +131,9 @@ describe('Smart Rule: complete previous visit when calling next', () => {
     const { svc, prisma, visitService } = setup({ rules: null });
     const res: any = await svc.announceNext('q1', 'u1');
     expect(res.previous).toBeUndefined();
-    expect(prisma.visit.findFirst).toHaveBeenCalledTimes(1);
+    // Only the waiting line is read, never who is being served.
+    for (const [args] of prisma.visit.findMany.mock.calls)
+      expect(args.where.currentState).not.toBe('IN_SERVICE');
     expect(visitService.completeService).not.toHaveBeenCalled();
   });
 
@@ -121,7 +143,7 @@ describe('Smart Rule: complete previous visit when calling next', () => {
       current: { id: 'mine', visitSteps: [] },
     });
     const res: any = await svc.announceNext('q1', 'u1');
-    expect(prisma.visit.findFirst.mock.calls[0][0].where).toMatchObject({
+    expect(prisma.visit.findMany.mock.calls[0][0].where).toMatchObject({
       queueId: 'q1',
       currentState: 'IN_SERVICE',
       operatorId: 'u1', // the other counter's visit is never picked
@@ -130,16 +152,17 @@ describe('Smart Rule: complete previous visit when calling next', () => {
       'mine',
       't1',
       'u1',
+      { sendToPay: true },
     );
     expect(res.previous).toEqual({ visitId: 'mine', completed: true });
     expect(res.announced).toBe(true);
   });
 
-  it('leaves an unpaid visit open and says why', async () => {
+  it('sends an unpaid customer to the desk and says why the visit stays open', async () => {
     const { svc } = setup({
       rules: { completeOnCallNext: true },
       current: { id: 'mine', visitSteps: [] },
-      completeError: new HttpException('pay', 402),
+      unpaid: true,
     });
     const res: any = await svc.announceNext('q1', 'u1');
     expect(res.previous).toEqual({
@@ -147,6 +170,17 @@ describe('Smart Rule: complete previous visit when calling next', () => {
       completed: false,
       reason: 'UNPAID',
     });
+    expect(res.announced).toBe(true);
+  });
+
+  it('does not touch a customer who is already paying at the desk', async () => {
+    const { svc, visitService } = setup({
+      rules: { completeOnCallNext: true },
+      paying: 'earlier',
+    });
+    const res: any = await svc.announceNext('q1', 'u1');
+    expect(visitService.completeService).not.toHaveBeenCalled();
+    expect(res.previous).toBeUndefined();
     expect(res.announced).toBe(true);
   });
 

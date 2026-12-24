@@ -1,21 +1,21 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { INDUSTRY_TEMPLATES } from '../service-flow/industry-templates';
-import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
+import {
+  BUSINESS_CATALOG,
+  startingStages,
+} from '../service-flow/business-catalog';
 
 export interface OnboardingServiceItem {
   name: string;
   description?: string;
   expectedDuration?: number;
   allowAppointments?: boolean;
-  seedFlow?: boolean; // Whether to apply the industry flow template to this service
 }
 
 export interface OnboardingLocationPayload {
   name: string;
   address?: string;
   businessType: string;
-  blueprintKey?: string;
   enableWaitlist?: boolean;
   operatingMode?: string;
   services: OnboardingServiceItem[];
@@ -34,20 +34,6 @@ export class OnboardingService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  getIndustries() {
-    return INDUSTRY_TEMPLATES.map((t) => ({
-      id: t.key,
-      title: t.name,
-      description: t.description,
-      industry: t.industry,
-      services: t.steps.map((s) => ({
-        name: s.name,
-        formConfig: [],
-      })),
-      blueprintKey: t.key,
-    }));
-  }
-
   getBusinessCatalog() {
     return BUSINESS_CATALOG.map((industry) => ({
       key: industry.key,
@@ -59,6 +45,7 @@ export class OnboardingService {
         name: sub.name,
         description: sub.description,
         services: sub.services,
+        stages: sub.stages,
         flowTemplateKey: sub.flowTemplateKey,
       })),
     }));
@@ -148,7 +135,7 @@ export class OnboardingService {
    * Provision multiple locations at once (new multi-location provisioning).
    * Validates plan quota limits against live DB plan configuration.
    * Activates trial subscription if plan is trial/free.
-   * Returns a map of { locationId, serviceIds[], blueprintKeysApplied[] } per location.
+   * Returns a map of { locationId, serviceIds[], staged[] } per location.
    */
   async provisionMulti(
     tenantId: string,
@@ -245,8 +232,8 @@ export class OnboardingService {
         locationId: string;
         locationName: string;
         serviceIds: string[];
-        serviceIdsWithFlow: string[];
-        blueprintKey: string | null;
+        /** Services that start with stages, to be applied once saved. */
+        staged: { serviceId: string; templateKey: string; stages: string[] }[];
       }> = [];
 
       for (const locPayload of payload.locations) {
@@ -263,7 +250,7 @@ export class OnboardingService {
         });
 
         const serviceIds: string[] = [];
-        const serviceIdsWithFlow: string[] = [];
+        const staged: (typeof provisionedLocations)[number]['staged'] = [];
 
         // 3. Create Services and Queues
         for (const svc of locPayload.services) {
@@ -279,9 +266,8 @@ export class OnboardingService {
           });
 
           serviceIds.push(service.id);
-          if (svc.seedFlow) {
-            serviceIdsWithFlow.push(service.id);
-          }
+          const start = startingStages(locPayload.businessType, svc.name);
+          if (start) staged.push({ serviceId: service.id, ...start });
 
           await tx.queue.create({
             data: {
@@ -303,18 +289,6 @@ export class OnboardingService {
             const cx = (tenant.customerExperience as Record<string, any>) || {};
             cx.enableWaitlist = locPayload.enableWaitlist ?? true;
 
-            // Find default staff layout for the selected business sub-type
-            let staffViewLayout = null;
-            for (const industry of BUSINESS_CATALOG) {
-              const subType = industry.subTypes.find(
-                (s) => s.key === locPayload.businessType,
-              );
-              if (subType?.defaultStaffLayout) {
-                staffViewLayout = subType.defaultStaffLayout;
-                break;
-              }
-            }
-
             const validModes = ['QUEUE_ONLY', 'APPOINTMENTS', 'JOURNEY'];
             const resolvedMode = validModes.includes(
               locPayload.operatingMode ?? '',
@@ -329,7 +303,6 @@ export class OnboardingService {
                 businessType: locPayload.businessType,
                 operatingMode: resolvedMode as any,
                 setupComplete: true,
-                ...(staffViewLayout ? { staffViewLayout } : {}),
               },
             });
           }
@@ -339,59 +312,12 @@ export class OnboardingService {
           locationId: location.id,
           locationName: locPayload.name,
           serviceIds,
-          serviceIdsWithFlow,
-          blueprintKey: locPayload.blueprintKey ?? null,
+          staged,
         });
       }
 
       return { success: true, locations: provisionedLocations };
     });
-  }
-
-  /**
-   * Legacy single-location provision for backward compatibility.
-   */
-  async provision(
-    tenantId: string,
-    payload: {
-      locationName: string;
-      locationAddress?: string;
-      services: any[];
-      templateId?: string;
-      blueprintKey?: string;
-      operatingMode: string;
-      enableWaitlist: boolean;
-      businessType: string;
-      planId?: string;
-    },
-  ) {
-    // Delegate to multi-location with single location
-    const result = await this.provisionMulti(tenantId, {
-      planId: payload.planId,
-      locations: [
-        {
-          name: payload.locationName,
-          address: payload.locationAddress,
-          businessType: payload.businessType,
-          blueprintKey: payload.blueprintKey,
-          operatingMode: payload.operatingMode,
-          enableWaitlist: payload.enableWaitlist,
-          services: payload.services.map((s) => ({
-            ...s,
-            seedFlow: Boolean(payload.blueprintKey),
-          })),
-        },
-      ],
-    });
-
-    // Return legacy shape
-    const firstLoc = result.locations[0];
-    return {
-      success: result.success,
-      serviceIds: firstLoc?.serviceIds ?? [],
-      serviceIdsWithFlow: firstLoc?.serviceIdsWithFlow ?? [],
-      locationId: firstLoc?.locationId,
-    };
   }
 }
 

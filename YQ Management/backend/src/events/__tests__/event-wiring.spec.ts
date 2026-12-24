@@ -359,7 +359,23 @@ describe('domain event wiring', () => {
             location: { name: 'Main' },
             tenant: { name: 'Acme' },
           }),
-          count: jest.fn().mockResolvedValue(2),
+          // Two people who came first, then Ann. Nobody has finished yet.
+          findMany: jest.fn(({ where }: any) =>
+            Promise.resolve(
+              where.completedAt
+                ? []
+                : ['a', 'b', 'v1'].map((id, i) => ({
+                    id,
+                    tenantId: 't1',
+                    queueId: 'q1',
+                    serviceId: 's1',
+                    currentState: 'WAITING',
+                    createdAt: new Date(Date.now() - (3 - i) * 60_000),
+                    service: { expectedDuration: 10 },
+                    visitSteps: [],
+                  })),
+            ),
+          ),
         },
       };
       const { emitter } = await build([

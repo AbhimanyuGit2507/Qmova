@@ -1,3 +1,5 @@
+import { billOf } from '../invoice/visit-bill';
+import { awaitingPayment } from './awaiting-payment';
 import { isCalledNow } from './called-marker';
 import {
   NotFoundException,
@@ -17,13 +19,14 @@ import {
   RealtimeBroadcastEvent,
   VisitCancelledEvent,
 } from '../events/domain-events';
-import { calculateAdvancedEWT } from '../utils/ewt.util';
+import { queuePlace } from './queue-place';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
 import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
 import { assertCheckInDay } from './check-in-day';
 import { formatDistance } from '../common/distance';
 import { claimSlot } from '../booking/slot-capacity';
+import { customerCanSkip } from '../visit-step/stage-route';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
   isLowCsat,
@@ -145,6 +148,7 @@ export class VisitPublicService {
         cancelReason: true,
         cancelledBy: true,
         metadata: true,
+        lineItems: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -198,16 +202,7 @@ export class VisitPublicService {
           },
         },
         bookingPayments: {
-          select: {
-            id: true,
-            status: true,
-            amount: true,
-            currency: true,
-            method: true,
-            proofUrl: true,
-            description: true,
-            createdAt: true,
-          },
+          select: { status: true, amount: true, refundedAmount: true },
         },
         visitInvoice: {
           select: {
@@ -265,11 +260,10 @@ export class VisitPublicService {
             type: true,
             status: true,
             deferredUntil: true,
-            formData: true,
-            selectedItems: true,
             templateStep: {
               select: {
                 type: true,
+                trigger: true,
                 isOptional: true,
                 customerInstruction: true,
                 locationDescription: true,
@@ -288,7 +282,6 @@ export class VisitPublicService {
                 orderCatalogId: true,
               },
             },
-            amountCharged: true,
             paymentStatus: true,
           },
           orderBy: { stepOrder: 'asc' },
@@ -309,22 +302,9 @@ export class VisitPublicService {
       visit.currentState === 'WAITING' ||
       visit.currentState === 'CHECKED_IN'
     ) {
-      const waitingAhead = await this.prisma.visit.count({
-        where: {
-          queueId: visit.queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          createdAt: { lt: visit.createdAt },
-        },
-      });
-      position = waitingAhead + 1;
-
-      ewt = await calculateAdvancedEWT(
-        this.prisma,
-        visit.queueId,
-        visit.serviceId,
-        waitingAhead,
-        visit.service?.expectedDuration,
-      );
+      const place = await queuePlace(this.prisma, visit);
+      position = place.position;
+      ewt = place.waitMinutes;
     }
 
     const isTerminal = ['CANCELLED', 'NO_SHOW', 'MISSED'].includes(
@@ -355,15 +335,27 @@ export class VisitPublicService {
         templateStep: step.templateStep
           ? {
               ...step.templateStep,
+              isOptional: customerCanSkip(step.templateStep),
               orderItems,
             }
           : undefined,
       };
     });
 
+    // metadata can hold staff notes and triage: only what the page shows leaves here.
+    const { metadata, lineItems, bookingPayments, ...shown } = visit;
+    const meta = (metadata ?? {}) as {
+      lastAnnouncedAt?: string;
+      calledTo?: string | null;
+      runningLate?: unknown;
+    };
+
     return {
       token: {
-        ...visit,
+        ...shown,
+        calledTo: meta.calledTo ?? null,
+        payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
+        bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),
         visitSteps: mappedSteps,
         status: visit.currentState,
         customerName: visit.customer?.name,
@@ -371,7 +363,12 @@ export class VisitPublicService {
         checkedIn: visit.currentState !== 'SCHEDULED',
         cancelReason: visit.cancelReason,
         cancelledBy: visit.cancelledBy,
-        metadata: visit.metadata,
+        metadata: {
+          lastAnnouncedAt: isCalledNow(visit.currentState, metadata)
+            ? meta.lastAnnouncedAt
+            : undefined,
+          runningLate: meta.runningLate,
+        },
         queue: {
           name: visit.queue?.name,
           status: visit.queue?.status,
@@ -396,6 +393,7 @@ export class VisitPublicService {
         displayId: true,
         accessToken: true,
         currentState: true,
+        priority: true,
         waitingStart: true,
         createdAt: true,
         completedAt: true,
@@ -404,6 +402,7 @@ export class VisitPublicService {
         appointmentId: true,
         accompanyingGuests: true,
         metadata: true,
+        lineItems: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -431,6 +430,7 @@ export class VisitPublicService {
             id: true,
             status: true,
             amount: true,
+            refundedAmount: true,
             currency: true,
             method: true,
             createdAt: true,
@@ -481,7 +481,7 @@ export class VisitPublicService {
 
     return Promise.all(
       // metadata can hold staff notes: only the time of the call leaves here.
-      visits.map(async ({ metadata, ...visit }) => {
+      visits.map(async ({ metadata, lineItems, ...visit }) => {
         let position = 0;
         let ewt = 0;
 
@@ -489,21 +489,9 @@ export class VisitPublicService {
           visit.currentState === 'WAITING' ||
           visit.currentState === 'CHECKED_IN'
         ) {
-          const waitingAhead = await this.prisma.visit.count({
-            where: {
-              queueId: visit.queueId,
-              currentState: { in: ['WAITING', 'CHECKED_IN'] },
-              createdAt: { lt: visit.createdAt },
-            },
-          });
-          position = waitingAhead + 1;
-          ewt = await calculateAdvancedEWT(
-            this.prisma,
-            visit.queueId,
-            visit.service?.id || null,
-            waitingAhead,
-            visit.service?.expectedDuration,
-          );
+          const place = await queuePlace(this.prisma, visit);
+          position = place.position;
+          ewt = place.waitMinutes;
         }
 
         return {
@@ -514,6 +502,10 @@ export class VisitPublicService {
           calledAt: isCalledNow(visit.currentState, metadata)
             ? (metadata as { lastAnnouncedAt: string }).lastAnnouncedAt
             : null,
+          calledTo:
+            (metadata as { calledTo?: string } | null)?.calledTo ?? null,
+          payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
+          bill: billOf({ ...visit, metadata, lineItems }),
         };
       }),
     );

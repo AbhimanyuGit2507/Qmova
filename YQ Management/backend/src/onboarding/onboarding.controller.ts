@@ -2,6 +2,7 @@ import {
   Controller,
   Delete,
   Get,
+  Logger,
   Post,
   Body,
   Req,
@@ -19,6 +20,8 @@ import { ServiceFlowService } from '../service-flow/service-flow.service';
 
 @Controller('onboarding')
 export class OnboardingController {
+  private readonly logger = new Logger(OnboardingController.name);
+
   constructor(
     private readonly onboardingService: OnboardingService,
     private readonly flowService: ServiceFlowService,
@@ -44,11 +47,6 @@ export class OnboardingController {
   @Delete('sample-data')
   removeSampleData(@Req() req: AuthenticatedRequest) {
     return this.sampleData.remove(req.user.tenantId);
-  }
-
-  @Get('industries')
-  getIndustries() {
-    return this.onboardingService.getIndustries();
   }
 
   @Get('business-catalog')
@@ -77,7 +75,6 @@ export class OnboardingController {
   }
 
   /**
-   * New multi-location provisioning endpoint.
    * Provisions all locations, services, and queues atomically.
    * POST /onboarding/provision-multi
    */
@@ -90,71 +87,19 @@ export class OnboardingController {
       body,
     );
 
-    // Apply industry flow templates to services that have seedFlow=true
-    for (const loc of result.locations) {
-      if (loc.blueprintKey && loc.serviceIdsWithFlow?.length > 0) {
-        for (const serviceId of loc.serviceIdsWithFlow) {
-          try {
-            await this.flowService.applyIndustryTemplate(
-              req.user.tenantId,
-              serviceId,
-              loc.blueprintKey,
-            );
-          } catch (error) {
-            console.error(
-              `Failed to apply template ${loc.blueprintKey} to service ${serviceId}`,
-              error,
-            );
-          }
-        }
-      }
-    }
-
-    return result;
-  }
-
-  /**
-   * Legacy single-location provision for backward compat.
-   * POST /onboarding/provision
-   */
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
-  @Post('provision')
-  async provision(@Req() req: any, @Body() body: any) {
-    const result = await this.onboardingService.provision(
-      req.user.tenantId,
-      body,
-    );
-
-    if (body.blueprintKey && result.serviceIdsWithFlow?.length > 0) {
-      for (const serviceId of result.serviceIdsWithFlow) {
-        try {
-          await this.flowService.applyIndustryTemplate(
-            req.user.tenantId,
-            serviceId,
-            body.blueprintKey,
-          );
-        } catch (error) {
-          console.error(
-            `Failed to apply template ${body.blueprintKey} to service ${serviceId}`,
-            error,
-          );
-        }
-      }
-    } else if (body.blueprintKey && result.serviceIds?.length > 0) {
-      for (const serviceId of result.serviceIds) {
-        try {
-          await this.flowService.applyIndustryTemplate(
-            req.user.tenantId,
-            serviceId,
-            body.blueprintKey,
-          );
-        } catch (error) {
-          console.error(
-            `Failed to apply template ${body.blueprintKey} to service ${serviceId}`,
-            error,
-          );
-        }
+    for (const { serviceId, templateKey, stages } of result.locations.flatMap(
+      (l) => l.staged,
+    )) {
+      try {
+        await this.flowService.applyIndustryTemplate(
+          req.user.tenantId,
+          serviceId,
+          templateKey,
+          stages,
+        );
+      } catch (error) {
+        // The business can still open: this service just starts as one stop.
+        this.logger.error(`No stages added to service ${serviceId}`, error);
       }
     }
 

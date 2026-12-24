@@ -37,6 +37,8 @@ export class VisitCron {
           where: {
             currentState: { in: ['WAITING', 'CHECKED_IN'] },
             slaStatus: { not: 'BREACHED' },
+            // Between two stages someone has already been helped.
+            serviceStart: null,
             service: { slaPolicyId: { not: null } },
             // Timers do not run while a queue is paused.
             OR: [{ queueId: null }, { queue: { status: { not: 'PAUSED' } } }],

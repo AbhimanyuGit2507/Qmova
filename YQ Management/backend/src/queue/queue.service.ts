@@ -1,5 +1,6 @@
+import { awaitingPayment } from '../visit/awaiting-payment';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
-import { markVisitCalled } from '../visit/called-marker';
+import { markVisitCalled, placeToGo } from '../visit/called-marker';
 import {
   Injectable,
   Logger,
@@ -21,7 +22,13 @@ import { VisitService } from '../visit/visit.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
 import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
-import { onBranchDay, waitingAroundNow } from './waiting-today';
+import { compareWaiting } from '@yq/shared';
+import { publicWaitingList } from './waiting-today';
+import {
+  STAGE_IN_LINE,
+  waitingFor,
+  waitingInOrder,
+} from '../visit/queue-place';
 
 import { readSmartRules } from '../location/smart-rules';
 import { acceptsWalkIns } from './walk-in';
@@ -226,10 +233,7 @@ export class QueueService {
       where.locationId = locationId;
     }
 
-    if (
-      userTokenPayload.role === 'MANAGER' ||
-      userTokenPayload.role === 'MANAGER'
-    ) {
+    if (userTokenPayload.role === 'MANAGER') {
       const user = await this.prisma.user.findUnique({
         where: { id: userTokenPayload.userId },
       });
@@ -251,7 +255,7 @@ export class QueueService {
       }
     }
 
-    return this.prisma.queue.findMany({
+    const queues = await this.prisma.queue.findMany({
       where,
       include: {
         location: true,
@@ -260,7 +264,6 @@ export class QueueService {
           where: {
             currentState: { in: ['WAITING', 'CHECKED_IN'] },
           },
-          orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
         },
         _count: {
           select: {
@@ -273,6 +276,8 @@ export class QueueService {
         },
       },
     });
+    for (const queue of queues) queue.visits.sort(compareWaiting);
+    return queues;
   }
 
   async getPublicQueuesForTenant(tenantId: string) {
@@ -373,62 +378,11 @@ export class QueueService {
         },
       },
     });
-    const privacyMode = resolveTvPrivacyMode(queue?.tenant);
-
-    const found = await this.prisma.visit.findMany({
-      where: { queueId, ...waitingAroundNow() },
-      select: {
-        id: true,
-        displayId: true,
-        currentState: true,
-        priority: true,
-        createdAt: true,
-        waitingStart: true,
-        scheduledTime: true,
-        queueId: true,
-        locationId: true,
-        serviceId: true,
-        customer: { select: { name: true } },
-        service: {
-          select: {
-            name: true,
-            expectedDuration: true,
-            emaExpectedDuration: true,
-          },
-        },
-        queue: { select: { name: true } },
-        location: { select: { timezone: true } },
-      },
-      take: 100,
-    });
-    const visits = onBranchDay(found).slice(0, 30);
-
-    const sorted = visits.sort((a, b) => {
-      const timeA = a.scheduledTime
-        ? new Date(a.scheduledTime).getTime()
-        : new Date(a.waitingStart || a.createdAt).getTime();
-      const timeB = b.scheduledTime
-        ? new Date(b.scheduledTime).getTime()
-        : new Date(b.waitingStart || b.createdAt).getTime();
-
-      if ((b.priority || 0) !== (a.priority || 0)) {
-        return (b.priority || 0) - (a.priority || 0);
-      }
-      return timeA - timeB;
-    });
-
-    if (privacyMode !== 'FULL_NAME') {
-      return sorted.map((v) => ({
-        ...v,
-        customer: v.customer
-          ? {
-              ...v.customer,
-              name: applyPrivacyMask(v.customer.name, privacyMode),
-            }
-          : null,
-      }));
-    }
-    return sorted;
+    return publicWaitingList(
+      this.prisma,
+      { queueId },
+      resolveTvPrivacyMode(queue?.tenant),
+    );
   }
 
   async getQueueTokensForTenant(queueId: string, tenantId: string) {
@@ -619,15 +573,16 @@ export class QueueService {
         ? await this.completeCallersVisit(queueId, queue.tenantId, operatorId)
         : undefined;
 
-    const nextVisit = await this.prisma.visit.findFirst({
-      where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
-      orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-      include: {
+    const [nextVisit] = await waitingFor(
+      this.prisma,
+      operatorId,
+      await waitingInOrder(this.prisma, queueId, {
         customer: { select: { name: true, phone: true } },
         service: { select: { name: true } },
         queue: { select: { name: true } },
-      },
-    });
+        visitSteps: STAGE_IN_LINE,
+      }),
+    );
 
     if (!nextVisit) {
       return {
@@ -637,10 +592,18 @@ export class QueueService {
       };
     }
 
+    const calledTo = await placeToGo(
+      this.prisma,
+      nextVisit.tenantId,
+      operatorId,
+      nextVisit.visitSteps,
+    );
     const calledAt = await markVisitCalled(
       this.prisma,
       nextVisit.id,
       nextVisit.tenantId,
+      new Date(),
+      calledTo,
     );
     await this.prisma.outboxEvent.create({
       data: {
@@ -653,6 +616,7 @@ export class QueueService {
           customerName: nextVisit.customer?.name,
           serviceName: nextVisit.service?.name,
           queueName: nextVisit.queue?.name,
+          resourceName: calledTo ?? undefined,
           calledAt,
           announceOnly: true,
         },
@@ -692,11 +656,13 @@ export class QueueService {
       }
     | undefined
   > {
-    const current = await this.prisma.visit.findFirst({
+    const serving = await this.prisma.visit.findMany({
       where: { queueId, tenantId, currentState: 'IN_SERVICE', operatorId },
       orderBy: { serviceStart: 'desc' },
+      take: 20,
       select: {
         id: true,
+        metadata: true,
         visitSteps: {
           where: {
             status: { in: ['LOCKED', 'PENDING', 'DEFERRED', 'QUEUED'] },
@@ -706,17 +672,25 @@ export class QueueService {
         },
       },
     });
+    const current = serving.find(
+      (v) => !awaitingPayment('IN_SERVICE', v.metadata),
+    );
     if (!current) return undefined;
     if (current.visitSteps.length > 0) {
       return { visitId: current.id, completed: false, reason: 'STAGES_LEFT' };
     }
     try {
-      await this.visitService.completeService(current.id, tenantId, operatorId);
-      return { visitId: current.id, completed: true };
-    } catch (err: any) {
-      if (err?.getStatus?.() === 402) {
+      const done = await this.visitService.completeService(
+        current.id,
+        tenantId,
+        operatorId,
+        { sendToPay: true },
+      );
+      if (done && 'awaitingPayment' in done) {
         return { visitId: current.id, completed: false, reason: 'UNPAID' };
       }
+      return { visitId: current.id, completed: true };
+    } catch (err: any) {
       this.logger.warn(
         `Smart rule could not complete visit ${current.id}: ${err?.message}`,
       );

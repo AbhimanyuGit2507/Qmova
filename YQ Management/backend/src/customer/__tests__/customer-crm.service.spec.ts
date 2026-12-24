@@ -248,9 +248,16 @@ describe('CustomerCrmService.merge', () => {
 describe('CustomerCrmService.findDuplicates', () => {
   it('groups by phone key and lower-cased email, transitively', async () => {
     const { service, prisma } = build();
+    const names: Record<string, string> = {
+      '1': 'Rita Naidoo',
+      '2': 'Rita Naidoo',
+      '3': 'R Naidoo',
+      '4': 'Rita Naidoo',
+      '5': 'Arjun Naidoo',
+    };
     const row = (id: string, phone: string | null, email: string | null) => ({
       id,
-      name: id,
+      name: names[id],
       phone,
       email,
       isVip: false,
@@ -263,6 +270,8 @@ describe('CustomerCrmService.findDuplicates', () => {
       row('2', '0820000001', 'Shared@Example.test'),
       row('3', null, 'shared@example.test'),
       row('4', '+27820009999', 'other@example.test'),
+      // Someone else in the family, on the same phone.
+      row('5', '0820000001', null),
     ]);
     const { groups } = await service.findDuplicates(T);
     expect(groups).toHaveLength(1);

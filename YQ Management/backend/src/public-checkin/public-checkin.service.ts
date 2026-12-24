@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { calculateAdvancedEWT } from '../utils/ewt.util';
+import { queuePlace } from '../visit/queue-place';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
@@ -199,13 +199,9 @@ export class PublicCheckinService {
       }
       customerWhere = { OR: phoneConds, tenantId };
     }
-    const customer = await this.prisma.customer.findFirst({
-      where: customerWhere,
-    });
-    if (!customer) return { sessionToken, visits: [] };
-
+    // Families share a number, so this can be more than one person.
     const whereClause: any = {
-      customerId: customer.id,
+      customer: customerWhere,
       tenantId,
       currentState: {
         notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'MISSED', 'ABANDONED'],
@@ -239,21 +235,9 @@ export class PublicCheckinService {
           visit.currentState === 'WAITING' ||
           visit.currentState === 'CHECKED_IN'
         ) {
-          const waitingAhead = await this.prisma.visit.count({
-            where: {
-              queueId: visit.queueId,
-              currentState: { in: ['WAITING', 'CHECKED_IN'] },
-              createdAt: { lt: visit.createdAt },
-            },
-          });
-          position = waitingAhead + 1;
-          estimatedWaitTime = await calculateAdvancedEWT(
-            this.prisma,
-            visit.queueId,
-            visit.service?.id || null,
-            waitingAhead,
-            visit.service?.expectedDuration,
-          );
+          const place = await queuePlace(this.prisma, visit);
+          position = place.position;
+          estimatedWaitTime = place.waitMinutes;
         }
         return {
           id: visit.id,
@@ -372,10 +356,10 @@ export class PublicCheckinService {
       }
       confirmCustomerWhere = { OR: phoneConds, tenantId: otp.tenantId };
     }
-    const customer = await this.prisma.customer.findFirst({
-      where: confirmCustomerWhere,
+    const owns = await this.prisma.customer.count({
+      where: { ...confirmCustomerWhere, id: visit.customerId },
     });
-    if (!customer || visit.customerId !== customer.id) {
+    if (!owns) {
       throw new UnauthorizedException(
         'This booking does not belong to your contact details',
       );
@@ -442,20 +426,10 @@ export class PublicCheckinService {
     const phone = visit.customer?.phone || (isEmailOtp ? undefined : otp.phone);
     const email = visit.customer?.email || (isEmailOtp ? otp.phone : undefined);
 
-    const waitingAhead = await this.prisma.visit.count({
-      where: {
-        queueId: visit.queueId,
-        currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        createdAt: { lt: visit.createdAt },
-      },
+    const { position, waitMinutes: ewt } = await queuePlace(this.prisma, {
+      ...visit,
+      ...updated,
     });
-    const position = waitingAhead + 1;
-    const ewt = Math.ceil(
-      waitingAhead *
-        (visit.service?.emaExpectedDuration ||
-          visit.service?.expectedDuration ||
-          5),
-    );
     const baseUrl = resolveTenantPortalBaseUrl(
       visit.tenant,
       process.env.DOMAIN_BASE ||

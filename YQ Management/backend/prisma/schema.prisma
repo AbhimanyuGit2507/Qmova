@@ -1188,7 +1188,8 @@ model ServiceFlow {
 
 model FlowStepTemplate {
   id                         String               @id @default(uuid())
-  flowId                     String
+  /// Null once the stage is removed: visits that went through it still need it.
+  flowId                     String?
   stepOrder                  Int
   name                       String
   description                String?
@@ -1239,7 +1240,7 @@ model FlowStepTemplate {
   orderMultiSelect           Boolean              @default(true)
   orderShowPrices            Boolean              @default(true)
   orderCatalogId             String?
-  flow                       ServiceFlow          @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  flow                       ServiceFlow?         @relation(fields: [flowId], references: [id], onDelete: SetNull)
   transitions                FlowStepTransition[] @relation("FromStep")
   visitSteps                 VisitStep[]
 
@@ -1296,7 +1297,7 @@ model VisitStep {
   formData          Json?
   selectedItems     Json?
   bookingPayments   BookingPayment[]
-  templateStep      FlowStepTemplate @relation(fields: [templateStepId], references: [id], onDelete: Cascade)
+  templateStep      FlowStepTemplate @relation(fields: [templateStepId], references: [id], onDelete: Restrict)
   visit             Visit            @relation(fields: [visitId], references: [id], onDelete: Cascade)
   events            VisitStepEvent[]
 

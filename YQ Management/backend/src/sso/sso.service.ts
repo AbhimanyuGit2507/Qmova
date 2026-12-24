@@ -1,3 +1,4 @@
+import { DEFAULT_JOB_TITLE } from '@yq/shared';
 import {
   BadRequestException,
   ForbiddenException,
@@ -540,7 +541,7 @@ export class SsoService {
               userId: user.id,
               name: decision.name || decision.email.split('@')[0],
               email: decision.email,
-              title: 'Staff Specialist',
+              title: DEFAULT_JOB_TITLE,
               status: 'ACTIVE',
             },
           })

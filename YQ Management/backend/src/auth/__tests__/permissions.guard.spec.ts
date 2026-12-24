@@ -33,14 +33,14 @@ describe('PermissionsGuard', () => {
   });
 
   it('should deny access if user is not authenticated', async () => {
-    reflector.getAllAndOverride.mockReturnValue('settings');
+    reflector.getAllAndOverride.mockReturnValue(['settings']);
     const context = createMockContext(null);
     const result = await guard.canActivate(context);
     expect(result).toBe(false);
   });
 
   it('should bypass checks for SUPER_ADMIN, OWNER, and ADMIN', async () => {
-    reflector.getAllAndOverride.mockReturnValue('restricted-page');
+    reflector.getAllAndOverride.mockReturnValue(['restricted-page']);
 
     for (const role of [Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN]) {
       const context = createMockContext({ role });
@@ -50,7 +50,7 @@ describe('PermissionsGuard', () => {
   });
 
   it('should throw ForbiddenException for MANAGER if required page is not in allowedPages', async () => {
-    reflector.getAllAndOverride.mockReturnValue('billing');
+    reflector.getAllAndOverride.mockReturnValue(['billing']);
     const context = createMockContext({
       role: Role.MANAGER,
       allowedPages: ['settings', 'dashboard'],
@@ -65,13 +65,13 @@ describe('PermissionsGuard', () => {
   });
 
   it('names the permission to turn on, in the words the owner sees', async () => {
-    reflector.getAllAndOverride.mockReturnValue('payments:record');
+    reflector.getAllAndOverride.mockReturnValue(['payments:record']);
     const context = createMockContext({ role: Role.STAFF, allowedPages: [] });
     await expect(guard.canActivate(context)).rejects.toThrow(/"Take payments"/);
   });
 
   it('should allow MANAGER if required page is in allowedPages', async () => {
-    reflector.getAllAndOverride.mockReturnValue('billing');
+    reflector.getAllAndOverride.mockReturnValue(['billing']);
     const context = createMockContext({
       role: Role.MANAGER,
       allowedPages: ['billing', 'dashboard'],
@@ -82,7 +82,7 @@ describe('PermissionsGuard', () => {
   });
 
   it('should throw ForbiddenException for MANAGER if required page is not in allowedPages', async () => {
-    reflector.getAllAndOverride.mockReturnValue('flow:advance');
+    reflector.getAllAndOverride.mockReturnValue(['flow:advance']);
     const context = createMockContext({
       role: Role.MANAGER,
       allowedPages: [],
@@ -94,7 +94,7 @@ describe('PermissionsGuard', () => {
   });
 
   it('should allow MANAGER if required page is in allowedPages', async () => {
-    reflector.getAllAndOverride.mockReturnValue('flow:advance');
+    reflector.getAllAndOverride.mockReturnValue(['flow:advance']);
     const context = createMockContext({
       role: Role.MANAGER,
       allowedPages: ['flow:advance'],
@@ -105,7 +105,7 @@ describe('PermissionsGuard', () => {
   });
 
   it('should throw ForbiddenException if allowedPages is completely undefined for MANAGER', async () => {
-    reflector.getAllAndOverride.mockReturnValue('flow:skip');
+    reflector.getAllAndOverride.mockReturnValue(['flow:skip']);
     const context = createMockContext({
       role: Role.MANAGER,
       // allowedPages is undefined
@@ -117,11 +117,20 @@ describe('PermissionsGuard', () => {
   });
 
   it('treats the journeys page id as service-flow access', async () => {
-    reflector.getAllAndOverride.mockReturnValue('service-flow');
+    reflector.getAllAndOverride.mockReturnValue(['service-flow']);
     const context = createMockContext({
       role: Role.MANAGER,
       allowedPages: ['journeys'],
     });
     await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
+
+  it('accepts any one of several pages', async () => {
+    reflector.getAllAndOverride.mockReturnValue(['people', 'service-desk']);
+    const ctx = createMockContext({
+      role: 'MANAGER',
+      allowedPages: ['service-desk'],
+    });
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
   });
 });

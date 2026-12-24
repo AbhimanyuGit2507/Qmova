@@ -108,6 +108,16 @@ export class TasksService {
     this.logger.log(`Cleared the text of ${count} old messages.`);
   }
 
+  /** Stages taken out of their journey that no visit refers to any more. */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  @SingleInstance('TasksService.handleRemovedStages', 3600)
+  async handleRemovedStages() {
+    const { count } = await this.prisma.flowStepTemplate.deleteMany({
+      where: { flowId: null, visitSteps: { none: {} } },
+    });
+    this.logger.log(`Dropped ${count} removed stages no visit uses.`);
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   @SingleInstance('TasksService.handleCleanupExpiredInvitations', 3600)
   async handleCleanupExpiredInvitations() {

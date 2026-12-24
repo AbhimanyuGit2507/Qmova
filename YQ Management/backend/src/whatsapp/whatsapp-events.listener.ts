@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from './whatsapp.service';
+import { queuePlace } from '../visit/queue-place';
 import {
   AppointmentStatusChangedEvent,
   DomainEvents,
@@ -116,8 +117,6 @@ export class WhatsappEventsListener {
           service: {
             select: {
               name: true,
-              expectedDuration: true,
-              emaExpectedDuration: true,
             },
           },
           location: { select: { name: true } },
@@ -133,19 +132,9 @@ export class WhatsappEventsListener {
       });
       const phone = visit?.customer?.phone;
       if (!visit || !phone) return;
-      const waitingAhead = await this.prisma.visit.count({
-        where: {
-          queueId: visit.queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          createdAt: { lt: visit.createdAt },
-        },
-      });
-      const position = waitingAhead + 1;
-      const ewt = Math.ceil(
-        waitingAhead *
-          (visit.service?.emaExpectedDuration ||
-            visit.service?.expectedDuration ||
-            5),
+      const { position, waitMinutes: ewt } = await queuePlace(
+        this.prisma,
+        visit,
       );
       const base = resolveTenantPortalBaseUrl(
         visit.tenant,

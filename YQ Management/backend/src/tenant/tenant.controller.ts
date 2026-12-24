@@ -14,6 +14,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { ChangeIndustryDto } from './dto/change-industry.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { Throttle } from '@nestjs/throttler';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -158,7 +159,7 @@ export class TenantController {
   async changeIndustry(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: ChangeIndustryDto,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
       throw new ForbiddenException(

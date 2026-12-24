@@ -1,5 +1,9 @@
+import {
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { chargesCustomer } from './charges-customer';
-import { waitingToday } from '../queue/waiting-today';
+import { joinWait, loadLines } from '../visit/queue-place';
 import {
   Injectable,
   NotFoundException,
@@ -274,7 +278,7 @@ export class ServiceService {
   async findAll(
     tenantId: string,
     locationId?: string,
-    reqUser?: any,
+    reqUser?: BranchScopedUser,
     includeArchived = false,
   ) {
     const where: any = {
@@ -288,23 +292,13 @@ export class ServiceService {
       where.locationId = locationId;
     }
 
-    if (reqUser && (reqUser.role === 'MANAGER' || reqUser.role === 'MANAGER')) {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: reqUser.userId || reqUser.sub },
-      });
-      if (dbUser && dbUser.allowedLocationIds) {
-        if (dbUser.allowedLocationIds.length > 0) {
-          if (locationId) {
-            if (!dbUser.allowedLocationIds.includes(locationId)) {
-              where.locationId = { in: [] }; // Unauthorized access to this location
-            }
-          } else {
-            where.locationId = { in: dbUser.allowedLocationIds };
-          }
-        } else {
-          where.locationId = { in: [] };
-        }
-      }
+    const scope = getBranchScope(reqUser);
+    if (reqUser?.role === 'MANAGER' && !scope.all) {
+      where.locationId = {
+        in: locationId
+          ? scope.locationIds.filter((id) => id === locationId)
+          : scope.locationIds,
+      };
     }
 
     return this.prisma.extendedClient.service.findMany({
@@ -396,14 +390,16 @@ export class ServiceService {
             name: true,
             status: true,
             formConfig: true,
-            // Same people the lobby TV lists as waiting.
-            _count: { select: { visits: { where: waitingToday() } } },
           },
         },
       },
     });
 
     const now = new Date();
+    const queueIds: string[] = services.flatMap((s: any) =>
+      s.queues.map((q: { id: string }) => q.id),
+    );
+    const lines = await loadLines(this.prisma, [...new Set(queueIds)], now);
 
     return Promise.all(
       services.map(async (s: any) => {
@@ -418,12 +414,14 @@ export class ServiceService {
         } = s;
         return {
           ...publicService,
-          queues: (publicService.queues || []).map(
-            ({ _count, ...queue }: any) => ({
+          queues: (publicService.queues || []).map((queue: any) => {
+            const line = lines.get(queue.id);
+            return {
               ...queue,
-              waitingCount: _count?.visits ?? 0,
-            }),
-          ),
+              waitingCount: line?.waiting.length ?? 0,
+              joinWaitMinutes: line ? joinWait(line) : 0,
+            };
+          }),
           isOpenNow,
         };
       }),
@@ -586,6 +584,13 @@ export class ServiceService {
       await this.assertSlaPolicyOwned(tenantId, restData.slaPolicyId);
     }
     const updateData: any = { ...restData };
+    // A new set length replaces what was learned under the old one.
+    if (restData.expectedDuration !== undefined) {
+      const unchanged = await this.prisma.service.count({
+        where: { id, tenantId, expectedDuration: restData.expectedDuration },
+      });
+      if (!unchanged) updateData.emaExpectedDuration = null;
+    }
     if (slug !== undefined) {
       const normalizedSlug = slug
         .trim()

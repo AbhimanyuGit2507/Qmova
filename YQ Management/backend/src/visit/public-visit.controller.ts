@@ -103,6 +103,7 @@ export class PublicVisitController {
   /** Preferred: tokens in the body (or cookie), never in the URL. */
   @Post('status-multiple')
   @HttpCode(200)
+  @Throttle({ default: { limit: 600, ttl: 60000 } }) // a waiting room shares one address
   async statusMultiplePost(
     @Body() body: { tokens?: string[]; token?: string },
     @Req() req: Request,
@@ -133,7 +134,7 @@ export class PublicVisitController {
    */
   @Post('stream-key')
   @HttpCode(200)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
   async createStreamKey(
     @Body() body: { tokens?: string[]; token?: string },
     @Req() req: Request,
@@ -632,19 +633,6 @@ export class PublicVisitController {
     );
   }
 
-  @Post(':accessToken/revert-step/:stepId')
-  async revertStepPublic(
-    @Param('accessToken') accessToken: string,
-    @Param('stepId') stepId: string,
-  ) {
-    return this.visitStepService.revertStepPublic(accessToken, stepId);
-  }
-
-  /**
-   * PUBLIC — Customer submits a CSAT rating after their visit is COMPLETED.
-   * Validated by accessToken — no account login required.
-   * One-time only (ignores if already rated).
-   */
   @Post(':accessToken/rate')
   async ratePublicVisit(
     @Param('accessToken') accessToken: string,

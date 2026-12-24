@@ -1,6 +1,14 @@
+import { awaitingPayment, markAwaitingPayment } from './awaiting-payment';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
-import { markVisitCalled } from './called-marker';
+import { markVisitCalled, placeToGo } from './called-marker';
 import { BOOKING_TX } from '../common/tx-options';
+import {
+  believableMinutes,
+  STAGE_IN_LINE,
+  waitingFor,
+  waitingInOrder,
+} from './queue-place';
+import { assertMayDo, stageAt } from '../visit-step/stage-doer';
 import {
   Injectable,
   Logger,
@@ -11,13 +19,14 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { assertTransition } from './visit-lifecycle';
 import {
   DomainEvents,
   VisitCancelledEvent,
   VisitCheckedInEvent,
   VisitCompletedEvent,
+  VisitPaidEvent,
 } from '../events/domain-events';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitQueryService } from './visit-query.service';
@@ -106,10 +115,23 @@ export class VisitLifecycleService {
         customer: { select: { name: true } },
         service: { select: { name: true } },
         queue: { select: { name: true } },
+        visitSteps: {
+          orderBy: { stepOrder: 'asc' },
+          select: {
+            status: true,
+            templateStep: { select: { allowedStaffRoles: true } },
+          },
+        },
       },
     });
     if (!visit) throw new NotFoundException(`Visit with ID ${id} not found`);
     assertTransition(visit.currentState, 'IN_SERVICE');
+    await assertMayDo(
+      this.prisma,
+      tenantId,
+      operatorId,
+      stageAt(visit.visitSteps)?.templateStep?.allowedStaffRoles,
+    );
 
     const started = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.visit.updateMany({
@@ -120,7 +142,8 @@ export class VisitLifecycleService {
         },
         data: {
           currentState: 'IN_SERVICE',
-          serviceStart: new Date(),
+          // Handed over from the last stage: the visit started back then.
+          serviceStart: visit.serviceStart ?? new Date(),
           operatorId: operatorId || undefined,
         },
       });
@@ -184,13 +207,14 @@ export class VisitLifecycleService {
    * Receptionist uses this to call a customer to the desk before formally
    * starting service (e.g., to verify ID or scan QR first).
    */
-  async announceVisit(id: string, tenantId: string) {
+  async announceVisit(id: string, tenantId: string, callerId?: string) {
     const visit = await this.prisma.visit.findFirst({
       where: { id, tenantId },
       include: {
         customer: { select: { name: true, phone: true } },
         service: { select: { name: true } },
         queue: { select: { name: true } },
+        visitSteps: STAGE_IN_LINE,
         tenant: {
           select: {
             id: true,
@@ -209,10 +233,24 @@ export class VisitLifecycleService {
       );
     }
 
+    await assertMayDo(
+      this.prisma,
+      tenantId,
+      callerId,
+      stageAt(visit.visitSteps)?.templateStep?.allowedStaffRoles,
+    );
+    const calledTo = await placeToGo(
+      this.prisma,
+      tenantId,
+      callerId,
+      visit.visitSteps,
+    );
     const calledAt = await markVisitCalled(
       this.prisma,
       visit.id,
       visit.tenantId,
+      new Date(),
+      calledTo,
     );
     await this.prisma.outboxEvent.create({
       data: {
@@ -225,6 +263,7 @@ export class VisitLifecycleService {
           customerName: visit.customer?.name,
           serviceName: visit.service?.name,
           queueName: visit.queue?.name,
+          resourceName: calledTo ?? undefined,
           calledAt,
           announceOnly: true,
         },
@@ -245,11 +284,36 @@ export class VisitLifecycleService {
     };
   }
 
+  /** Paid after the service: nothing is left to do, so close the visit. */
+  @OnEvent(DomainEvents.VisitPaid)
+  async onVisitPaid(e: VisitPaidEvent): Promise<void> {
+    try {
+      const visit = await this.prisma.visit.findUnique({
+        where: { id: e.visitId },
+        select: { currentState: true, metadata: true },
+      });
+      if (!awaitingPayment(visit?.currentState, visit?.metadata)) return;
+      // Part paid: it stays with the desk, now for the rest of the amount.
+      await this.completeService(e.visitId, e.tenantId, e.staffId, {
+        sendToPay: true,
+      });
+    } catch (err: any) {
+      this.logger.error(
+        `Paid visit ${e.visitId} could not be closed: ${err?.message}`,
+      );
+    }
+  }
+
   async completeService(
     id: string,
     tenantId?: string,
     operatorId?: string,
-    opts: { allowUnpaid?: boolean; forceComplete?: boolean } = {},
+    opts: {
+      allowUnpaid?: boolean;
+      forceComplete?: boolean;
+      /** Hand an unpaid customer to the front desk rather than refuse. */
+      sendToPay?: boolean;
+    } = {},
   ) {
     // 1. Pre-flight check: Is this a SEF (Service Execution Flow) visit?
     const visitPreCheck = await this.prisma.visit.findUnique({
@@ -303,14 +367,37 @@ export class VisitLifecycleService {
 
       const bill = await this.queryService.getVisitBill(id, tenantId);
 
-      if (pendingPayments.length > 0 || bill.balanceDue > 0) {
-        const pendingAmount =
-          bill.balanceDue > 0
-            ? bill.balanceDue
-            : pendingPayments[0]?.amount || 0;
+      if (bill.balanceDue > 0) {
+        const pendingAmount = bill.balanceDue;
         const currency =
           bill.currency || visitPreCheck.service?.priceCurrency || 'ZAR';
         const customerName = visitPreCheck.customer?.name || 'Customer';
+
+        if (opts.sendToPay) {
+          if (visitPreCheck.currentState !== 'IN_SERVICE') {
+            await this.startService(id, visitPreCheck.tenantId, operatorId);
+          }
+          const note = await markAwaitingPayment(
+            this.prisma,
+            id,
+            visitPreCheck.tenantId,
+            { amount: pendingAmount, currency },
+            // Part paid: the service still ended when it first did.
+            awaitingPayment(visitPreCheck.currentState, visitPreCheck.metadata)
+              ?.at,
+          );
+          await this.prisma.outboxEvent.create({
+            data: {
+              type: 'VISIT_UPDATED',
+              payload: {
+                visitId: id,
+                queueId: visitPreCheck.queueId,
+                tenantId: visitPreCheck.tenantId,
+              },
+            },
+          });
+          return { id, awaitingPayment: note };
+        }
 
         throw new HttpException(
           {
@@ -445,14 +532,20 @@ export class VisitLifecycleService {
         resolvedServiceStart = new Date();
       }
 
+      // Time spent paying at the desk is not part of the service.
+      const paying = awaitingPayment(visit.currentState, visit.metadata);
+      const serviceEnd = paying ? new Date(paying.at) : new Date();
+
       const updated = await tx.visit.update({
         where: { id, currentState: visit.currentState },
         data: {
           currentState: nextState,
           completedAt:
             nextState === 'COMPLETED' ? new Date() : visit.completedAt,
-          serviceEnd: new Date(),
-          operatorId: operatorId || visit.operatorId,
+          serviceEnd,
+          // Whoever took the money did not give the service.
+          operatorId:
+            (paying && visit.operatorId) || operatorId || visit.operatorId,
           serviceStart: resolvedServiceStart,
           itinerary: nextItinerary as any,
           queueId: nextQueueId,
@@ -462,11 +555,8 @@ export class VisitLifecycleService {
 
       if (nextState === 'COMPLETED') {
         const actualDurationMs =
-          updated.completedAt!.getTime() - updated.serviceStart!.getTime();
-        const actualDurationMins = Math.max(
-          1,
-          Math.round(actualDurationMs / 60000),
-        );
+          (paying ? serviceEnd : updated.completedAt!).getTime() -
+          updated.serviceStart!.getTime();
 
         const service = await tx.service.findUnique({
           where: { id: updated.serviceId },
@@ -475,7 +565,11 @@ export class VisitLifecycleService {
           const currentEma =
             service.emaExpectedDuration || service.expectedDuration || 30;
           const alpha = 0.2;
-          const newEma = actualDurationMins * alpha + currentEma * (1 - alpha);
+          const actual = believableMinutes(
+            actualDurationMs / 60000,
+            service.expectedDuration || 30,
+          );
+          const newEma = actual * alpha + currentEma * (1 - alpha);
 
           await tx.service.update({
             where: { id: service.id },
@@ -565,15 +659,16 @@ export class VisitLifecycleService {
         }
       }
 
-      const waitingVisits = await tx.visit.findMany({
-        where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
-        orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-        include: {
+      const waitingVisits = await waitingFor(
+        tx,
+        operatorId,
+        await waitingInOrder(tx, queueId, {
           service: { select: { requiredSkills: true, name: true } },
           customer: { select: { name: true } },
           queue: { select: { name: true } },
-        },
-      });
+          visitSteps: STAGE_IN_LINE,
+        }),
+      );
 
       if (waitingVisits.length === 0) return null; // Queue is empty
 
@@ -595,7 +690,7 @@ export class VisitLifecycleService {
         where: { id: selectedVisit.id },
         data: {
           currentState: 'IN_SERVICE',
-          serviceStart: new Date(),
+          serviceStart: selectedVisit.serviceStart ?? new Date(),
           operatorId,
         },
       });

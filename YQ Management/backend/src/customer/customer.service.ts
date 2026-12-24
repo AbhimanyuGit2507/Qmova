@@ -7,7 +7,7 @@ import {
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { getPhoneVariants } from '../common/phone.util';
-import { getPhoneLookupVariants } from '../utils/phone.util';
+import { contactWhere, pickPerson } from './same-person';
 
 /**
  * Customers a branch-limited caller may see: anyone with a visit or
@@ -47,24 +47,20 @@ export class CustomerService {
     locationIds?: string[],
   ) {
     // Booking forms post here on every submit (and again for a series preview).
-    // Same name and same contact is the same person; a name alone is not.
-    const contact = [
-      ...(data.phone
-        ? [{ phone: { in: getPhoneLookupVariants(data.phone) } }]
-        : []),
-      ...(data.email
-        ? [{ email: { equals: data.email, mode: 'insensitive' as const } }]
-        : []),
-    ];
+    // Same contact and same person is one record; a name alone is not.
+    const contact = contactWhere(data);
     if (contact.length > 0) {
-      const existing = await this.prisma.extendedClient.customer.findFirst({
+      const people = await this.prisma.extendedClient.customer.findMany({
         where: {
           tenantId,
-          name: { equals: data.name, mode: 'insensitive' },
+          erasedAt: null,
           // Never hand a branch-scoped caller another branch's record.
           AND: [{ OR: contact }, customerBranchWhere(locationIds)],
         },
+        orderBy: { updatedAt: 'desc' },
+        take: 25,
       });
+      const existing = pickPerson(people, data.name);
       if (existing) return existing;
     }
     return this.prisma.extendedClient.customer.create({
@@ -192,6 +188,56 @@ export class CustomerService {
     if (exists) {
       throw new ForbiddenException('You do not have access to this customer.');
     }
+  }
+
+  /** People already on file for a name or number being typed at the desk. */
+  async lookup(tenantId: string, query: string, locationIds?: string[]) {
+    const q = query.trim();
+    const digits = q.replace(/\D/g, '');
+    const byPhone = digits.length >= 6 && !/\p{L}/u.test(q);
+    if (!byPhone && q.length < 3) return [];
+    const people = await this.prisma.extendedClient.customer.findMany({
+      where: {
+        tenantId,
+        erasedAt: null,
+        AND: [
+          byPhone
+            ? {
+                OR: [
+                  ...contactWhere({ phone: q }),
+                  { phone: { contains: digits.replace(/^0/, '') } },
+                ],
+              }
+            : {
+                AND: q.split(/\s+/).map((word) => ({
+                  name: { contains: word, mode: 'insensitive' as const },
+                })),
+              },
+          customerBranchWhere(locationIds),
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 6,
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        isVip: true,
+        isBlocked: true,
+        _count: { select: { visits: true } },
+        visits: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+    return people.map(({ _count, visits, ...person }: any) => ({
+      ...person,
+      visitCount: _count.visits,
+      lastVisitAt: visits[0]?.createdAt ?? null,
+    }));
   }
 
   async findByPhone(phone: string, tenantId: string, locationIds?: string[]) {

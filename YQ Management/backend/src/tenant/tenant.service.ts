@@ -1,4 +1,4 @@
-import { onBranchDay, waitingAroundNow } from '../queue/waiting-today';
+import { publicWaitingList } from '../queue/waiting-today';
 import {
   Injectable,
   NotFoundException,
@@ -6,6 +6,7 @@ import {
   Logger,
   Inject,
   forwardRef,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptColumn, encryptFields } from '../crypto/field-crypto';
@@ -15,7 +16,10 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { ServiceService } from '../service/service.service';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
-import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
+import {
+  findSubType,
+  type BusinessSubType,
+} from '../service-flow/business-catalog';
 import { ChangeIndustryDto } from './dto/change-industry.dto';
 import {
   normalizeCustomerExperience,
@@ -486,72 +490,20 @@ export class TenantService {
         businessType: true,
       },
     });
-    const privacyMode = resolveTvPrivacyMode(tenant);
-
-    const found = await withTenant(this.prisma, tenantId, (tx) =>
-      tx.visit.findMany({
-        where: {
+    return withTenant(this.prisma, tenantId, (tx) =>
+      publicWaitingList(
+        tx,
+        {
           tenantId,
           ...(filters?.locationId ? { locationId: filters.locationId } : {}),
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
           ...(filters?.department
             ? { service: { department: filters.department } }
             : {}),
-          ...waitingAroundNow(),
         },
-        select: {
-          id: true,
-          displayId: true,
-          currentState: true,
-          priority: true,
-          createdAt: true,
-          waitingStart: true,
-          scheduledTime: true,
-          queueId: true,
-          locationId: true,
-          serviceId: true,
-          customer: { select: { name: true } },
-          queue: { select: { name: true, locationId: true } },
-          location: { select: { id: true, name: true, timezone: true } },
-          service: {
-            select: {
-              name: true,
-              expectedDuration: true,
-              emaExpectedDuration: true,
-            },
-          },
-        },
-        take: 100,
-      }),
+        resolveTvPrivacyMode(tenant),
+      ),
     );
-    const visits = onBranchDay(found).slice(0, 30);
-
-    const sorted = visits.sort((a, b) => {
-      const timeA = a.scheduledTime
-        ? new Date(a.scheduledTime).getTime()
-        : new Date(a.waitingStart || a.createdAt).getTime();
-      const timeB = b.scheduledTime
-        ? new Date(b.scheduledTime).getTime()
-        : new Date(b.waitingStart || b.createdAt).getTime();
-
-      if ((b.priority || 0) !== (a.priority || 0)) {
-        return (b.priority || 0) - (a.priority || 0);
-      }
-      return timeA - timeB;
-    });
-
-    if (privacyMode !== 'FULL_NAME') {
-      return sorted.map((v) => ({
-        ...v,
-        customer: v.customer
-          ? {
-              ...v.customer,
-              name: applyPrivacyMask(v.customer.name, privacyMode),
-            }
-          : null,
-      }));
-    }
-    return sorted;
   }
 
   async createTenant(data: {
@@ -941,212 +893,96 @@ export class TenantService {
     };
   }
 
+  /** What a change of business type would touch. */
   async getIndustryMigrationPreview(tenantId: string) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { id: true, businessType: true },
-    });
-    if (!tenant) throw new NotFoundException('Tenant not found');
-
-    const services = await this.prisma.service.findMany({
-      where: { tenantId },
-      include: {
-        visits: {
-          where: {
-            currentState: {
-              in: [
-                'WAITING',
-                'CHECKED_IN',
-                'CALLED',
-                'IN_SERVICE',
-                'SERVING',
-              ] as any,
-            },
+    const [services, openVisits] = await Promise.all([
+      this.prisma.service.findMany({
+        where: { tenantId, isArchived: false },
+        select: { id: true, name: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.visit.count({
+        where: {
+          tenantId,
+          currentState: {
+            notIn: ['COMPLETED', 'CANCELLED', 'MISSED', 'NO_SHOW', 'ABANDONED'],
           },
-          select: { id: true },
         },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    const activeVisitsCount = services.reduce(
-      (acc, s) => acc + s.visits.length,
-      0,
-    );
-
-    const templateServices = services
-      .filter(
-        (s) =>
-          s.description?.toLowerCase().includes('auto-provisioned') ||
-          s.name.endsWith(' Service'),
-      )
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description,
-      }));
-
-    const customServices = services
-      .filter(
-        (s) =>
-          !s.description?.toLowerCase().includes('auto-provisioned') &&
-          !s.name.endsWith(' Service'),
-      )
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description,
-      }));
-
-    return {
-      currentBusinessType: tenant.businessType || 'general',
-      totalServices: services.length,
-      templateServices,
-      customServices,
-      activeVisitsCount,
-    };
+      }),
+    ]);
+    return { services, openVisits };
   }
 
   async changeIndustry(tenantId: string, dto: ChangeIndustryDto) {
+    const type = findSubType(dto.businessType);
+    if (!type) {
+      throw new BadRequestException('Choose a business type from the list.');
+    }
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
+      select: { subdomain: true },
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
-    // 1. Query current services
-    const services = await this.prisma.service.findMany({
-      where: { tenantId },
-    });
-
-    let removedCount = 0;
-
-    // 2. Execute service strategy
-    if (dto.serviceStrategy === 'REMOVE_TEMPLATE_ONLY') {
-      const templateServices = services.filter(
-        (s) =>
-          s.description?.toLowerCase().includes('auto-provisioned') ||
-          s.name.endsWith(' Service'),
-      );
-      for (const service of templateServices) {
-        try {
-          await this.serviceService.remove(
-            service.id,
-            tenantId,
-            'delete_all',
-            undefined,
-            true, // keepHistory safely moves visits to Archived Services
-          );
-          removedCount++;
-        } catch (err) {
-          this.logger.error(
-            `Error removing template service ${service.id}: ${err}`,
-          );
-        }
-      }
-    } else if (dto.serviceStrategy === 'DELETE_ALL') {
-      for (const service of services) {
-        try {
-          await this.serviceService.remove(
-            service.id,
-            tenantId,
-            'delete_all',
-            undefined,
-            true, // keepHistory safely moves visits to Archived Services
-          );
-          removedCount++;
-        } catch (err) {
-          this.logger.error(`Error removing service ${service.id}: ${err}`);
-        }
-      }
-    }
-
-    // 3. Find default staff view layout if mapped in BUSINESS_CATALOG
-    let staffViewLayout: any = undefined;
-    for (const ind of BUSINESS_CATALOG) {
-      const sub = ind.subTypes?.find((s) => s.key === dto.newBusinessType);
-      if (sub?.defaultStaffLayout) {
-        staffViewLayout = sub.defaultStaffLayout;
-        break;
-      }
-    }
-
-    // 4. Update tenant businessType
-    const updatedTenant = await this.prisma.tenant.update({
-      where: { id: tenantId },
-      data: {
-        businessType: dto.newBusinessType,
-        ...(staffViewLayout ? { staffViewLayout } : {}),
-      },
-    });
-
-    // Invalidate Redis caches
-    try {
-      if (tenant.subdomain) {
-        await this.redisService.client.del(
-          `tenant:subdomain:${tenant.subdomain}`,
-          `tenant:public:v2:${tenant.subdomain}`,
+    if (dto.services === 'REPLACE') {
+      const { services, openVisits } =
+        await this.getIndustryMigrationPreview(tenantId);
+      if (openVisits > 0) {
+        throw new BadRequestException(
+          `${openVisits} ${openVisits === 1 ? 'visit is' : 'visits are'} still open. Finish or cancel them before replacing your services.`,
         );
       }
-      await this.redisService.client.del(`tenant:id:${tenantId}`);
-    } catch (e) {
-      this.logger.warn(`Failed to clear tenant cache for ${tenantId}`);
-    }
-
-    // 5. Auto-create initial service & flow blueprint if requested
-    let createdServiceId: string | null = null;
-    if (dto.provisionNewService !== false) {
-      const location = await this.prisma.location.findFirst({
-        where: { tenantId },
-        orderBy: { createdAt: 'asc' },
-      });
-
-      if (location) {
-        let subLabel = dto.newBusinessType
-          .replace(/_/g, ' ')
-          .replace(/\b\w/g, (l) => l.toUpperCase());
-        let blueprintKey = 'general';
-
-        for (const ind of BUSINESS_CATALOG) {
-          const sub = ind.subTypes?.find((s) => s.key === dto.newBusinessType);
-          if (sub) {
-            subLabel = sub.name || sub.key;
-            blueprintKey = sub.flowTemplateKey || 'general';
-            break;
-          }
-        }
-
-        try {
-          const newService = await this.serviceService.create(tenantId, {
-            name: `${subLabel} Service`,
-            description: `Auto-provisioned for ${subLabel}`,
-            locationId: location.id,
-            expectedDuration: 20,
-            allowAppointments: true,
-          });
-
-          if (newService?.id) {
-            createdServiceId = newService.id;
-            await this.serviceFlowService
-              .applyIndustryTemplate(tenantId, newService.id, blueprintKey)
-              .catch((err) =>
-                this.logger.warn(
-                  `Blueprint apply failed during changeIndustry: ${err}`,
-                ),
-              );
-          }
-        } catch (err) {
-          this.logger.error(
-            `Error auto-provisioning service for ${dto.newBusinessType}: ${err}`,
-          );
-        }
+      // Archived, not deleted: past visits and reports keep their service.
+      for (const { id } of services) {
+        await this.serviceService.remove(
+          id,
+          tenantId,
+          'delete_all',
+          undefined,
+          true,
+        );
       }
     }
 
-    return {
-      success: true,
-      businessType: updatedTenant.businessType,
-      removedServicesCount: removedCount,
-      createdServiceId,
-    };
+    // Desk layouts stay: an owner may have designed their own.
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { businessType: type.key },
+    });
+    if (dto.services !== 'KEEP') await this.addStarterService(tenantId, type);
+
+    try {
+      await this.redisService.client.del(
+        `tenant:id:${tenantId}`,
+        ...(tenant.subdomain
+          ? [
+              `tenant:subdomain:${tenant.subdomain}`,
+              `tenant:public:v2:${tenant.subdomain}`,
+            ]
+          : []),
+      );
+    } catch {
+      this.logger.warn(`Failed to clear tenant cache for ${tenantId}`);
+    }
+    return { success: true, businessType: type.key };
+  }
+
+  private async addStarterService(tenantId: string, type: BusinessSubType) {
+    const location = await this.prisma.location.findFirst({
+      where: { tenantId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    const starter = type.services[0];
+    if (!location || !starter) return;
+    const service = await this.serviceService.create(tenantId, {
+      ...starter,
+      locationId: location.id,
+    });
+    await this.serviceFlowService.applyIndustryTemplate(
+      tenantId,
+      service.id,
+      type.flowTemplateKey,
+    );
   }
 }

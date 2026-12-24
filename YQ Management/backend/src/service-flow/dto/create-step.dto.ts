@@ -1,5 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  MaxLength,
   Min,
   IsString,
   IsOptional,
@@ -62,6 +64,14 @@ export class CreateStepDto {
   @IsOptional()
   @IsBoolean()
   isOptional?: boolean;
+
+  /** Job titles that do this stage. Empty: anyone. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  allowedStaffRoles?: string[];
 
   @IsOptional()
   @IsBoolean()

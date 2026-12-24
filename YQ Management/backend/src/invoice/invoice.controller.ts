@@ -1,3 +1,5 @@
+import { UpdateBillDto } from './dto/update-bill.dto';
+import { mayWaivePayment } from '../visit/payment-gate';
 import {
   Controller,
   Get,
@@ -55,7 +57,7 @@ export class InvoiceController {
   async updateVisitInvoice(
     @Req() req: AuthenticatedRequest,
     @Param('visitId') visitId: string,
-    @Body() body: { lineItems: any[] },
+    @Body() body: UpdateBillDto,
   ) {
     await this.invoiceService.assertVisitInScope(
       req.user,
@@ -66,6 +68,7 @@ export class InvoiceController {
       visitId,
       body.lineItems,
       req.user.tenantId,
+      mayWaivePayment(req.user),
     );
   }
 }

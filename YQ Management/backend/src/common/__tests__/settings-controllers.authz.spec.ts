@@ -23,7 +23,7 @@ const guardsOf = (target: object) =>
   (Reflect.getMetadata(GUARDS_METADATA, target) ?? []) as unknown[];
 const rolesOf = (fn: object) => Reflect.getMetadata(ROLES_KEY, fn) as Role[];
 const pageOf = (fn: object) =>
-  Reflect.getMetadata(REQUIRE_PAGE_PERMISSION_KEY, fn) as string;
+  Reflect.getMetadata(REQUIRE_PAGE_PERMISSION_KEY, fn) as string[];
 
 const pipe = new ValidationPipe({
   whitelist: true,
@@ -49,7 +49,7 @@ describe('settings write routes are role-checked', () => {
 
   it('only update is open to managers, behind settings-operations', () => {
     expect(rolesOf(svc.update)).toContain(Role.MANAGER);
-    expect(pageOf(svc.update)).toBe('settings-operations');
+    expect(pageOf(svc.update)).toEqual(['settings-operations']);
     expect(rolesOf(svc.create)).not.toContain(Role.MANAGER);
     expect(rolesOf(svc.remove)).not.toContain(Role.MANAGER);
   });
@@ -72,7 +72,7 @@ describe('settings write routes are role-checked', () => {
         expect.arrayContaining([RolesGuard, PermissionsGuard]),
       );
       expect(rolesOf(sla[m])).not.toContain(Role.STAFF);
-      expect(pageOf(sla[m])).toBe('settings-operations');
+      expect(pageOf(sla[m])).toEqual(['settings-operations']);
     },
   );
 

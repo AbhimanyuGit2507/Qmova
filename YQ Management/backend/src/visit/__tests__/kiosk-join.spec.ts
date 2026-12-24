@@ -20,7 +20,7 @@ function build(
   });
   const tx: any = {
     customer: {
-      findFirst: jest.fn().mockResolvedValue(existing),
+      findMany: jest.fn().mockResolvedValue(existing ? [existing] : []),
       create: jest.fn().mockResolvedValue({ id: 'c1' }),
       update: jest.fn(),
     },

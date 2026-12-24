@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
-import { calculateAdvancedEWT } from '../utils/ewt.util';
+import { awaitingPayment } from '../visit/awaiting-payment';
+import { queuePlace } from '../visit/queue-place';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { ServiceService } from '../service/service.service';
@@ -298,7 +299,7 @@ ${servicesSummary}`;
           if (name === 'getQueuePosition') {
             result = await this.executeGetQueuePosition(tenantId, phone);
           } else if (name === 'getWaitTime') {
-            result = await this.executeGetWaitTime(tenantId, phone);
+            result = await this.executeGetQueuePosition(tenantId, phone, true);
           } else if (name === 'cancelVisit') {
             result = await this.executeCancelVisit(tenantId, phone);
           } else if (name === 'checkInTodayAppointment') {
@@ -372,7 +373,11 @@ ${servicesSummary}`;
 
   // --- Tool Implementations ---
 
-  private async executeGetQueuePosition(tenantId: string, phone: string) {
+  private async executeGetQueuePosition(
+    tenantId: string,
+    phone: string,
+    withWait = false,
+  ) {
     const visit = await this.prisma.visit.findFirst({
       where: {
         tenantId,
@@ -384,6 +389,13 @@ ${servicesSummary}`;
     });
 
     if (!visit) return { found: false, message: 'No active tickets found.' };
+    if (awaitingPayment(visit.currentState, visit.metadata))
+      return {
+        found: true,
+        status: 'AWAITING_PAYMENT',
+        message:
+          'The service is finished. Please pay at the front desk to close your visit.',
+      };
     if (visit.currentState === 'IN_SERVICE')
       return {
         found: true,
@@ -391,47 +403,14 @@ ${servicesSummary}`;
         message: 'You are currently being served.',
       };
 
-    const position = await this.prisma.visit.count({
-      where: {
-        queueId: visit.queueId,
-        currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        createdAt: { lt: visit.createdAt },
-      },
-    });
-
+    const place = await queuePlace(this.prisma, visit);
     return {
       found: true,
       queueName: visit.queue?.name,
       serviceName: visit.service?.name,
-      positionAhead: position,
+      positionAhead: place.waitingAhead,
       ticketNumber: visit.displayId,
-      _rawQueueId: visit.queueId,
-      _rawServiceId: visit.serviceId,
-      _rawExpectedDuration: visit.service?.expectedDuration,
-    };
-  }
-
-  private async executeGetWaitTime(tenantId: string, phone: string) {
-    const posResult = await this.executeGetQueuePosition(tenantId, phone);
-    if (!posResult.found) return posResult;
-    if (posResult.status === 'IN_SERVICE') return posResult;
-
-    const estimatedMinutes = await calculateAdvancedEWT(
-      this.prisma,
-      posResult._rawQueueId,
-      posResult._rawServiceId,
-      posResult.positionAhead as number,
-      posResult._rawExpectedDuration,
-    );
-
-    // Remove internal fields before returning to AI
-    delete posResult._rawQueueId;
-    delete posResult._rawServiceId;
-    delete posResult._rawExpectedDuration;
-
-    return {
-      ...posResult,
-      estimatedWaitTimeMinutes: estimatedMinutes,
+      ...(withWait ? { estimatedWaitTimeMinutes: place.waitMinutes } : {}),
     };
   }
 

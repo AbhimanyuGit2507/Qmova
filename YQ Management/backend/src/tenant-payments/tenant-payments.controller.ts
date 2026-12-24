@@ -248,8 +248,9 @@ export class TenantPaymentsController {
   }
 
   /** STAFF: record a manual/counter payment for the caller's own tenant. */
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
   @Post('payment/:id/complete')
   completePaymentAsStaff(
     @Req() req: any,

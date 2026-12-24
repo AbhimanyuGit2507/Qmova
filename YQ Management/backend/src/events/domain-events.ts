@@ -23,6 +23,8 @@ export const DomainEvents = {
   VisitCheckedIn: 'visit.checked-in',
   VisitCompleted: 'visit.completed',
   VisitCancelled: 'visit.cancelled',
+  /** Money came in for a visit, at the desk or online. */
+  VisitPaid: 'visit.paid',
   StageRuleNotification: 'visit-step.rule-notification',
   RealtimeTenant: 'realtime.tenant',
   RealtimeQueue: 'realtime.queue',
@@ -117,6 +119,14 @@ export class VisitCompletedEvent {
     public readonly visitId: string,
     public readonly tenantId: string,
     public readonly serviceId: string,
+  ) {}
+}
+
+export class VisitPaidEvent {
+  constructor(
+    public readonly visitId: string,
+    public readonly tenantId: string,
+    public readonly staffId?: string,
   ) {}
 }
 

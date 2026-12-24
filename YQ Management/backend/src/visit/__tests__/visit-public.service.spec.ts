@@ -56,6 +56,45 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     service = module.get<VisitPublicService>(VisitPublicService);
   });
 
+  it('the ticket link shows the bill and what is left, but no staff notes', async () => {
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
+      id: 'v1',
+      queueId: 'q1',
+      displayId: 'Q001',
+      currentState: 'IN_SERVICE',
+      createdAt: new Date(),
+      metadata: {
+        acuityLevel: 2,
+        staffNote: 'private',
+        runningLate: { minutes: 10 },
+        awaitingPayment: {
+          at: '2026-01-05T10:00:00Z',
+          amount: 165000,
+          currency: 'ZAR',
+        },
+      },
+      lineItems: [
+        { name: 'Service', quantity: 1, unitPrice: 180000 },
+        { name: 'Brake pads', quantity: 2, unitPrice: 42500 },
+      ],
+      service: { name: 'Service', basePrice: 180000, priceCurrency: 'ZAR' },
+      bookingPayments: [{ status: 'SUCCEEDED', amount: 100000 }],
+      visitInvoice: null,
+      tenant: { taxConfig: { country: 'ZA', defaultTaxRatePercent: 0 } },
+      visitSteps: [],
+    });
+    const { token } = (await service.findOnePublic('tok')) as any;
+    expect(token.payAtDesk).toBe(true);
+    expect(token.bill).toMatchObject({
+      total: 265000,
+      paid: 100000,
+      balanceDue: 165000,
+    });
+    expect(token.metadata.runningLate).toEqual({ minutes: 10 });
+    const sent = JSON.stringify(token);
+    expect(sent).not.toMatch(/acuityLevel|staffNote|lineItems|bookingPayments/);
+  });
+
   it('confirmPublicVisit enforces geofence when enabled, transitions SCHEDULED -> CHECKED_IN, and emits VISIT_UPDATED', async () => {
     mockPrisma.visit.findFirst.mockResolvedValueOnce({
       id: 'visit-1',

@@ -1,3 +1,4 @@
+import { DEFAULT_JOB_TITLE } from '@yq/shared';
 import { isInvitableRole } from './assignable-role.util';
 import { OtpAttemptLimiter } from './otp-attempt-limiter';
 import {
@@ -666,9 +667,9 @@ export class AuthService {
               userId: user.id,
               name:
                 user.name ||
-                (user.email ? user.email.split('@')[0] : 'Staff Specialist'),
+                (user.email ? user.email.split('@')[0] : DEFAULT_JOB_TITLE),
               email: user.email || null,
-              title: 'Staff Specialist',
+              title: DEFAULT_JOB_TITLE,
               status: 'ACTIVE',
               ...(invitation.allowedLocationIds?.[0]
                 ? { locationId: invitation.allowedLocationIds[0] }

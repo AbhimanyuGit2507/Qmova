@@ -144,3 +144,21 @@ it('the dashboard hides names on the TV for the same businesses', () => {
       resolveTvPrivacyMode({ businessType }),
     ]);
 });
+
+describe('listing the staff of one branch', () => {
+  it('does not make a second record for someone at another branch', async () => {
+    const { service, prisma } = make(doctor);
+    const nurse = { id: 'u2', email: 'nurse@x.test', name: 'Nurse' };
+    prisma.staff.findMany.mockImplementation(({ where }: any) =>
+      Promise.resolve(
+        where.OR ? [doctor] : [doctor, { userId: 'u2', email: nurse.email }],
+      ),
+    );
+    prisma.user.findMany.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.role ? [nurse] : []),
+    );
+    const list = await service.findAll('t', 'branch-1', owner);
+    expect(list).toHaveLength(1);
+    expect(prisma.staff.create).not.toHaveBeenCalled();
+  });
+});

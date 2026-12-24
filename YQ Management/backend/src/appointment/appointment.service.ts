@@ -8,6 +8,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { claimSlot } from '../booking/slot-capacity';
+import { findOrCreatePerson } from '../customer/same-person';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { RedisService } from '../redis/redis.service';
@@ -86,30 +87,12 @@ export class AppointmentService {
         createAppointmentDto.email ||
         createAppointmentDto.customerName)
     ) {
-      let existingCustomer: any = null;
-      if (createAppointmentDto.phone) {
-        existingCustomer = await this.prisma.customer.findFirst({
-          where: { tenantId, phone: createAppointmentDto.phone },
-        });
-      } else if (createAppointmentDto.email) {
-        existingCustomer = await this.prisma.customer.findFirst({
-          where: { tenantId, email: createAppointmentDto.email },
-        });
-      }
-
-      if (existingCustomer) {
-        customerId = existingCustomer.id;
-      } else if (createAppointmentDto.customerName) {
-        const newCustomer = await this.prisma.customer.create({
-          data: {
-            tenantId,
-            name: createAppointmentDto.customerName,
-            phone: createAppointmentDto.phone || null,
-            email: createAppointmentDto.email || null,
-          },
-        });
-        customerId = newCustomer.id;
-      }
+      const customer = await findOrCreatePerson(this.prisma, tenantId, {
+        name: createAppointmentDto.customerName,
+        phone: createAppointmentDto.phone,
+        email: createAppointmentDto.email,
+      });
+      customerId = customer.id;
     }
 
     const tenant = await this.prisma.tenant.findUnique({

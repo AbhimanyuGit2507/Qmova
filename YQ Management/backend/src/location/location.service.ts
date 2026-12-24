@@ -1,3 +1,7 @@
+import {
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertNoClinicalRecords } from '../common/clinical-guard';
@@ -66,21 +70,16 @@ export class LocationService {
     });
   }
 
-  async findAll(tenantId: string, reqUser?: any) {
-    const where: any = { tenantId };
+  /** A manager sees the branches they were given; no limits means all of them. */
+  private branchLimit(reqUser?: BranchScopedUser): string[] | null {
+    if (reqUser?.role !== 'MANAGER') return null;
+    const scope = getBranchScope(reqUser);
+    return scope.all ? null : scope.locationIds;
+  }
 
-    if (reqUser && (reqUser.role === 'MANAGER' || reqUser.role === 'MANAGER')) {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: reqUser.userId || reqUser.sub },
-      });
-      if (dbUser && dbUser.allowedLocationIds) {
-        if (dbUser.allowedLocationIds.length > 0) {
-          where.id = { in: dbUser.allowedLocationIds };
-        } else {
-          where.id = { in: [] };
-        }
-      }
-    }
+  async findAll(tenantId: string, reqUser?: BranchScopedUser) {
+    const limit = this.branchLimit(reqUser);
+    const where = { tenantId, ...(limit && { id: { in: limit } }) };
 
     return this.prisma.extendedClient.location.findMany({
       where,
@@ -88,26 +87,14 @@ export class LocationService {
     });
   }
 
-  async findOne(id: string, tenantId: string, reqUser?: any) {
-    const where: any = { id, tenantId };
-
-    if (reqUser && (reqUser.role === 'MANAGER' || reqUser.role === 'MANAGER')) {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: reqUser.userId || reqUser.sub },
-      });
-      if (dbUser && dbUser.allowedLocationIds) {
-        if (dbUser.allowedLocationIds.length > 0) {
-          if (!dbUser.allowedLocationIds.includes(id)) {
-            throw new NotFoundException('Location not found');
-          }
-        } else {
-          throw new NotFoundException('Location not found');
-        }
-      }
+  async findOne(id: string, tenantId: string, reqUser?: BranchScopedUser) {
+    const limit = this.branchLimit(reqUser);
+    if (limit && !limit.includes(id)) {
+      throw new NotFoundException('Location not found');
     }
 
     const location = await this.prisma.extendedClient.location.findFirst({
-      where,
+      where: { id, tenantId },
       include: { services: true },
     });
     if (!location) throw new NotFoundException('Location not found');

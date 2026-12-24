@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { backfillMemberships } from './membership-sync.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { AuditService } from '../audit/audit.service';
@@ -34,38 +35,8 @@ export class MembershipService {
     private readonly redis: RedisService,
   ) {}
 
-  /** Members created before the Membership table existed (or through legacy paths) get one lazily. */
-  async ensureBackfill(tenantId: string): Promise<void> {
-    const missing = await this.prisma.user.findMany({
-      where: { tenantId, memberships: { none: { tenantId } } },
-      select: {
-        id: true,
-        role: true,
-        allowedLocationIds: true,
-        allowedServiceIds: true,
-      },
-    });
-    if (missing.length === 0) return;
-    await this.prisma.membership.createMany({
-      data: missing.map((u) => {
-        const full = FULL_ACCESS_ROLES.includes(u.role);
-        const locs = Array.from(new Set(u.allowedLocationIds ?? []));
-        const selected = !full && locs.length > 0;
-        return {
-          userId: u.id,
-          tenantId,
-          role: u.role,
-          scope: selected ? 'SELECTED' : 'ALL_BRANCHES',
-          locationIds: selected ? locs : [],
-          serviceIds: u.allowedServiceIds ?? [],
-        } as const;
-      }) as any,
-      skipDuplicates: true,
-    });
-  }
-
   async list(tenantId: string, actor?: Pick<MembershipActor, 'userId'>) {
-    await this.ensureBackfill(tenantId);
+    await backfillMemberships(this.prisma, tenantId);
     const rows = await this.prisma.membership.findMany({
       where: { tenantId },
       include: { user: { select: MEMBER_USER_SELECT } },

@@ -70,6 +70,8 @@ export interface CanonicalIndustrySpec {
   ticketLabel: string;
   providerLabel: string;
   safetyBannerLabel?: string;
+  /** Hint in the staff notes box. */
+  notesPlaceholder: string;
   roles: RoleStationPreset[];
 }
 
@@ -83,6 +85,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     ticketLabel: 'Token',
     providerLabel: 'Clinician',
     safetyBannerLabel: 'Allergies & Clinical Alerts',
+    notesPlaceholder: 'e.g. Needs a wheelchair, allergic to penicillin',
     roles: [
       {
         id: 'doctor',
@@ -92,7 +95,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'hold', 'transfer', 'no_show', 'payment', 'whatsapp', 'attach_photo', 'voice_note', 'ai_brief'],
         recordTemplates: ['soap', 'vitals', 'rx'],
         timerPresetsMinutes: [10, 15, 20, 30],
-        quickNoteChips: ['Follow-up in 1 week', 'Labs ordered', 'Cleared to discharge', 'Referred to specialist'],
+        quickNoteChips: ['See again in 1 week', 'Tests ordered', 'Can go home', 'Referred to a specialist'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -110,7 +113,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'transfer', 'hold', 'scan_qr', 'voice_note', 'attach_photo', 'ai_brief'],
         recordTemplates: ['vitals', 'general_note'],
         timerPresetsMinutes: [5, 10, 15],
-        quickNoteChips: ['Vitals normal', 'Urgent — prioritize doctor', 'Fever flagged', 'Ready for consult'],
+        quickNoteChips: ['Readings normal', 'Urgent, see soon', 'Fever', 'Ready for the doctor'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -128,7 +131,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['scan_qr', 'call_next', 'start', 'complete', 'payment', 'whatsapp', 'attach_photo'],
         recordTemplates: ['general_note'],
         timerPresetsMinutes: [5, 15, 30],
-        quickNoteChips: ['Sample collected', 'Meds dispensed', 'Counselled dosage', 'Report pending'],
+        quickNoteChips: ['Sample taken', 'Medicine given', 'Explained the dose', 'Waiting for results'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -146,6 +149,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     ticketLabel: 'Table / Ticket',
     providerLabel: 'Server',
     safetyBannerLabel: 'Allergies & Dietary Notes',
+    notesPlaceholder: 'e.g. Nut allergy, high chair, birthday',
     roles: [
       {
         id: 'waiter',
@@ -155,7 +159,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'hold', 'upsell', 'payment', 'whatsapp', 'transfer'],
         recordTemplates: ['order_note'],
         timerPresetsMinutes: [10, 15, 25, 40],
-        quickNoteChips: ['Water & menu dropped', 'Mains fired', 'Check requested', 'Allergy confirmed with kitchen'],
+        quickNoteChips: ['Drinks and menu given', 'Mains ordered', 'Asked for the bill', 'Kitchen knows about the allergy'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -171,7 +175,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['start', 'complete', 'hold', 'transfer'],
         recordTemplates: ['order_note'],
         timerPresetsMinutes: [5, 10, 15, 20],
-        quickNoteChips: ['Firing now', 'Ready at pass', 'Needs runner', '86 item substitution'],
+        quickNoteChips: ['Cooking now', 'Ready to serve', 'Needs a waiter', 'Item sold out, swapped'],
         widgets: [
           { id: 'queue-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 1, rowSpan: 1 } },
@@ -189,6 +193,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     ticketLabel: 'Booking',
     providerLabel: 'Stylist',
     safetyBannerLabel: 'Allergies & Patch Test',
+    notesPlaceholder: 'e.g. Sensitive scalp, same colour as last time',
     roles: [
       {
         id: 'stylist',
@@ -198,7 +203,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'hold', 'upsell', 'payment', 'attach_photo', 'voice_note', 'whatsapp'],
         recordTemplates: ['formula', 'general_note'],
         timerPresetsMinutes: [15, 25, 35, 45],
-        quickNoteChips: ['Processing started', 'Patch test clear', 'Retail recommended', 'Rebook in 6 weeks'],
+        quickNoteChips: ['Colour is developing', 'Patch test clear', 'Suggested a product', 'Book again in 6 weeks'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'record-1', type: 'StructuredRecordWidget', position: { colSpan: 1, rowSpan: 2 }, config: { templateKey: 'formula' } },
@@ -218,6 +223,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     ticketLabel: 'Ticket',
     providerLabel: 'Teller',
     safetyBannerLabel: 'VIP / Compliance Alert',
+    notesPlaceholder: 'e.g. Bringing ID and proof of address',
     roles: [
       {
         id: 'teller',
@@ -227,7 +233,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'hold', 'skip', 'no_show', 'transfer', 'whatsapp', 'attach_photo', 'ai_brief'],
         recordTemplates: ['kyc', 'general_note'],
         timerPresetsMinutes: [5, 10, 20],
-        quickNoteChips: ['ID verified', 'Escalated to advisor', 'Docs missing — rescheduled', 'Signed & archived'],
+        quickNoteChips: ['ID checked', 'Passed to an adviser', 'Documents missing, coming back', 'Signed'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -246,6 +252,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     visitorLabelPlural: 'Customers',
     ticketLabel: 'Job Card',
     providerLabel: 'Technician',
+    notesPlaceholder: 'e.g. Brakes squeak, keys at reception',
     roles: [
       {
         id: 'mechanic',
@@ -255,7 +262,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['start', 'complete', 'hold', 'transfer', 'attach_photo', 'voice_note', 'upsell', 'whatsapp'],
         recordTemplates: ['inspection', 'general_note'],
         timerPresetsMinutes: [20, 45, 60, 90],
-        quickNoteChips: ['Awaiting parts', 'Awaiting customer approval', 'QA passed', 'Ready for pickup'],
+        quickNoteChips: ['Waiting for parts', 'Waiting for the customer', 'Tested', 'Ready to collect'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'record-1', type: 'StructuredRecordWidget', position: { colSpan: 2, rowSpan: 2 }, config: { templateKey: 'inspection' } },
@@ -274,6 +281,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     ticketLabel: 'Pass',
     providerLabel: 'Host',
     safetyBannerLabel: 'VIP / Dietary Alert',
+    notesPlaceholder: 'e.g. VIP guest, vegetarian',
     roles: [
       {
         id: 'scanner',
@@ -283,7 +291,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['scan_qr', 'complete', 'hold', 'transfer'],
         recordTemplates: ['pickup_check'],
         timerPresetsMinutes: [5, 10],
-        quickNoteChips: ['Checked in', 'Meal redeemed', 'Swag issued', 'VIP escorted'],
+        quickNoteChips: ['Checked in', 'Meal given', 'Gift bag given', 'VIP taken in'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -300,6 +308,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     visitorLabelPlural: 'Customers',
     ticketLabel: 'Ticket',
     providerLabel: 'Associate',
+    notesPlaceholder: 'e.g. Collecting order 1042',
     roles: [
       {
         id: 'associate',
@@ -309,7 +318,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['scan_qr', 'call_next', 'start', 'complete', 'hold', 'upsell', 'payment', 'whatsapp', 'attach_photo', 'ai_brief'],
         recordTemplates: ['pickup_check', 'general_note'],
         timerPresetsMinutes: [10, 15, 30],
-        quickNoteChips: ['Order verified', 'ID checked', 'Curbside handed off', 'Follow-up scheduled'],
+        quickNoteChips: ['Order checked', 'ID checked', 'Taken to the car', 'Follow-up booked'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -328,6 +337,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
     visitorLabelPlural: 'Customers',
     ticketLabel: 'Ticket',
     providerLabel: 'Staff',
+    notesPlaceholder: 'e.g. Anything the next person should know',
     roles: [
       {
         id: 'default',
@@ -337,7 +347,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
         actions: ['call_next', 'start', 'complete', 'hold', 'skip', 'no_show', 'transfer', 'payment', 'whatsapp', 'scan_qr', 'ai_brief'],
         recordTemplates: ['general_note'],
         timerPresetsMinutes: [10, 15, 30],
-        quickNoteChips: ['Served smoothly', 'Follow-up requested', 'Waiting on customer'],
+        quickNoteChips: ['All done', 'Needs a follow-up', 'Waiting for the customer'],
         widgets: [
           { id: 'current-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -350,29 +360,62 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   },
 ];
 
+/** Every business type a workspace can be saved with, and the desk it gets. */
+const TYPES: Record<CanonicalIndustryId, string[]> = {
+  healthcare: [
+    'healthcare', 'hospital', 'general_practice', 'dental_clinic', 'specialist_clinic', 'pharmacy',
+    'physio_allied', 'hospital_outpatient', 'gp_clinic',
+  ],
+  restaurant: [
+    'restaurant', 'fastfood', 'catering', 'dine_in_restaurant', 'qsr_takeaway', 'cafe_bakery',
+    'restaurant_dine_in', 'fast_food_qsr', 'catering_events',
+  ],
+  salon: ['salon', 'hair_salon', 'barbershop', 'nail_bar', 'spa_wellness', 'spa_massage'],
+  banking: [
+    'bank', 'visa', 'retail_bank', 'insurance_agency', 'insurance', 'financial_advisor', 'licensing_center',
+    'civic_services', 'visa_office', 'home_affairs', 'licensing_authority', 'municipal_services',
+  ],
+  repair: ['auto_repair_shop', 'panel_beater', 'car_wash', 'service_centre'],
+  events: ['conference_expo', 'private_event', 'concert_venue', 'sports_event'],
+  retail: ['retail_store', 'specialty_retail', 'click_collect'],
+  general: [
+    'general', 'other', 'logistics', 'hotel_resort', 'hotel', 'guest_house', 'gym_fitness_center', 'gym',
+    'sports_facility', 'sports_club', 'warehouse_distribution', 'courier_depot', 'post_office',
+    'student_services', 'university_admin', 'exam_centre', 'training_centre', 'law_firm', 'accounting_firm',
+    'accounting', 'corporate_office', 'hr_department', 'visitor_management',
+  ],
+};
+
+const INDUSTRY_OF_TYPE = new Map(
+  (Object.keys(TYPES) as CanonicalIndustryId[]).flatMap((id) => TYPES[id].map((type) => [type, id] as const)),
+);
+
+/** For types typed by hand: whole words only, so a barber is not a bar. */
+const WORDS: [CanonicalIndustryId, RegExp][] = [
+  ['healthcare', /health|clinic|hospital|medical|doctor|dental|dentist|pharma|physio|\blab(s|oratory)?\b|diagnos/],
+  ['salon', /salon|barber|beauty|\bspa\b|groom|aesthetic|massage|\bnails?\b/],
+  ['restaurant', /food|restaurant|caf[eé]|dining|cater|kitchen|\bbar\b/],
+  ['banking', /\bbank|finance|insurance|visa|government|\bgov\b|civic|credit|\bloans?\b/],
+  ['repair', /\bauto|repair|mechanic|garage|workshop|vehicle|\bcar\b/],
+  ['events', /event|conference|festival|venue|exhibition|concert/],
+  ['retail', /retail|\bshop\b|\bstore\b|pickup/],
+];
+
+/** True when `raw` is a type the product knows, not a guess from its words. */
+export const isKnownBusinessType = (raw: string): boolean => INDUSTRY_OF_TYPE.has(raw);
+
 export function resolveCanonicalIndustry(raw?: string | null): CanonicalIndustrySpec {
-  const s = (raw || '').toLowerCase();
-  if (/health|clinic|hospital|medical|doctor|dent|pharma|lab|diagnos/.test(s)) {
-    return CANONICAL_INDUSTRIES[0];
-  }
-  if (/food|restaurant|cafe|fastfood|dining|cater|kitchen|bar/.test(s)) {
-    return CANONICAL_INDUSTRIES[1];
-  }
-  if (/salon|barber|beauty|spa|wellness|groom|aesthetic|massage/.test(s)) {
-    return CANONICAL_INDUSTRIES[2];
-  }
-  if (/bank|finance|insurance|visa|gov|civic|credit|loan/.test(s)) {
-    return CANONICAL_INDUSTRIES[3];
-  }
-  if (/auto|repair|mechanic|garage|tech|workshop|service_bay|vehicle/.test(s)) {
-    return CANONICAL_INDUSTRIES[4];
-  }
-  if (/event|conference|festival|invite|venue|exhibition|concert/.test(s)) {
-    return CANONICAL_INDUSTRIES[5];
-  }
-  if (/retail|shop|store|legal|office|consult|account|logistics|pickup|educat|fitness|gym/.test(s)) {
-    return CANONICAL_INDUSTRIES[6];
-  }
-  return CANONICAL_INDUSTRIES[7];
+  const type = (raw || '').toLowerCase().trim();
+  const words = type.replace(/_/g, ' ');
+  const id = INDUSTRY_OF_TYPE.get(type) ?? WORDS.find(([, re]) => re.test(words))?.[0] ?? 'general';
+  return CANONICAL_INDUSTRIES.find((i) => i.id === id)!;
 }
 
+/** The desk that fits a person: matched on their job title, else the industry's main one. */
+export function deskFor(industry: CanonicalIndustrySpec, jobTitle?: string | null): RoleStationPreset {
+  const title = (jobTitle || '').toLowerCase();
+  return (
+    industry.roles.find((r) => r.label.toLowerCase().split(/[^a-z]+/).some((w) => w.length > 2 && title.includes(w))) ??
+    industry.roles[0]
+  );
+}

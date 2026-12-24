@@ -187,11 +187,7 @@ describe('OnboardingService', () => {
             name: 'Downtown Dental',
             address: '42 Main St',
             businessType: 'dental_clinic',
-            blueprintKey: 'healthcare',
-            services: [
-              { name: 'Check-up', seedFlow: true },
-              { name: 'Cleaning', seedFlow: true },
-            ],
+            services: [{ name: 'Check-up' }, { name: 'Cleaning' }],
           },
         ],
       });
@@ -199,7 +195,7 @@ describe('OnboardingService', () => {
       expect(res.success).toBe(true);
       expect(res.locations).toHaveLength(1);
       expect(res.locations[0].serviceIds).toHaveLength(2);
-      expect(res.locations[0].serviceIdsWithFlow).toHaveLength(2);
+      expect(res.locations[0].staged).toEqual([]);
 
       // Verify subscription upsert was called with trial status
       expect(prisma.subscription.upsert).toHaveBeenCalledWith(

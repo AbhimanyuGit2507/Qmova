@@ -48,8 +48,10 @@ function build(txFails: boolean) {
   };
   const tx: any = {
     customer: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'c1', email: null }),
-      update: jest.fn(),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'c1', name: 'A', email: null }]),
+      update: jest.fn(({ where }) => Promise.resolve(where)),
     },
     visit: {
       create: jest.fn().mockResolvedValue({

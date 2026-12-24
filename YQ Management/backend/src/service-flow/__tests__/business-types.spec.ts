@@ -1,0 +1,95 @@
+import {
+  deskFor,
+  isKnownBusinessType,
+  resolveCanonicalIndustry,
+} from '@yq/shared';
+import { isHealthcareBusiness } from '../../common/privacy.util';
+import { BUSINESS_CATALOG, startingStages } from '../business-catalog';
+import { getTemplate, INDUSTRY_TEMPLATES } from '../industry-templates';
+
+const types = BUSINESS_CATALOG.flatMap((i) => i.subTypes);
+
+describe('business types', () => {
+  it.each(types.map((t) => [t.key, t]))(
+    '%s has its own desk, stages and a first service',
+    (key, type) => {
+      expect(isKnownBusinessType(key)).toBe(true);
+      expect(
+        INDUSTRY_TEMPLATES.some((t) => t.key === type.flowTemplateKey),
+      ).toBe(true);
+      expect(type.services.length).toBeGreaterThan(0);
+    },
+  );
+
+  it('gives healthcare types, and only those, the medical desk', () => {
+    for (const { key } of types) {
+      expect([key, resolveCanonicalIndustry(key).id === 'healthcare']).toEqual([
+        key,
+        isHealthcareBusiness(key),
+      ]);
+    }
+  });
+
+  it.each([
+    ['barbershop', 'salon'],
+    ['Barber & Sons', 'salon'],
+    ['student_services', 'general'],
+    ['general_practice', 'healthcare'],
+    ['mobile car wash', 'repair'],
+    ['collaboration space', 'general'],
+    [null, 'general'],
+  ])('reads %s as %s', (raw, id) => {
+    expect(resolveCanonicalIndustry(raw).id).toBe(id);
+  });
+
+  it('picks a desk by job title', () => {
+    const clinic = resolveCanonicalIndustry('general_practice');
+    expect(deskFor(clinic, 'Senior Nurse').id).toBe('nurse');
+    expect(deskFor(clinic, 'Doctor').id).toBe('doctor');
+    expect(deskFor(clinic, null).id).toBe('doctor');
+  });
+
+  it('only starts a service with stages its template has', () => {
+    for (const { key, flowTemplateKey, services, stages } of types) {
+      const names = getTemplate(flowTemplateKey)!.steps.map((s) => s.name);
+      for (const used of [stages, ...services.map((s) => s.stages)]) {
+        expect([
+          key,
+          (used ?? []).filter((name) => !names.includes(name)),
+        ]).toEqual([key, []]);
+      }
+    }
+  });
+
+  it('gives a haircut one stop and a car service its stages', () => {
+    expect(startingStages('barbershop', 'Haircut')).toBeNull();
+    expect(
+      startingStages('auto_repair_shop', 'Scheduled Maintenance')?.stages,
+    ).toEqual([
+      'Vehicle check-in',
+      'Work on the car',
+      'Quality check',
+      'Ready for collection',
+    ]);
+    // A name of the owner's own gets the usual stages of the trade.
+    expect(startingStages('auto_repair_shop', 'Gearbox')?.stages).toContain(
+      'Diagnosis and quote',
+    );
+    expect(startingStages('my own type', 'Anything')).toBeNull();
+  });
+
+  it('sends results only to stages of the same template', () => {
+    for (const { key, steps } of INDUSTRY_TEMPLATES) {
+      const names = steps.map((s) => s.name);
+      for (const step of steps) {
+        for (const [result, target] of Object.entries(step.goTo ?? {})) {
+          expect([key, step.outcomeOptions]).toEqual([
+            key,
+            expect.arrayContaining([result]),
+          ]);
+          expect(names).toContain(target);
+        }
+      }
+    }
+  });
+});

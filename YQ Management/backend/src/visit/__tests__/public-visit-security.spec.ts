@@ -105,13 +105,12 @@ describe('Wave 1 Public Visit Security Hardening', () => {
       }
     });
 
-    it('rejects Visit.id on VisitStepService public form/skip/order/revert methods', async () => {
+    it('rejects Visit.id on VisitStepService public form/skip/order methods', async () => {
       for (const invoke of [
         () => visitStepService.skipStepPublic('legacy-id', 'step-1'),
         () =>
           visitStepService.submitFormPublic('legacy-id', 'step-1', { a: 1 }),
         () => visitStepService.submitOrderPublic('legacy-id', 'step-1', []),
-        () => visitStepService.revertStepPublic('legacy-id', 'step-1'),
       ]) {
         mockPrisma.visitStep.findFirst
           .mockResolvedValueOnce(null)

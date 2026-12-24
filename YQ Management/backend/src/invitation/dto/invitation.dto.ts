@@ -1,46 +1,17 @@
-import {
-  IsEmail,
-  IsString,
-  IsOptional,
-  IsNumber,
-  IsArray,
-  Min,
-  Max,
-} from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional } from 'class-validator';
 
-export class CreateInvitationDto {
-  @IsEmail()
+export class JoinCodeDto {
   @IsOptional()
-  email?: string;
+  @IsIn(['STAFF', 'MANAGER'])
+  role?: 'STAFF' | 'MANAGER';
+}
 
-  @IsString()
-  @IsOptional()
-  role?: string;
+export class EmailInviteDto extends JoinCodeDto {
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  email: string;
 
+  /** Ticked by the owner on the invite form. */
   @IsOptional()
-  @IsNumber()
-  @Min(1)
-  @Max(100)
-  maxUses?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(1)
-  @Max(365)
-  expiresInDays?: number;
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  allowedLocationIds?: string[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  allowedServiceIds?: string[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  allowedPages?: string[];
+  @IsBoolean()
+  takesPayments?: boolean;
 }

@@ -1,3 +1,4 @@
+import { BILL_INCLUDE, billOf } from '../invoice/visit-bill';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
@@ -8,8 +9,28 @@ import {
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { hasClinicalAccess } from '../auth/clinical-access.util';
+import {
+  Doer,
+  mayDo,
+  stageAt,
+  stageFor,
+  teamOf,
+} from '../visit-step/stage-doer';
 
 /** Reading visits: the staff list and detail views, the QR/token scanner lookup and the bill. */
+/** Who the visit's stage is for, and whether that includes the reader. */
+function stageOwner(
+  steps: Parameters<typeof stageAt>[0],
+  team: Doer[],
+  reader: Doer,
+) {
+  const forWhom = stageFor(
+    stageAt(steps)?.templateStep?.allowedStaffRoles,
+    team,
+  );
+  return { stageFor: forWhom, forMe: mayDo(reader, forWhom) };
+}
+
 @Injectable()
 export class VisitQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -333,9 +354,14 @@ export class VisitQueryService {
     ]);
 
     const canReadClinical = hasClinicalAccess(userTokenPayload, 'read');
+    const named = data.some((v) =>
+      v.visitSteps?.some((s) => s.templateStep?.allowedStaffRoles?.length),
+    );
+    const team = named ? await teamOf(this.prisma, where.tenantId) : [];
     return {
       data: data.map((v) => ({
         ...v,
+        ...stageOwner(v.visitSteps, team, userTokenPayload),
         clinicalNotes: canReadClinical ? v.clinicalNotes : [],
         prescriptions: canReadClinical ? v.prescriptions : [],
       })),
@@ -392,7 +418,7 @@ export class VisitQueryService {
     const visit = await this.prisma.visit.findUnique({
       where: { id },
       include: {
-        service: true,
+        ...BILL_INCLUDE,
         flow: {
           select: {
             paymentTiming: true,
@@ -406,48 +432,9 @@ export class VisitQueryService {
       throw new NotFoundException('Visit not found');
     }
 
-    const snapshot = Array.isArray(visit.lineItems)
-      ? (visit.lineItems as any[])
-      : [];
-    const items = snapshot.length
-      ? snapshot.map((i) => ({
-          name: String(i.name),
-          quantity: Number(i.quantity ?? i.qty ?? 1),
-          unitPrice: Number(i.unitPrice ?? 0),
-        }))
-      : (visit.service.basePrice ?? 0) > 0
-        ? [
-            {
-              name: visit.service.name,
-              quantity: 1,
-              unitPrice: visit.service.basePrice as number,
-            },
-          ]
-        : [];
-
-    const total = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
-    const payments = await this.prisma.bookingPayment.findMany({
-      where: { visitId: id, status: 'SUCCEEDED' },
-      select: { amount: true, refundedAmount: true },
-    });
-    const paid = payments.reduce(
-      (s, p) => s + p.amount - (p.refundedAmount || 0),
-      0,
-    );
-
-    const calculatedBalance = Math.max(0, total - paid);
-    const balanceDue =
-      typeof visit.balanceDue === 'number'
-        ? Math.min(visit.balanceDue, calculatedBalance)
-        : calculatedBalance;
-
     return {
       visitId: id,
-      currency: visit.service.priceCurrency || 'ZAR',
-      items,
-      total,
-      paid,
-      balanceDue,
+      ...billOf(visit),
       paymentTiming: visit.flow?.paymentTiming ?? null,
       autoSendInvoice: visit.flow?.autoSendInvoice ?? false,
       allowUnpaidCheckout: visit.flow?.allowUnpaidCheckout ?? false,

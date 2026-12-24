@@ -1,13 +1,14 @@
-import { IsString, IsIn, IsOptional, IsBoolean } from 'class-validator';
+import { IsIn, IsString } from 'class-validator';
 
 export class ChangeIndustryDto {
+  /** A business type from the sign-up catalogue. */
   @IsString()
-  newBusinessType: string;
+  businessType: string;
 
-  @IsIn(['KEEP', 'REMOVE_TEMPLATE_ONLY', 'DELETE_ALL'])
-  serviceStrategy: 'KEEP' | 'REMOVE_TEMPLATE_ONLY' | 'DELETE_ALL';
-
-  @IsOptional()
-  @IsBoolean()
-  provisionNewService?: boolean;
+  /**
+   * KEEP: leave the services alone. ADD: also add the type's first service with
+   * its usual stages. REPLACE: archive today's services, then add that one.
+   */
+  @IsIn(['KEEP', 'ADD', 'REPLACE'])
+  services: 'KEEP' | 'ADD' | 'REPLACE';
 }

@@ -30,7 +30,7 @@ import { acceptsWalkIns } from '../queue/walk-in';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
-import { getPhoneLookupVariants } from '../utils/phone.util';
+import { findOrCreatePerson } from '../customer/same-person';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
 @Injectable()
@@ -181,14 +181,14 @@ export class VisitIntakeService {
         accompanyingGuests: dto.accompanyingGuests ?? 0,
         metadata: dto.metadata,
         formResponses: dto.formResponses,
+        priority: dto.priority,
       },
       { staff: true },
     );
 
-    // 3. Patch additional staff-only fields: age, gender, notes, priority, operatorId
+    // 3. Patch additional staff-only fields: age, gender, notes, operatorId
     const updates: any = { operatorId };
     if (dto.notes) updates.notes = dto.notes;
-    if (dto.priority !== undefined) updates.priority = dto.priority;
     if (dto.email || dto.age || dto.gender) {
       const existingMeta = (result.metadata as Record<string, any>) || {};
       const metaUpdate: any = { ...existingMeta };
@@ -218,6 +218,8 @@ export class VisitIntakeService {
       accompanyingGuests?: number;
       metadata?: Record<string, any>;
       formResponses?: Record<string, any>;
+      /** Set by staff only: higher is seen sooner. */
+      priority?: number;
     },
     /** publicPhone: the number came from a public form, so validate and normalise it. */
     /** appointment: checking in an existing booking, so walk-in rules do not apply. */
@@ -322,37 +324,11 @@ export class VisitIntakeService {
         opts.publicPhone && customerData.phone
           ? cleanPhone(customerData.phone, queue.location?.timezone)
           : customerData.phone;
-      const contactOr: any[] = [];
-      if (phone) {
-        contactOr.push({ phone: { in: getPhoneLookupVariants(phone) } });
-      }
-      if (normalizedEmail) contactOr.push({ email: normalizedEmail });
-
-      let customer =
-        contactOr.length > 0
-          ? await tx.customer.findFirst({
-              where: {
-                tenantId: queue.tenantId,
-                OR: contactOr,
-              },
-            })
-          : null;
-
-      if (!customer) {
-        customer = await tx.customer.create({
-          data: {
-            tenantId: queue.tenantId,
-            name: customerData.name || 'Walk-in',
-            phone: phone || null,
-            email: normalizedEmail,
-          },
-        });
-      } else if (normalizedEmail && !customer.email) {
-        customer = await tx.customer.update({
-          where: { id: customer.id },
-          data: { email: normalizedEmail },
-        });
-      }
+      const customer = await findOrCreatePerson(tx, queue.tenantId, {
+        name: customerData.name,
+        phone,
+        email: normalizedEmail,
+      });
 
       const visit = await tx.visit.create({
         data: {
@@ -362,6 +338,7 @@ export class VisitIntakeService {
           queueId,
           serviceId,
           currentState: 'WAITING',
+          priority: (opts.staff && customerData.priority) || 0,
           source: isKioskKey(queue.tenantId, opts.kioskKey)
             ? 'KIOSK'
             : undefined,
@@ -868,33 +845,11 @@ export class VisitIntakeService {
     const result = await this.prisma
       .$transaction(async (tx) => {
         const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
-        let customer = await tx.customer.findFirst({
-          where: {
-            tenantId,
-            OR: [
-              ...(bookingPhone
-                ? [{ phone: { in: getPhoneLookupVariants(bookingPhone) } }]
-                : []),
-              ...(data.email ? [{ email: data.email }] : []),
-            ],
-          },
+        const customer = await findOrCreatePerson(tx, tenantId, {
+          name: data.customerName,
+          phone: bookingPhone,
+          email: data.email,
         });
-
-        if (!customer) {
-          customer = await tx.customer.create({
-            data: {
-              tenantId,
-              name: data.customerName || 'Walk-in',
-              phone: bookingPhone,
-              email: data.email || null,
-            },
-          });
-        } else if (data.email && !customer.email) {
-          customer = await tx.customer.update({
-            where: { id: customer.id },
-            data: { email: data.email },
-          });
-        }
 
         const visits = [];
         const lines: Array<{

@@ -15,6 +15,7 @@ import {
 import { TemplateService } from './templates/template.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
+import { queuePlace } from '../visit/queue-place';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
@@ -57,8 +58,7 @@ interface VisitEventPayload {
  * Design principles:
  * - Each notification type is independently try/caught; a failing "called"
  *   handler cannot affect the "created" handler.
- * - ETA computation uses the service's `emaExpectedDuration` (or `expectedDuration`) from the DB.
- *   hardcoded constant.
+ * - Place in line and wait come from `queuePlace`, the same as every screen.
  * - Phone normalization is centralized in `normalizePhone()`.
  * - All DB lookups include only the fields required by that notification type
  *   (minimal `select`) to keep queries fast.
@@ -287,6 +287,7 @@ export class VisitNotificationService {
         locationId: true,
         displayId: true,
         accessToken: true,
+        priority: true,
         scheduledTime: true,
         waitingStart: true,
         serviceStart: true,
@@ -545,12 +546,6 @@ export class VisitNotificationService {
       : '';
     const serviceName = visit.service?.name || 'the service';
     const displayId = visit.displayId || payload.displayId || 'Unknown';
-    // Use actual service duration for ETA, default to 10 only if unset
-    const perPersonMins =
-      visit.service?.emaExpectedDuration ??
-      visit.service?.expectedDuration ??
-      10;
-
     const watermark = this.buildWatermark(visit);
 
     const statusUrl = this.buildTrackingUrl(visit);
@@ -588,15 +583,9 @@ export class VisitNotificationService {
     } else {
       // Walk-in: calculate queue position and ETA
       if (visit.queueId) {
-        const peopleAhead = await this.prisma.visit.count({
-          where: {
-            queueId: visit.queueId,
-            currentState: 'WAITING',
-            createdAt: { lt: visit.createdAt },
-          },
-        });
-        queuePosition = peopleAhead + 1;
-        estimatedWaitMinutes = Math.ceil(peopleAhead * perPersonMins);
+        const place = await queuePlace(this.prisma, visit);
+        queuePosition = place.position;
+        estimatedWaitMinutes = place.waitMinutes;
         message =
           (await this.templateService.renderWhatsAppForWorkspace(
             visit.tenantId,
@@ -1089,18 +1078,8 @@ export class VisitNotificationService {
 
     let etaStr = '';
     if (visit.queueId) {
-      const ahead = await this.prisma.visit.count({
-        where: {
-          queueId: visit.queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          createdAt: { lt: visit.createdAt },
-        },
-      });
-      const perMins =
-        visit.service?.emaExpectedDuration ??
-        visit.service?.expectedDuration ??
-        10;
-      etaStr = String(Math.max(1, Math.ceil(ahead * perMins)));
+      const { waitMinutes } = await queuePlace(this.prisma, visit);
+      etaStr = String(Math.max(1, waitMinutes));
     }
 
     const message = rawTemplate

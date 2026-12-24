@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { stageAt } from '../visit-step/stage-doer';
 
 type RawDb = {
   $executeRaw: (q: Prisma.Sql) => Promise<number>;
@@ -15,11 +16,13 @@ export async function markVisitCalled(
   visitId: string,
   tenantId: string,
   now: Date = new Date(),
+  /** Who or where to go to. Null: the front desk. */
+  calledTo: string | null = null,
 ): Promise<string> {
   const calledAt = now.toISOString();
   await db.$executeRaw(
     Prisma.sql`UPDATE "Visit"
-      SET "metadata" = COALESCE("metadata", '{}'::jsonb) || jsonb_build_object('lastAnnouncedAt', ${calledAt}::text)
+      SET "metadata" = COALESCE("metadata", '{}'::jsonb) || jsonb_build_object('lastAnnouncedAt', ${calledAt}::text, 'calledTo', ${calledTo}::text)
       WHERE "id" = ${visitId} AND "tenantId" = ${tenantId}`,
   );
   return calledAt;
@@ -40,4 +43,39 @@ export function isCalledNow(
       ? (metadata as Record<string, unknown>).lastAnnouncedAt
       : undefined;
   return typeof at === 'string' && !Number.isNaN(Date.parse(at));
+}
+
+/**
+ * Where a called customer goes: the person who calls from their own desk, with
+ * the room of the stage if it has one. Null when the front desk calls.
+ */
+export async function placeToGo(
+  db: Pick<Prisma.TransactionClient, 'user' | 'staff'>,
+  tenantId: string,
+  callerId: string | undefined,
+  steps: Parameters<typeof stageAt>[0],
+): Promise<string | null> {
+  const stage = stageAt(steps)?.templateStep as
+    { roomNumber?: string | null } | null | undefined;
+  const room = stage?.roomNumber?.trim() || null;
+  const user = callerId
+    ? await db.user.findUnique({
+        where: { id: callerId },
+        select: { role: true, email: true },
+      })
+    : null;
+  if (!callerId || (user && user.role !== 'STAFF')) return room;
+  const staff = await db.staff.findFirst({
+    where: {
+      tenantId,
+      OR: [
+        { id: callerId },
+        { userId: callerId },
+        ...(user?.email ? [{ email: user.email }] : []),
+      ],
+    },
+    select: { name: true },
+  });
+  if (!staff) return room;
+  return room ? `${staff.name} (${room})` : staff.name;
 }
