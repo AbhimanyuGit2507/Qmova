@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,6 +50,7 @@ export class CustomerService {
     data: { name: string; phone?: string; email?: string },
     locationIds?: string[],
   ) {
+    if (!data.name?.trim()) throw new BadRequestException('Enter a name.');
     // Booking forms post here on every submit (and again for a series preview).
     // Same contact and same person is one record; a name alone is not.
     const contact = contactWhere(data);

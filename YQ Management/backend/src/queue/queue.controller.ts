@@ -13,6 +13,8 @@ import {
 import { QueueService } from './queue.service';
 import { AuthGuard } from '@nestjs/passport';
 import { QueueStatus, Role } from '@prisma/client';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { WorkspaceGuard } from '../auth/workspace.guard';
@@ -22,8 +24,9 @@ import type { AuthenticatedRequest } from '../auth/types/auth.types';
 export class QueueController {
   constructor(private readonly queueService: QueueService) {}
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-operations')
   @Post()
   async createQueue(
     @Req() req: AuthenticatedRequest,
@@ -55,12 +58,6 @@ export class QueueController {
     return this.queueService.getQueuesForTenant(req.user, locationId);
   }
 
-  @UseGuards(AuthGuard('jwt'))
-  @Get('history')
-  async getHistory(@Req() req: AuthenticatedRequest) {
-    return this.queueService.getHistory(req.user.tenantId);
-  }
-
   @UseGuards(AuthGuard('jwt'), WorkspaceGuard)
   @Get(':id')
   async getQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
@@ -68,8 +65,9 @@ export class QueueController {
     return this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('queues', 'settings-operations')
   @Patch(':id')
   async updateQueue(
     @Req() req: AuthenticatedRequest,
@@ -95,8 +93,9 @@ export class QueueController {
     return this.queueService.purgeUnlinkedQueues(req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-operations')
   @Delete(':id')
   async deleteQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
@@ -113,8 +112,9 @@ export class QueueController {
     return this.queueService.getQueueTokensForTenant(id, req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('queues', 'settings-operations')
   @Patch(':id/status')
   async updateStatus(
     @Req() req: AuthenticatedRequest,

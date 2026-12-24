@@ -240,22 +240,23 @@ maybe('online booking appointments (real DB)', () => {
     expect(me.status).toBe(401);
   }, 60_000);
 
-  it('records a kiosk join only with the business kiosk key', async () => {
-    const join = async (key?: string) => {
+  it('gives a kiosk ticket only with the business kiosk key', async () => {
+    const join = (key?: string) => {
       n += 1;
       const r = request(app.getHttpServer()).post(
         `/public-visit/queue/${fx.walkInQueueId}/join`,
       );
       if (key) r.set('x-kiosk-key', key);
-      const res = await r.send({ name: `Kiosk ${n}`, source: 'KIOSK' });
-      expect(res.status).toBe(201);
-      return prisma.visit.findUnique({ where: { id: res.body.id } });
+      return r.send({ name: `Kiosk ${n}`, source: 'KIOSK' });
     };
     const issued = await staff('get', '/tenant/kiosk-key');
     expect(issued.status).toBe(200);
-    expect((await join(issued.body.key)).source).toBe('KIOSK');
-    expect((await join()).source).not.toBe('KIOSK');
-    expect((await join('x'.repeat(43))).source).not.toBe('KIOSK');
+    const ok = await join(issued.body.key);
+    expect(ok.status).toBe(201);
+    const visit = await prisma.visit.findUnique({ where: { id: ok.body.id } });
+    expect(visit.source).toBe('KIOSK');
+    expect((await join()).status).toBe(403);
+    expect((await join('x'.repeat(43))).status).toBe(403);
   }, 60_000);
 
   it('gives new flows CHECKOUT payment unless told otherwise', async () => {

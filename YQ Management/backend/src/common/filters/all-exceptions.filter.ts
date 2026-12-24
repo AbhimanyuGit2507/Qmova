@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 
 /** Database errors that mean "someone else changed this", not a server fault. */
 const PRISMA_CONFLICTS: Record<string, string> = {
@@ -60,11 +60,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const request = ctx.getRequest<Request>();
 
+    // Already answered, for example by a guard that sent the person elsewhere.
+    if (ctx.getResponse<Response>().headersSent) return;
+
     let httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let stack = undefined;
     let code: string | undefined;
     let busy = false;
+    let badInput = false;
 
     if (exception instanceof HttpException) {
       httpStatus = exception.getStatus();
@@ -96,16 +100,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
         httpStatus = HttpStatus.CONFLICT;
         message = known;
       }
+      // What was sent does not fit the record. The details stay in the logs.
+      if (
+        exception.name === 'PrismaClientValidationError' &&
+        request.method !== 'GET'
+      ) {
+        httpStatus = HttpStatus.BAD_REQUEST;
+        badInput = true;
+      }
     } else {
       message = String(exception);
     }
 
     // Raw internal errors (SQL, stack details) stay in the logs, not the response.
-    const publicMessage = busy
-      ? message
-      : httpStatus >= 500 && process.env.NODE_ENV === 'production'
-        ? 'Something went wrong. Please try again.'
-        : message;
+    const publicMessage = badInput
+      ? 'Some details are missing or not valid. Check them and try again.'
+      : busy
+        ? message
+        : httpStatus >= 500 && process.env.NODE_ENV === 'production'
+          ? 'Something went wrong. Please try again.'
+          : message;
 
     const responseBody = {
       statusCode: httpStatus,
@@ -118,7 +132,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
 
     // Determine log level based on status code
-    const level = httpStatus >= 500 ? 'ERROR' : 'WARN';
+    const level = httpStatus >= 500 || badInput ? 'ERROR' : 'WARN';
 
     // Extract tenant info if present
     const user = (request as any).user;
@@ -156,6 +170,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(`${request.method} ${request.url} - ${message}`);
     }
 
+    // The visitor may have gone while the log was written.
+    if (ctx.getResponse<Response>().headersSent) return;
     if (busy) {
       httpAdapter.setHeader(ctx.getResponse(), 'Retry-After', '2');
     }

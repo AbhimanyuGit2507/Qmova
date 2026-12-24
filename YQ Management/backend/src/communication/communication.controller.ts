@@ -27,12 +27,11 @@ import {
 import { createBrandEmailLayout } from '../email/email-layout';
 import { WhatsAppTemplateService } from './templates/whatsapp-template.service';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
-import { RequirePermissions } from '../permissions/permissions.guard';
-import { PermissionsGuard } from '../permissions/permissions.guard';
-import { Permission } from '../permissions/permissions.enum';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
@@ -61,7 +60,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('test-email')
   async testEmail(@Request() req: any, @Body() body: TestEmailDto) {
     const htmlContent = createBrandEmailLayout({
@@ -114,7 +112,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('email/connection')
   async testEmailConnection() {
     const connected = await this.emailProvider.testConnection();
@@ -123,7 +120,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('test-whatsapp')
   async testWhatsApp(
     @Request() req: any,
@@ -157,7 +153,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('templates/email')
   getEmailTemplates() {
     return this.templateService.getEmailTemplateKeys().map((key: string) => ({
@@ -170,7 +165,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('templates/email/:key')
   previewEmailTemplate(@Param('key') key: string, @Request() req: any) {
     const template = this.templateService.renderEmail(key, {
@@ -197,7 +191,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('templates/whatsapp')
   async getWhatsAppTemplates(@Request() req: any) {
     const dbTemplates = await this.whatsappTemplateService.getTemplates(
@@ -231,7 +224,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('templates/whatsapp/:key')
   async saveWhatsAppTemplate(
     @Request() req: any,
@@ -252,7 +244,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('templates/whatsapp/:key/preview')
   previewWhatsAppTemplate(@Param('key') key: string) {
     const template = this.templateService.renderWhatsApp(key, {
@@ -268,7 +259,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Delete('templates/whatsapp/:key')
   async resetWhatsAppTemplate(@Request() req: any, @Param('key') key: string) {
     await this.whatsappTemplateService.deleteTemplate(req.user.tenantId, key);
@@ -277,7 +267,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('logs')
   getLogs(@Request() req: any, @Query() params: any) {
     const page = Number(params.page) || 1;
@@ -287,7 +276,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('logs/failed')
   getFailedLogs(@Request() req: any) {
     return this.communicationLogService.getFailedLogs(req.user.tenantId);
@@ -299,7 +287,7 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('email/settings')
   async getEmailSettings(@Request() req: any) {
     const tenantId = req.user.tenantId;
@@ -337,7 +325,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/settings')
   async updateEmailSettings(@Request() req: any, @Body() body: any) {
     const tenantId = req.user.tenantId;
@@ -422,7 +409,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/domain/verify')
   async verifyCustomDomain(
     @Request() req: any,
@@ -437,13 +423,15 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/identity/verify')
   async verifyCustomEmail(
     @Request() req: any,
     @Body() body: { email: string },
   ) {
     const tenantId = req.user.tenantId;
+    if (!body.email?.trim()) {
+      throw new BadRequestException('Enter an email address.');
+    }
     return this.multiTenantEmailService.verifyCustomEmailIdentity(
       tenantId,
       body.email,
@@ -452,7 +440,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_READ)
   @Post('email/verify-status')
   async refreshEmailVerificationStatus(@Request() req: any) {
     const tenantId = req.user.tenantId;
@@ -461,7 +448,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/smtp/test')
   async testSmtpConnection(@Body() body: any) {
     return this.multiTenantEmailService.testSmtpConnection(body);
@@ -469,7 +455,7 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('templates/omnichannel')
   async getOmnichannelTemplates(@Request() req: any) {
     const tenantId = req.user.tenantId;
@@ -497,7 +483,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('templates/omnichannel/:eventId')
   async saveOmnichannelTemplate(
     @Request() req: any,
@@ -620,7 +605,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Delete('templates/omnichannel/:eventId')
   async resetOmnichannelTemplate(
     @Request() req: any,
@@ -675,7 +659,12 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission(
+    'settings-integrations',
+    'settings-templates',
+    'settings-operations',
+    'journeys',
+  )
   @Get('matrix')
   async getCommunicationMatrix(@Request() req: any) {
     const tenantId = req.user.tenantId;
@@ -712,7 +701,6 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('matrix')
   async saveCommunicationMatrix(@Request() req: any, @Body() body: any) {
     const tenantId = req.user.tenantId;
@@ -760,7 +748,7 @@ export class CommunicationController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('audit-logs')
   async getAuditLogs(@Request() req: any, @Query() query: any) {
     const tenantId = req.user.tenantId;

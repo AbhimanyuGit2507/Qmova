@@ -25,6 +25,7 @@ export async function payLink(
   visitId: string,
   visitStepId?: string | null,
 ): Promise<{ url: string; amount: number; currency: string }> {
+  if (!visitId) throw new BadRequestException('Choose a visit.');
   const visit = await db.visit.findFirst({
     where: { id: visitId, tenantId },
     include: {

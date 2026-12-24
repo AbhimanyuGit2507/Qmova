@@ -29,14 +29,18 @@ const ALL_TENANT_ROLES = [
   'recordManualPayment',
 ];
 
-/** Marks money as received, so staff also need the "Take payments" permission. */
-const TAKES_MONEY = ['completePaymentAsStaff', 'recordManualPayment'];
+/** Shows or moves money, so staff also need the "Take payments" permission. */
+const TAKES_MONEY = [
+  'completePaymentAsStaff',
+  'recordManualPayment',
+  'listPayments',
+  'refundPayment',
+];
 
 describe('TenantPaymentsController authorization', () => {
   it.each([
     ...ADMIN_ONLY,
     ...ALL_TENANT_ROLES.filter((m) => !TAKES_MONEY.includes(m)),
-    'refundPayment',
   ])('%s runs JwtAuthGuard then RolesGuard', (m) => {
     expect(guardsOf(m)).toEqual([JwtAuthGuard, RolesGuard]);
   });

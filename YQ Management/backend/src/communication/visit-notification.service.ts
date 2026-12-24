@@ -4,6 +4,7 @@ import {
   Inject,
   forwardRef,
   Optional,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -152,7 +153,7 @@ export class VisitNotificationService {
   ) {
     const visit = await this.fetchVisitBase(visitId);
     if (!visit || visit.tenantId !== tenantId) {
-      throw new Error('Visit not found for tenant');
+      throw new NotFoundException('Visit not found');
     }
 
     const displayId = visit.displayId || visit.id.slice(0, 6).toUpperCase();

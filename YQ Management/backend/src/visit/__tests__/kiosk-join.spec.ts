@@ -69,10 +69,18 @@ describe('self-serve walk-in join', () => {
     expect(create.mock.calls[0][0].data.source).toBe('KIOSK');
   });
 
-  it('ignores a wrong key or another business key', async () => {
+  it('gives no ticket without the key of this business', async () => {
     const { svc, create } = build([service('s1')]);
-    await svc.joinQueue('q1', { name: 'A' }, { kioskKey: kioskKey('t2') });
-    expect(create.mock.calls[0][0].data.source).toBeUndefined();
+    for (const key of [undefined, 'made-up', kioskKey('t2')]) {
+      await expect(
+        svc.joinQueue(
+          'q1',
+          { name: 'A' },
+          { publicPhone: true, kioskKey: key },
+        ),
+      ).rejects.toThrow('not set up yet');
+    }
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('refuses an appointment-only service', async () => {
@@ -112,7 +120,7 @@ describe('public join phone numbers', () => {
     await svc.joinQueue(
       'q1',
       { name: 'A', phone: '082 123 4567' },
-      { publicPhone: true },
+      { publicPhone: true, kioskKey: kioskKey('t1') },
     );
     expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('+27821234567');
   });
@@ -122,7 +130,7 @@ describe('public join phone numbers', () => {
     await svc.joinQueue(
       'q1',
       { name: 'A', phone: '050 123 4567' },
-      { publicPhone: true },
+      { publicPhone: true, kioskKey: kioskKey('t1') },
     );
     expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('0501234567');
   });
@@ -130,7 +138,11 @@ describe('public join phone numbers', () => {
   it('refuses junk before anything is written', async () => {
     const { svc, create } = build([service('s1')]);
     await expect(
-      svc.joinQueue('q1', { name: 'A', phone: '+123' }, { publicPhone: true }),
+      svc.joinQueue(
+        'q1',
+        { name: 'A', phone: '+123' },
+        { publicPhone: true, kioskKey: kioskKey('t1') },
+      ),
     ).rejects.toThrow('valid phone number');
     expect(create).not.toHaveBeenCalled();
   });

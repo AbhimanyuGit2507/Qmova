@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'Pay to keep your place': 'Betaal om jou plek te hou',
   'Pay online now': 'Betaal nou aanlyn',
   'Not paid': 'Nie betaal nie',
+  'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.': 'Hierdie kiosk is nog nie opgestel nie. Maak dit weer oop vanaf "Displays & QR" in die dashboard.',
 };
 

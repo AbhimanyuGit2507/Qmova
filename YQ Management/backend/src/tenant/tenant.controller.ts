@@ -83,12 +83,6 @@ export class TenantController {
     };
   }
 
-  @UseGuards(AuthGuard('jwt'))
-  @Get('onboarding-state')
-  async getOnboardingState(@Req() req: AuthenticatedRequest) {
-    return this.tenantService.getOnboardingState(req.user.tenantId);
-  }
-
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-staff-view')
@@ -186,7 +180,7 @@ export class TenantController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new Error('Forbidden: You can only update your own tenant.');
+      throw new ForbiddenException('You can only change your own business.');
     }
     if (!file) {
       const { BadRequestException } = require('@nestjs/common');

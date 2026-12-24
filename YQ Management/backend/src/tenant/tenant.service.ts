@@ -831,68 +831,6 @@ export class TenantService {
     return { logoUrl };
   }
 
-  async getOnboardingState(tenantId: string) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      include: {
-        locations: true,
-        services: { include: { serviceFlow: { include: { steps: true } } } },
-        queues: true,
-        invitations: true,
-      },
-    });
-    if (!tenant) throw new NotFoundException('Tenant not found');
-
-    const [userCount, staffCount, flowCount, onlineVisitCount] =
-      await Promise.all([
-        this.prisma.user.count({ where: { tenantId } }),
-        this.prisma.staff.count({ where: { tenantId } }),
-        this.prisma.serviceFlow.count({ where: { tenantId } }),
-        this.prisma.visit.count({
-          where: {
-            tenantId,
-            source: {
-              in: ['ONLINE', 'QR_KIOSK', 'PORTAL', 'SELF_SERVE'] as any,
-            },
-          },
-        }),
-      ]);
-
-    const hasJourney =
-      flowCount > 0 ||
-      tenant.services.some(
-        (s) => (s as any).serviceFlow || (s as any).journeyStages,
-      );
-
-    const hasTeam =
-      userCount > 1 ||
-      staffCount > 0 ||
-      (tenant.invitations && tenant.invitations.length > 0);
-
-    const custExp =
-      typeof tenant.customerExperience === 'object' &&
-      tenant.customerExperience !== null
-        ? (tenant.customerExperience as any)
-        : {};
-
-    const hasSharedQr = !!custExp.portalShared || onlineVisitCount > 0;
-
-    return {
-      queueCount: tenant.queues.length,
-      serviceCount: tenant.services.length,
-      locationCount: tenant.locations.length,
-      staffCount: hasTeam ? 1 : 0,
-      whatsappConnected:
-        tenant.whatsappConnected ||
-        !!tenant.whatsappInstanceId ||
-        !!tenant.whatsappPhone,
-      hasSharedQr,
-      journeyCount: hasJourney ? 1 : 0,
-      hasJourney,
-      setupComplete: tenant.setupComplete,
-    };
-  }
-
   /** What a change of business type would touch. */
   async getIndustryMigrationPreview(tenantId: string) {
     const [services, openVisits] = await Promise.all([

@@ -54,7 +54,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
   if (path.startsWith('/dashboard/customers')) return has('people', 'customers');
   if (path.startsWith('/dashboard/people')) return has('people', 'customers');
-  if (path.startsWith('/dashboard/payments')) return has('payments', 'people', 'customers');
+  if (path.startsWith('/dashboard/payments')) return has('payments', 'payments:record');
   if (path.startsWith('/dashboard/analytics')) return has('analytics');
   if (path.startsWith('/dashboard/queues')) return has('queues');
 

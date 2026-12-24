@@ -14,6 +14,8 @@ import { AppointmentService } from './appointment.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '@prisma/client';
@@ -21,11 +23,12 @@ import { BranchScopeGuard } from '../membership/branch-scope.guard';
 import { BranchScoped } from '../membership/branch-scope.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard, BranchScopeGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, BranchScopeGuard, RolesGuard, PermissionsGuard)
 @Controller('appointments')
 export class AppointmentController {
   constructor(private readonly appointmentService: AppointmentService) {}
 
+  @RequirePagePermission('appointments', 'service-desk')
   @Post()
   @BranchScoped()
   create(
@@ -76,6 +79,7 @@ export class AppointmentController {
     return this.appointmentService.findOne(id, req.user.tenantId);
   }
 
+  @RequirePagePermission('appointments', 'service-desk')
   @Patch(':id')
   @BranchScoped()
   update(

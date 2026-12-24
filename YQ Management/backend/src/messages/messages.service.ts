@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { payLink, paymentFor } from '../tenant-payments/pay-link';
@@ -109,50 +110,9 @@ export class MessagesService {
     return all;
   }
 
-  async getInbox(tenantId: string, locationId?: string) {
-    // If locationId is 'all' or not specified, return all conversations for tenant
-    if (!locationId || locationId === 'all') {
-      const convos = await this.prisma.customerConversation.findMany({
-        where: { tenantId },
-        include: {
-          messages: {
-            where: { isDeleted: false },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
-        },
-        orderBy: { lastMessageAt: 'desc' },
-        take: 100,
-      });
-      return this.attachCustomerDetails(tenantId, convos);
-    }
-
-    // Check how many locations this tenant has
-    const totalLocations = await this.prisma.location.count({
-      where: { tenantId },
-    });
-
-    // If tenant only has 1 location (or 0), all conversations belong to this location!
-    // Do not filter out any incoming or general chats.
-    if (totalLocations <= 1) {
-      const convos = await this.prisma.customerConversation.findMany({
-        where: { tenantId },
-        include: {
-          messages: {
-            where: { isDeleted: false },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
-        },
-        orderBy: { lastMessageAt: 'desc' },
-        take: 100,
-      });
-      return this.attachCustomerDetails(tenantId, convos);
-    }
-
-    // For multi-location tenants: fetch all conversations and filter out only those
-    // that belong exclusively to another location.
-    const allConvos = await this.prisma.customerConversation.findMany({
+  /** The latest chats. `branches` limits them to people seen at those branches. */
+  async getInbox(tenantId: string, branches?: string[]) {
+    const chats = await this.prisma.customerConversation.findMany({
       where: { tenantId },
       include: {
         messages: {
@@ -164,88 +124,66 @@ export class MessagesService {
       orderBy: { lastMessageAt: 'desc' },
       take: 100,
     });
+    const shown = branches
+      ? await this.chatsAtBranches(tenantId, chats, branches)
+      : chats;
+    return this.attachCustomerDetails(tenantId, shown);
+  }
 
-    if (allConvos.length === 0) return [];
+  /** Someone who has only been to other branches is left out. New people show everywhere. */
+  private async chatsAtBranches<T extends { customerPhone: string }>(
+    tenantId: string,
+    chats: T[],
+    branches: string[],
+  ): Promise<T[]> {
+    const phonesOf = new Map(
+      chats.map((c) => [c, getPhoneLookupVariants(c.customerPhone)]),
+    );
+    const customers = await this.prisma.customer.findMany({
+      where: { tenantId, phone: { in: [...phonesOf.values()].flat() } },
+      select: {
+        phone: true,
+        visits: { select: { locationId: true }, distinct: ['locationId'] },
+        appointments: {
+          select: { locationId: true },
+          distinct: ['locationId'],
+        },
+      },
+    });
+    return chats.filter((chat) => {
+      const been = customers
+        .filter((c) => phonesOf.get(chat)?.includes(c.phone ?? ''))
+        .flatMap((c) => [...c.visits, ...c.appointments])
+        .flatMap((v) => v.locationId ?? []);
+      return been.length === 0 || been.some((id) => branches.includes(id));
+    });
+  }
 
-    const normalize = (p?: string | null) =>
-      p ? p.replace(/\D/g, '').slice(-9) : null;
-
-    // 1. Customers with visits or appointments at THIS location
-    const thisLocationVisits = await this.prisma.visit.findMany({
+  async getChat(tenantId: string, phone: string) {
+    const chat = await this.prisma.customerConversation.findFirst({
       where: {
         tenantId,
-        OR: [{ locationId }, { queue: { locationId } }],
-      },
-      select: {
-        customer: { select: { phone: true } },
+        customerPhone: { in: getPhoneLookupVariants(phone) },
       },
     });
+    if (!chat) return { chat: null };
+    return { chat: (await this.attachCustomerDetails(tenantId, [chat]))[0] };
+  }
 
-    const thisLocationApts = await this.prisma.appointment.findMany({
-      where: {
-        tenantId,
-        locationId,
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const thisLocationPhones = new Set<string>();
-    thisLocationVisits.forEach((v) => {
-      const n = normalize(v.customer?.phone);
-      if (n) thisLocationPhones.add(n);
-    });
-    thisLocationApts.forEach((a) => {
-      const n = normalize(a.customer?.phone);
-      if (n) thisLocationPhones.add(n);
-    });
-
-    // 2. Customers with visits or appointments at OTHER locations
-    const otherLocationVisits = await this.prisma.visit.findMany({
-      where: {
-        tenantId,
-        locationId: { not: locationId },
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const otherLocationApts = await this.prisma.appointment.findMany({
-      where: {
-        tenantId,
-        locationId: { not: locationId },
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const otherLocationPhones = new Set<string>();
-    otherLocationVisits.forEach((v) => {
-      const n = normalize(v.customer?.phone);
-      if (n) otherLocationPhones.add(n);
-    });
-    otherLocationApts.forEach((a) => {
-      const n = normalize(a.customer?.phone);
-      if (n) otherLocationPhones.add(n);
-    });
-
-    // A conversation matches this location if:
-    // a) The customer has visits/appointments at this location, OR
-    // b) The customer has NO visits/appointments at any other location (general inquiry/prospect)
-    const filteredConvos = allConvos.filter((c) => {
-      const clean = normalize(c.customerPhone);
-      if (!clean) return true;
-      if (thisLocationPhones.has(clean)) return true;
-      // If customer is tied exclusively to another branch, exclude
-      if (otherLocationPhones.has(clean)) return false;
-      // General inquiry / new lead belongs to all locations
-      return true;
-    });
-
-    return this.attachCustomerDetails(tenantId, filteredConvos);
+  async assertChatAtBranches(
+    tenantId: string,
+    phone: string,
+    branches?: string[],
+  ): Promise<void> {
+    if (!branches) return;
+    const seen = await this.chatsAtBranches(
+      tenantId,
+      [{ customerPhone: phone }],
+      branches,
+    );
+    if (seen.length === 0) {
+      throw new ForbiddenException('This customer is at another branch.');
+    }
   }
 
   private async attachCustomerDetails(tenantId: string, convos: any[]) {
@@ -1207,6 +1145,7 @@ export class MessagesService {
     visitId: string,
     visitStepId?: string,
   ) {
+    if (!visitId) throw new BadRequestException('Choose a visit.');
     const visit = await this.prisma.visit.findFirst({
       where: { id: visitId, tenantId },
       select: {

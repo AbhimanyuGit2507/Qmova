@@ -13,6 +13,8 @@ import {
 import { StaffService } from './staff.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
@@ -45,8 +47,9 @@ export class StaffController {
     return this.staffService.findByDeskToken(token);
   }
 
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Post()
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   create(@Req() req: AuthenticatedRequest, @Body() body: any) {
     return this.staffService.create(req.user.tenantId, body, req.user);
@@ -88,8 +91,9 @@ export class StaffController {
     );
   }
 
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Patch(':id')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   update(
     @Req() req: AuthenticatedRequest,
@@ -99,8 +103,9 @@ export class StaffController {
     return this.staffService.update(id, req.user.tenantId, body, req.user);
   }
 
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Patch(':id/schedule')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   updateSchedule(
     @Req() req: AuthenticatedRequest,
@@ -115,8 +120,9 @@ export class StaffController {
     );
   }
 
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Patch(':id/services')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   updateServices(
     @Req() req: AuthenticatedRequest,
@@ -126,7 +132,7 @@ export class StaffController {
     return this.staffService.updateServices(
       id,
       req.user.tenantId,
-      body.serviceIds,
+      body.serviceIds ?? [],
     );
   }
 
@@ -134,8 +140,9 @@ export class StaffController {
    * Generate (or return existing) desk token for a staff member.
    * The token creates a unique shareable kiosk URL for that staff member.
    */
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Post(':id/desk-token')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   generateDeskToken(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.staffService.generateDeskToken(id, req.user.tenantId, req.user);
@@ -144,8 +151,9 @@ export class StaffController {
   /**
    * Revoke a staff member's desk token (e.g. if the link is compromised).
    */
+  @RequirePagePermission('settings-team', 'settings-staff-view')
   @Delete(':id/desk-token')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   revokeDeskToken(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.staffService.revokeDeskToken(id, req.user.tenantId);

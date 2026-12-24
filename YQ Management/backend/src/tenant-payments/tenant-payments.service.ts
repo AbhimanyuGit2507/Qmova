@@ -477,6 +477,9 @@ export class TenantPaymentsService {
       returnOrigin?: string;
     },
   ) {
+    if (!tenantId || !(metadata.visitId || metadata.appointmentId)) {
+      throw new BadRequestException('Choose what is being paid.');
+    }
     let finalAmount = Math.round(amount);
     let visit: any = null;
     let appt: any = null;

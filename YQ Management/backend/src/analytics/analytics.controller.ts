@@ -3,6 +3,8 @@ import type { Response } from 'express';
 import { WeeklyReportService } from './weekly-report.service';
 import { AnalyticsService } from './analytics.service';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
@@ -18,8 +20,9 @@ export class AnalyticsController {
   ) {}
 
   /** Last full week against the week before, as in the Monday email. */
-  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('analytics')
   @Get('weekly-report')
   async getWeeklyReport(
     @Req() req: AuthenticatedRequest,
@@ -29,8 +32,9 @@ export class AnalyticsController {
     return this.weeklyReport.build(req.user.tenantId, { locationIds });
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('analytics')
   @Get('portal-funnel')
   async getPortalFunnel(
     @Req() req: AuthenticatedRequest,
@@ -42,8 +46,9 @@ export class AnalyticsController {
     );
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('analytics')
   @Get('export')
   async exportAnalytics(
     @Req() req: AuthenticatedRequest,
@@ -69,8 +74,9 @@ export class AnalyticsController {
     return res.send(csv);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('analytics')
   @Get()
   async getDashboardAnalytics(
     @Req() req: AuthenticatedRequest,

@@ -745,7 +745,7 @@ export class PublicVisitController {
       serviceId?: string;
       accompanyingGuests?: number;
       formResponses?: Record<string, unknown>;
-      /** Ignored: a kiosk proves itself with the x-kiosk-key header. */
+      /** Ignored: the x-kiosk-key header proves the kiosk. */
       source?: string;
     },
     @Headers('x-kiosk-key') kioskKey?: string,

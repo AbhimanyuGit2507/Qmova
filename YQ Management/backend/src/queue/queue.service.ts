@@ -442,18 +442,6 @@ export class QueueService {
     return visits;
   }
 
-  async getHistory(tenantId: string) {
-    return this.prisma.visit.findMany({
-      where: {
-        queue: { tenantId },
-        currentState: { in: ['COMPLETED', 'MISSED'] },
-      },
-      include: { queue: true },
-      orderBy: { createdAt: 'desc' },
-      take: 100, // Limit for MVP
-    });
-  }
-
   async updateQueueStatus(queueId: string, status: QueueStatus) {
     const queue = await this.prisma.$transaction(async (tx) => {
       const updatedQueue = await tx.queue.update({

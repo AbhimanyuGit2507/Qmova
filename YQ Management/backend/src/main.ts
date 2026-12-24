@@ -190,6 +190,13 @@ async function bootstrap() {
     exit: (code) => process.exit(code),
     log: (msg) => logger.log(msg),
   });
+  // One forgotten promise must not close the doors for every business.
+  process.on('unhandledRejection', (reason) => {
+    logger.error(
+      `Unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`,
+    );
+    Sentry.captureException(reason);
+  });
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
 }

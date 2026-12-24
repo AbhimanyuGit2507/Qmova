@@ -1099,10 +1099,6 @@ export class WhatsappService implements OnModuleInit {
     return this.evo.logTenantEvent(...args);
   }
 
-  getTenantLogs(...args: Parameters<WhatsappEvolutionClient['getTenantLogs']>) {
-    return this.evo.getTenantLogs(...args);
-  }
-
   getDebugKey(...args: Parameters<WhatsappEvolutionClient['getDebugKey']>) {
     return this.evo.getDebugKey(...args);
   }
@@ -1206,10 +1202,6 @@ export class WhatsappService implements OnModuleInit {
     ...args: Parameters<WhatsappConnectionService['syncAllInstances']>
   ) {
     return this.connection.syncAllInstances(...args);
-  }
-
-  getCachedQr(...args: Parameters<WhatsappConnectionService['getCachedQr']>) {
-    return this.connection.getCachedQr(...args);
   }
 
   connect(...args: Parameters<WhatsappConnectionService['connect']>) {

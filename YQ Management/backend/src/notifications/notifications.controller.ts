@@ -16,14 +16,11 @@ import {
 } from '@nestjs/common';
 import { verifySnsMessage, isTrustedSnsUrl } from './sns-verify.util';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
-import {
-  RequirePermissions,
-  PermissionsGuard,
-} from '../permissions/permissions.guard';
-import { Permission } from '../permissions/permissions.enum';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import { WebPushService } from './web-push.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
@@ -148,7 +145,7 @@ export class NotificationsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('email/settings')
   async getEmailSettings(
     @Req() req: any,
@@ -204,7 +201,6 @@ export class NotificationsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Patch('email/settings')
   async updateEmailSettings(
     @Req() req: any,
@@ -300,7 +296,6 @@ export class NotificationsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/domain/verify')
   async verifyCustomDomain(
     @Req() req: any,
@@ -321,7 +316,6 @@ export class NotificationsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/test')
   async sendTestEmail(
     @Req() req: any,
@@ -475,7 +469,7 @@ export class NotificationsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @RequirePermissions(Permission.SETTINGS_READ)
+  @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('email/preview')
   async previewEmailTemplate(
     @Req() req: any,

@@ -201,40 +201,6 @@ export class WhatsappConnectionService {
     }
   }
 
-  // Return a cached QR (if any) from recent connect attempts stored in Redis.
-  // This is safe for tenant-level access and allows frontend to render a QR instantly
-  // while a fresh connect request runs in the background.
-  async getCachedQr(tenantId: string) {
-    const tenant = await this.evo.resolveTenant(tenantId);
-    if (!tenant) return null;
-    try {
-      const key = `whatsapp:debug:${tenant.id}:connectRaw`;
-      const raw = await this.redisService.client.get(key);
-      if (!raw) return null;
-      let parsed: any = null;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        parsed = raw;
-      }
-      const qr = this.evo.extractQr(parsed);
-      // Get TTL in seconds to inform frontend when cached QR expires
-      let ttl = -2;
-      try {
-        ttl = await this.redisService.client.ttl(key);
-      } catch (e) {
-        /* ignore */
-      }
-      const expiresAt = ttl > 0 ? Date.now() + ttl * 1000 : null;
-      return { qr: qr || null, expiresAt };
-    } catch (e) {
-      this.logger.warn(
-        `Failed to read cached connectRaw for tenant ${tenantId}: ${e instanceof Error ? e.message : e}`,
-      );
-      return null;
-    }
-  }
-
   async connect(tenantId: string, forceRefresh = false) {
     const tenant = await this.evo.resolveTenant(tenantId);
     if (!tenant)

@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { VisitService } from './visit.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
@@ -284,6 +285,7 @@ export class VisitController {
     @Param('id') id: string,
     @Body() body: { nextQueueId: string },
   ) {
+    if (!body.nextQueueId) throw new BadRequestException('Choose a line.');
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     await this.visitService.assertQueueInScope(
       req.user,

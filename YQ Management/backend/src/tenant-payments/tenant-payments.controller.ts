@@ -9,6 +9,7 @@ import {
   Query,
   Headers,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { TenantPaymentsService } from './tenant-payments.service';
 import {
@@ -30,8 +31,17 @@ const LEDGER_PAGES = ['payments', 'people', 'customers'];
 export class TenantPaymentsController {
   constructor(private readonly tenantPaymentsService: TenantPaymentsService) {}
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  private needsAccount(dto: { accountNumber?: string; bankCode?: string }) {
+    if (!dto.accountNumber?.trim() || !dto.bankCode?.trim()) {
+      throw new BadRequestException(
+        'Choose a bank and enter the account number.',
+      );
+    }
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
   @Get('records')
   listPayments(
     @Req() req: any,
@@ -125,6 +135,7 @@ export class TenantPaymentsController {
   @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/verify-bank')
   verifyBankAccount(@Body() dto: { accountNumber: string; bankCode: string }) {
+    this.needsAccount(dto);
     return this.tenantPaymentsService.verifyBankAccount(dto);
   }
 
@@ -141,6 +152,7 @@ export class TenantPaymentsController {
       accountName: string;
     },
   ) {
+    this.needsAccount(dto);
     return this.tenantPaymentsService.connectPaystackBank(
       req.user.tenantId,
       dto,
@@ -362,8 +374,9 @@ export class TenantPaymentsController {
     );
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('payments:record')
   @Post(':id/refund')
   refundPayment(
     @Req() req: any,

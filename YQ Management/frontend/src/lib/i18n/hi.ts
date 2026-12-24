@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'Pay to keep your place': 'अपनी जगह बनाए रखने के लिए भुगतान करें',
   'Pay online now': 'अभी ऑनलाइन भुगतान करें',
   'Not paid': 'भुगतान नहीं हुआ',
+  'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.': 'यह कियॉस्क अभी तैयार नहीं है। डैशबोर्ड में "Displays & QR" से इसे फिर खोलें।',
 };
 

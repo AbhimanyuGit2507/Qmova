@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
@@ -223,7 +224,7 @@ export class VisitIntakeService {
       /** Set by staff only: higher is seen sooner. */
       priority?: number;
     },
-    /** publicPhone: the number came from a public form, so validate and normalise it. */
+    /** publicPhone: typed at a kiosk, so validate and normalise the number. */
     /** appointment: checking in an existing booking, so walk-in rules do not apply. */
     opts: {
       staff?: boolean;
@@ -239,6 +240,13 @@ export class VisitIntakeService {
     });
 
     if (!queue) throw new NotFoundException('Queue not found');
+    // Nobody proves their number at a kiosk, so only our own kiosks may do this.
+    const atKiosk = isKioskKey(queue.tenantId, opts.kioskKey);
+    if (opts.publicPhone && !atKiosk) {
+      throw new ForbiddenException(
+        'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.',
+      );
+    }
     if (!queue.services || queue.services.length === 0) {
       throw new BadRequestException('Queue has no linked services');
     }
@@ -343,9 +351,7 @@ export class VisitIntakeService {
           serviceId,
           currentState: 'WAITING',
           priority: (opts.staff && customerData.priority) || 0,
-          source: isKioskKey(queue.tenantId, opts.kioskKey)
-            ? 'KIOSK'
-            : undefined,
+          source: atKiosk ? 'KIOSK' : undefined,
           waitingStart: new Date(),
           accompanyingGuests: customerData.accompanyingGuests || 0,
           metadata: {

@@ -33,6 +33,7 @@ interface KioskQueue {
   id: string;
   name: string;
   status?: string;
+  locationId?: string | null;
   services?: Array<{ id: string; name: string; department?: string | null }>;
 }
 
@@ -80,7 +81,7 @@ const kioskMessage = (connected: boolean) =>
 
 export default function Kiosk() {
   const router = useRouter();
-  const { tenantId, key: kioskKey } = router.query as { tenantId?: string; key?: string };
+  const { tenantId, key: kioskKey, locationId } = router.query as { tenantId?: string; key?: string; locationId?: string };
 
   const paper = printWidth(router.query.print);
   const homeLanguage = asLanguage(router.query.lang) ?? 'en';
@@ -113,8 +114,11 @@ export default function Kiosk() {
     device: { name: `kiosk.queues.${resolvedId}`, toDevice: boardQueues },
   });
   const queues = useMemo(
-    () => (queuesQuery.data ?? []).filter((q) => !q.status || q.status === 'ACTIVE'),
-    [queuesQuery.data],
+    () =>
+      (queuesQuery.data ?? []).filter(
+        (q) => (!q.status || q.status === 'ACTIVE') && (!locationId || !q.locationId || q.locationId === locationId),
+      ),
+    [queuesQuery.data, locationId],
   );
   const loadingQueues = tenantQuery.isLoading || (Boolean(resolvedId) && queuesQuery.isLoading);
   const loadFailed = queuesQuery.unavailable || (tenantQuery.unavailable && !resolvedId);
@@ -247,8 +251,8 @@ export default function Kiosk() {
     try {
       const data = await fetchApi(`/public-visit/queue/${selectedQueueId}/join`, {
         method: 'POST',
-        // From the kiosk link: marks the join as made at our kiosk.
-        ...(kioskKey ? { headers: { 'x-kiosk-key': kioskKey } } : {}),
+        // From the kiosk link: only our own kiosks may give out tickets.
+        headers: { 'x-kiosk-key': kioskKey ?? '' },
         body: JSON.stringify({
           source: 'KIOSK',
           name: customerName.trim() || 'Walk-in Guest',
@@ -438,6 +442,10 @@ export default function Kiosk() {
               <Skeleton className="h-12 w-full rounded-xl" />
               <Skeleton className="h-44 w-full rounded-xl" />
             </div>
+          ) : router.isReady && !kioskKey ? (
+            <Notice tone="warning">
+              {tr('This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.')}
+            </Notice>
           ) : loadFailed ? (
             <div role="alert" className="space-y-3 text-center">
               <Notice tone="warning">{tr('Check-in is not working right now. Please ask at the desk.')}</Notice>

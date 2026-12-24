@@ -122,17 +122,6 @@ export class WhatsappEvolutionClient {
     }
   }
 
-  async getTenantLogs(tenantId: string) {
-    try {
-      const key = `whatsapp:logs:${tenantId}`;
-      const logs = await this.redisService.client.lrange(key, 0, -1);
-      return logs.map((log) => JSON.parse(log));
-    } catch (e) {
-      this.logger.error(`Failed to fetch tenant event logs for ${tenantId}`, e);
-      return [];
-    }
-  }
-
   // Dev helper: read a Redis debug key (returns parsed JSON when possible)
   async getDebugKey(key: string) {
     try {

@@ -84,17 +84,15 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
   );
 }
 
-const digits = (p: string) => p.replace(/\D/g, '');
-
 /** Shows whether the WhatsApp AI assistant answers this customer, and lets staff mute or resume it. */
 export function BotPill({ phone }: { phone: string }) {
   const qc = useQueryClient();
   const { data } = useQuery({
-    queryKey: ['inbox-conversations', 'drawer'],
-    queryFn: () => fetchApi<AnyFixMe[]>('/messages/inbox'),
+    queryKey: ['inbox-conversations', 'one', phone],
+    queryFn: () => fetchApi<{ chat: AnyFixMe }>(`/messages/inbox/${encodeURIComponent(phone)}/chat`),
     staleTime: 15_000,
   });
-  const conv = (Array.isArray(data) ? data : []).find((c) => digits(c.customerPhone || '') === digits(phone));
+  const conv = data?.chat;
   const paused = Boolean(conv?.isHumanPaused);
   const toggle = useMutation({
     mutationFn: () =>

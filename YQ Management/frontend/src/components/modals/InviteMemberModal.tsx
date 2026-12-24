@@ -138,6 +138,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
       }),
     onSuccess: (res: AnyFixMe) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['staffList'] });
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setInviteResult(res);

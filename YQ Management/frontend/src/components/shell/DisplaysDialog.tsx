@@ -75,9 +75,9 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
   };
 
   const ready = Boolean(tenant?.id);
-  // Staff without the right to the key still get a working link; a failed load must not hand out a weaker one.
-  const kioskKeyFailed = Boolean(kioskError) && (kioskError as { status?: number }).status !== 403;
-  const kioskReady = ready && !kioskKeyFailed && (Boolean(kiosk) || Boolean(kioskError));
+  const kioskNotAllowed = (kioskError as { status?: number } | null)?.status === 403;
+  const kioskKeyFailed = Boolean(kioskError) && !kioskNotAllowed;
+  const kioskReady = ready && Boolean(kiosk?.key);
 
   return (
     <>
@@ -117,7 +117,7 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
                 bare
                 icon={<MonitorSmartphone className="size-4 text-primary" strokeWidth={1.75} />}
                 title="Self check-in kiosk"
-                detail="Run on a tablet at the entrance."
+                detail={kioskNotAllowed ? 'Ask an owner or admin for this link.' : 'Run on a tablet at the entrance.'}
               >
                 <Button type="button" variant="ghost" size="icon-sm" disabled={!kioskReady} onClick={() => copy(kioskUrl, 'Kiosk link')} aria-label="Copy kiosk link">
                   <Copy className="size-3.5" />

@@ -19,8 +19,9 @@ import { MetaAccountService } from './meta-account.service';
 import { MetaTemplateService } from './meta-template.service';
 import { OutboundMessageService } from './outbound-message.service';
 import { SmsService } from './sms/sms.service';
-import { WhatsappLogger } from './whatsapp.logger';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
@@ -46,7 +47,6 @@ export class WhatsappController {
     private readonly metaTemplates: MetaTemplateService,
     private readonly outbound: OutboundMessageService,
     private readonly sms: SmsService,
-    private readonly whatsappLogger: WhatsappLogger,
     private readonly subscriptionService: SubscriptionService,
     @InjectQueue('whatsapp-webhooks') private readonly webhooksQueue: Queue,
   ) {}
@@ -83,8 +83,9 @@ export class WhatsappController {
     }
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('connect')
   async connect(
     @Req() req: AuthenticatedRequest,
@@ -99,8 +100,9 @@ export class WhatsappController {
     return this.whatsappService.connect(targetId, body?.forceRefresh);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('generate-validation-code')
   async generateValidationCode(@Req() req: AuthenticatedRequest) {
     const targetId =
@@ -111,8 +113,9 @@ export class WhatsappController {
     return this.whatsappService.generateValidationCode(targetId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('pairing-code')
   async generatePairingCode(
     @Req() req: AuthenticatedRequest,
@@ -126,8 +129,9 @@ export class WhatsappController {
     return this.whatsappService.generatePairingCode(targetId, body.phoneNumber);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('connect-with-code')
   connectWithCode(
     @Req() req: AuthenticatedRequest,
@@ -143,8 +147,9 @@ export class WhatsappController {
     );
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('disconnect')
   disconnect(@Req() req: AuthenticatedRequest) {
     const targetId =
@@ -154,8 +159,9 @@ export class WhatsappController {
     return this.whatsappService.disconnect(targetId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('test')
   testMessage(
     @Req() req: AuthenticatedRequest,
@@ -178,8 +184,9 @@ export class WhatsappController {
     return this.whatsappService.status(targetId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Get('meta/health')
   getMetaHealth(@Req() req: AuthenticatedRequest) {
     return this.metaAccount.health(this.workspaceId(req));
@@ -217,8 +224,9 @@ export class WhatsappController {
     return this.metaAccount.saveCredentials(tenantId, body);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Get('meta/templates')
   listTemplates(@Req() req: AuthenticatedRequest) {
     return this.metaTemplates.list(this.workspaceId(req));
@@ -246,8 +254,9 @@ export class WhatsappController {
   }
 
   /** Chargeable messages as reported by the provider, for one calendar month. */
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Get('usage')
   async getUsage(
     @Req() req: AuthenticatedRequest,
@@ -284,29 +293,6 @@ export class WhatsappController {
         errorCode: update.errorCode,
         errorReason: update.error,
       });
-  }
-
-  @UseGuards(AuthGuard('jwt'))
-  @Get('cached-qr')
-  async getCachedQr(@Req() req: AuthenticatedRequest) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    if (!targetId) return { qr: null };
-    const result = await this.whatsappService.getCachedQr(targetId);
-    if (!result) return { qr: null };
-    return { qr: result.qr || null, expiresAt: result.expiresAt || null };
-  }
-
-  @UseGuards(AuthGuard('jwt'))
-  @Get('logs')
-  getLogs(@Req() req: AuthenticatedRequest) {
-    const targetId = req.user.tenantId || (req.user as any).tenantId;
-    if (!targetId) {
-      return [];
-    }
-    return this.whatsappService.getTenantLogs(targetId);
   }
 
   @Post('webhook/:instanceName')
@@ -426,8 +412,9 @@ export class WhatsappController {
     return { key, value: await this.whatsappService.getDebugKey(key) };
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-integrations')
   @Post('settings')
   saveChatbotSettings(@Req() req: AuthenticatedRequest, @Body() body: any) {
     const targetId =
@@ -435,34 +422,5 @@ export class WhatsappController {
       (req.user as any).tenantId ||
       (req.user as any).userId;
     return this.whatsappService.saveChatbotSettings(targetId, body);
-  }
-
-  @UseGuards(AuthGuard('jwt'))
-  @Post('frontend-log')
-  frontendLog(
-    @Req() req: AuthenticatedRequest,
-    @Body() body: { level: string; message: string; data?: any },
-  ) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    const source = `Frontend-[Tenant-${targetId}]`;
-    const { level, message, data } = body;
-
-    switch (level?.toLowerCase()) {
-      case 'info':
-        this.whatsappLogger.info(source, message, data);
-        break;
-      case 'error':
-        this.whatsappLogger.error(source, message, data);
-        break;
-      case 'warn':
-        this.whatsappLogger.warn(source, message, data);
-        break;
-      default:
-        this.whatsappLogger.debug(source, message, data);
-    }
-    return { success: true };
   }
 }

@@ -523,5 +523,6 @@ export const words: Record<string, string> = {
   'Pay to keep your place': 'Khokha ukuze ugcine indawo yakho',
   'Pay online now': 'Khokha ku-inthanethi manje',
   'Not paid': 'Akukhokhiwe',
+  'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.': 'Le kiosk ayikasethwa. Yivule futhi ku-"Displays & QR" kudeshibhodi.',
 };
 

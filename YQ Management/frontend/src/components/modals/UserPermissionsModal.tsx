@@ -146,6 +146,7 @@ export function UserPermissionsModal({
   const who = person.name || person.email;
   const done = (message: string) => {
     void queryClient.invalidateQueries({ queryKey: ['staff'] });
+    void queryClient.invalidateQueries({ queryKey: ['users'] });
     toast.success(message);
     onClose();
   };

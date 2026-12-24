@@ -143,7 +143,7 @@ export default function StaffDirectory() {
   }, [user, router, isAdmin]);
 
   const { data: members = [], isLoading } = useQuery<Member[]>({
-    queryKey: ['staff'],
+    queryKey: ['users'],
     queryFn: () => fetchApi('/users') as Promise<Member[]>,
     enabled: !!isAdmin,
     staleTime: 30000,
@@ -172,6 +172,7 @@ export default function StaffDirectory() {
     mutationFn: (id: string) => fetchApi(`/users/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['staffList'] });
       queryClient.invalidateQueries({ queryKey: ['memberships'] });
       toast.success('Removed');
@@ -184,6 +185,7 @@ export default function StaffDirectory() {
       fetchApi(`/memberships/${membershipId}/${action}`, { method: 'POST' }),
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['memberships'] });
       toast.success(vars.action === 'suspend' ? 'Access paused' : 'Access given back');
     },
@@ -194,6 +196,7 @@ export default function StaffDirectory() {
     mutationFn: (id: string) => fetchApi(`/users/resend-invite/${id}`, { method: 'POST' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success('Invite sent again');
     },
     onError: (e: Error) => toast.error(e.message || 'Could not send the invite again'),
