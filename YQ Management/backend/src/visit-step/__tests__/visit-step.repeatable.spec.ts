@@ -70,7 +70,13 @@ function visitAt(
     title = 'Mechanic',
     team = ['Mechanic'],
     stages = theStages,
-  }: { timesActivated?: number; flowId?: string | null; title?: string } = {},
+  }: {
+    timesActivated?: number;
+    flowId?: string | null;
+    title?: string;
+    team?: string[];
+    stages?: typeof theStages;
+  } = {},
 ) {
   const steps = stages.map((s) => ({
     id: `step-${s.stepOrder}`,
