@@ -213,7 +213,8 @@ export class VisitIntakeService {
       /** Set by staff only: higher is seen sooner. */
       priority?: number;
     },
-    /** publicPhone: typed at a kiosk, so validate and normalise the number. */
+    /** staff: a signed-in caller; never taken from a public request. */
+    /** publicPhone: typed outside the desk, so validate and normalise it. */
     /** appointment: checking in an existing booking, so walk-in rules do not apply. */
     opts: {
       staff?: boolean;
@@ -230,8 +231,9 @@ export class VisitIntakeService {
 
     if (!queue) throw new NotFoundException('Queue not found');
     // Nobody proves their number at a kiosk, so only our own kiosks may do this.
+    // The team and connected systems (API key) have signed in already.
     const atKiosk = isKioskKey(queue.tenantId, opts.kioskKey);
-    if (opts.publicPhone && !atKiosk) {
+    if (opts.publicPhone && !opts.staff && !atKiosk) {
       throw new ForbiddenException(
         'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.',
       );

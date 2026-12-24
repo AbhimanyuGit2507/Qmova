@@ -93,6 +93,16 @@ describe('self-serve walk-in join', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('lets a connected system in without a kiosk key', async () => {
+    const { svc, create } = build([service('s1')]);
+    await svc.joinQueue(
+      'q1',
+      { name: 'A' },
+      { staff: true, publicPhone: true },
+    );
+    expect(create.mock.calls[0][0].data.source).not.toBe('KIOSK');
+  });
+
   it('refuses an appointment-only service', async () => {
     const { svc, create } = build([service('s1', off)]);
     await expect(
