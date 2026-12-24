@@ -44,7 +44,7 @@ async function book(
       findMany: () => Promise.resolve([{ id: 'c1', name: 'Neo' }]),
       update: () => Promise.resolve({ id: 'c1' }),
     },
-    visit: { create, update: jest.fn() },
+    visit: { create, update: jest.fn(), findMany: () => Promise.resolve([]) },
     location: { findMany: () => Promise.resolve([]) },
     outboxEvent: { create: jest.fn() },
     $executeRaw: jest.fn(),

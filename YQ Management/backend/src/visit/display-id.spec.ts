@@ -2,17 +2,26 @@ import { branchCodes, movedTicketNumber, ticketNumber } from './display-id';
 
 const redis = () => {
   const counters = new Map<string, number>();
+  const count = jest.fn(async (k: string, by: number) => {
+    counters.set(k, (counters.get(k) ?? 0) + by);
+    return counters.get(k)!;
+  });
   return {
-    incr: jest.fn(async (k: string) => {
-      counters.set(k, (counters.get(k) ?? 0) + 1);
-      return counters.get(k)!;
-    }),
-    expire: jest.fn(),
+    incr: (k: string) => count(k, 1),
+    incrby: count,
+    expire: jest.fn().mockResolvedValue(1),
     sadd: jest.fn().mockResolvedValue(1),
   };
 };
 
-const db = (locations: string[], otherPrefixes: unknown[] = [{}]) => ({
+const db = (
+  locations: string[],
+  otherPrefixes: unknown[] = [{}],
+  given: string[] = [],
+) => ({
+  visit: {
+    findMany: () => Promise.resolve(given.map((displayId) => ({ displayId }))),
+  },
   location: {
     findMany: jest
       .fn()
@@ -56,6 +65,29 @@ describe('ticket display numbers', () => {
     await expect(issue(db(['Main']), { format: 'RANDOM' })).resolves.toMatch(
       /^Q\d{4}$/,
     );
+  });
+
+  describe('when Redis cannot be trusted', () => {
+    const today = db(['Main'], [{}], ['Q001', 'Q007', 'QX9', null as never]);
+    const line = { tenantId: 't', locationId: 'l1' };
+
+    it('goes on after the last ticket when the counter was lost', async () => {
+      const r = redis() as any;
+      expect(await ticketNumber(today as any, r, line)).toBe('Q008');
+      expect(await ticketNumber(today as any, r, line)).toBe('Q009');
+    });
+
+    it('still gives a number while Redis is away', async () => {
+      const down = () => Promise.reject(new Error('down'));
+      const r = { incr: down, incrby: down, expire: down, sadd: down } as any;
+      expect(await ticketNumber(today as any, r, line)).toBe('Q008');
+      expect(
+        await ticketNumber(today as any, r, {
+          ...line,
+          config: { format: 'RANDOM' },
+        }),
+      ).toMatch(/^Q\d{4}$/);
+    });
   });
 
   it('numbers a booking with the day it is for', async () => {

@@ -1,4 +1,9 @@
-import { isCalledNow, markVisitCalled, placeToGo } from '../called-marker';
+import {
+  calledByColleague,
+  isCalledNow,
+  markVisitCalled,
+  placeToGo,
+} from '../called-marker';
 
 describe('called marker', () => {
   it('stores the call time on the visit', async () => {
@@ -12,8 +17,19 @@ describe('called marker', () => {
     expect(at).toBe('2026-12-15T10:00:00.000Z');
     const sql = db.$executeRaw.mock.calls[0][0];
     expect(sql.sql).toContain("jsonb_build_object('lastAnnouncedAt'");
-    expect(sql.values).toEqual([at, null, 'v1', 't1']);
+    expect(sql.values).toEqual([at, null, null, 'v1', 't1']);
   });
+  it('leaves someone a colleague has just called to that colleague', () => {
+    const now = Date.parse('2026-12-15T10:04:00Z');
+    const called = { calledBy: 'u1', lastAnnouncedAt: '2026-12-15T10:00:00Z' };
+    expect(calledByColleague(called, 'u2', now)).toBe(true);
+    // My own call: pressing again repeats it.
+    expect(calledByColleague(called, 'u1', now)).toBe(false);
+    // Nobody came, so anyone may call again.
+    expect(calledByColleague(called, 'u2', now + 60_000)).toBe(false);
+    expect(calledByColleague(null, 'u2', now)).toBe(false);
+  });
+
   const steps = (roomNumber?: string) =>
     [
       { status: 'DONE', templateStep: { type: 'SERVICE' } },

@@ -1,6 +1,10 @@
 import { awaitingPayment } from '../visit/awaiting-payment';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
-import { markVisitCalled, placeToGo } from '../visit/called-marker';
+import {
+  markVisitCalled,
+  calledByColleague,
+  placeToGo,
+} from '../visit/called-marker';
 import {
   Injectable,
   Logger,
@@ -508,38 +512,50 @@ export class QueueService {
         ? await this.completeCallersVisit(queueId, queue.tenantId, operatorId)
         : undefined;
 
-    const [nextVisit] = await waitingFor(
-      this.prisma,
-      operatorId,
-      await waitingInOrder(this.prisma, queueId, {
-        customer: { select: { name: true, phone: true } },
-        service: { select: { name: true } },
-        queue: { select: { name: true } },
-        visitSteps: STAGE_IN_LINE,
-      }),
-    );
+    // One at a time per line: two counters that press together get two people.
+    const next = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`call-next:${queueId}`}))`;
+      const waiting = await waitingFor(
+        tx,
+        operatorId,
+        await waitingInOrder(tx, queueId, {
+          customer: { select: { name: true, phone: true } },
+          service: { select: { name: true } },
+          queue: { select: { name: true } },
+          visitSteps: STAGE_IN_LINE,
+        }),
+      );
+      const visit = waiting.find(
+        (v) => !calledByColleague(v.metadata, operatorId),
+      );
+      if (!visit) return { someone: waiting.length > 0 };
+      const calledTo = await placeToGo(
+        tx,
+        visit.tenantId,
+        operatorId,
+        visit.visitSteps,
+      );
+      const calledAt = await markVisitCalled(
+        tx,
+        visit.id,
+        visit.tenantId,
+        new Date(),
+        calledTo,
+        operatorId,
+      );
+      return { visit, calledTo, calledAt };
+    });
 
-    if (!nextVisit) {
+    if (!next.visit) {
       return {
         announced: false,
-        message: 'No waiting customers in this queue',
+        message: next.someone
+          ? 'A colleague has already called everyone in this line.'
+          : 'Nobody is waiting in this line.',
         previous,
       };
     }
-
-    const calledTo = await placeToGo(
-      this.prisma,
-      nextVisit.tenantId,
-      operatorId,
-      nextVisit.visitSteps,
-    );
-    const calledAt = await markVisitCalled(
-      this.prisma,
-      nextVisit.id,
-      nextVisit.tenantId,
-      new Date(),
-      calledTo,
-    );
+    const { visit: nextVisit, calledTo, calledAt } = next;
     await this.prisma.outboxEvent.create({
       data: {
         type: 'VISIT_CALLED',

@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Logger,
+} from '@nestjs/common';
 import {
   type Prisma,
   Subscription,
@@ -189,6 +194,8 @@ export class SubscriptionService {
     timezone?: string | null,
     day: Date | null = null,
     more = 0,
+    /** A customer hears that we are full, not which plan we are on. */
+    askedBy: 'team' | 'customer' = 'team',
   ): Promise<void> {
     const tz = timezone || 'UTC';
     const start = startOfDay(toZonedTime(day ?? new Date(), tz));
@@ -199,7 +206,14 @@ export class SubscriptionService {
         fromZonedTime(addDays(start, 1), tz),
       ),
     });
-    await this.checkLimit(tenantId, 'visits', used + more);
+    try {
+      await this.checkLimit(tenantId, 'visits', used + more);
+    } catch (err) {
+      if (askedBy === 'team' || !(err instanceof BillingException)) throw err;
+      throw new BadRequestException(
+        'We cannot take more visits for this day. Please ask our team.',
+      );
+    }
   }
 
   async checkLimit(

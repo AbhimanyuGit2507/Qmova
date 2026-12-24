@@ -575,7 +575,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: 'Your Qmova plan',
     kind: 'page',
     path: '/dashboard/settings/billing',
-    targetLabel: 'Your plan',
     breadcrumb: ['Settings', 'Billing'],
     description: 'What you pay Qmova, your limits and your invoices.',
     keywords: ['subscription', 'plan', 'upgrade', 'quota', 'ozow', 'invoices'],

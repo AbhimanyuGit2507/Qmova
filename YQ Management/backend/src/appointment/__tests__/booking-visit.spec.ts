@@ -24,6 +24,7 @@ function build(lines: { id: string; status: string }[]) {
     },
     location: { findMany: jest.fn().mockResolvedValue([{ id: 'l1' }]) },
     visit: {
+      findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn(({ data }) => ({ id: 'v1', ...data })),
       findFirst: jest.fn().mockResolvedValue({ id: 'v1' }),
       update: jest.fn(),

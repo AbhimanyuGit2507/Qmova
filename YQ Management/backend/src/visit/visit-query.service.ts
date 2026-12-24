@@ -169,7 +169,15 @@ export class VisitQueryService {
             { checkInTime: { gte: start, lte: end } },
             { serviceStart: { gte: start, lte: end } },
             { scheduledTime: { gte: start, lte: end } },
+            // Begun on an earlier day and finished by a person today.
+            { serviceStart: { not: null }, cancelReason: null },
           ],
+        },
+        // 5. OR it was begun on an earlier day and is not done, such as a car
+        //    in the workshop. The clean-up closes the forgotten ones.
+        {
+          currentState: { in: ['IN_SERVICE', 'WAITING', 'ON_HOLD'] },
+          serviceStart: { not: null, lte: end },
         },
         {
           currentState: {

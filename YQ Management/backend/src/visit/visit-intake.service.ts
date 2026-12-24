@@ -287,6 +287,9 @@ export class VisitIntakeService {
     await this.subscriptionService.checkTickets(
       queue.tenantId,
       queue.location?.timezone,
+      null,
+      0,
+      opts.staff ? 'team' : 'customer',
     );
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -714,6 +717,7 @@ export class VisitIntakeService {
           service.location?.timezone,
           scheduledTime,
           plans.length,
+          'customer',
         );
 
         plans.push({

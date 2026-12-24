@@ -125,6 +125,9 @@ describe('Smart Rule: complete previous visit when calling next', () => {
           opts.unpaid ? { id: 'mine', awaitingPayment: { amount: 500 } } : {},
         ),
     };
+    Object.assign(prisma, {
+      $transaction: (work: (tx: unknown) => unknown) => work(prisma),
+    });
     const svc = new QueueService(
       prisma as any,
       {} as any,

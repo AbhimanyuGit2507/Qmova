@@ -54,6 +54,7 @@ function build(txFails: boolean) {
       update: jest.fn(({ where }) => Promise.resolve(where)),
     },
     visit: {
+      findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue({
         id: 'v1',
         tenantId: 't1',

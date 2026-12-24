@@ -411,6 +411,10 @@ export function resolveCanonicalIndustry(raw?: string | null): CanonicalIndustry
   return CANONICAL_INDUSTRIES.find((i) => i.id === id)!;
 }
 
+/** A car or a device stays until it is done, so work goes on for days. */
+export const workTakesDays = (businessType?: string | null): boolean =>
+  resolveCanonicalIndustry(businessType).id === 'repair';
+
 /** The desk that fits a person: matched on their job title, else the industry's main one. */
 export function deskFor(industry: CanonicalIndustrySpec, jobTitle?: string | null): RoleStationPreset {
   const title = (jobTitle || '').toLowerCase();

@@ -66,6 +66,7 @@ export function spotlightSettingById(highlightId: string): () => void {
   let retryInterval: number | null = null;
   let maxWaitTimer: number | null = null;
   let observer: MutationObserver | null = null;
+  let settleTimer: number | null = null;
   let activeEl: HTMLElement | null = null;
 
   const cleanup = () => {
@@ -74,6 +75,7 @@ export function spotlightSettingById(highlightId: string): () => void {
     if (retryInterval !== null) window.clearInterval(retryInterval);
     if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
     if (clearHighlightTimer !== null) window.clearTimeout(clearHighlightTimer);
+    if (settleTimer !== null) window.clearTimeout(settleTimer);
     if (activeEl) {
       activeEl.classList.remove(...HIGHLIGHT_CLASSES);
       activeEl = null;
@@ -91,7 +93,12 @@ export function spotlightSettingById(highlightId: string): () => void {
     if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
 
     activeEl = el;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // A card taller than the screen starts at its heading, not in its middle.
+    const show = () =>
+      el.scrollIntoView({ behavior: 'smooth', block: el.offsetHeight > window.innerHeight * 0.7 ? 'start' : 'center' });
+    show();
+    // What loads above it later pushes it away again.
+    settleTimer = window.setTimeout(show, 900);
     el.classList.add(...HIGHLIGHT_CLASSES);
 
     clearHighlightTimer = window.setTimeout(() => {

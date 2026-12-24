@@ -17,6 +17,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       location: { findMany: jest.fn().mockResolvedValue([]) },
       visit: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
         count: jest.fn().mockResolvedValue(0),
       },

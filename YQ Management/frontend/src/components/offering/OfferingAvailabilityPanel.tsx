@@ -16,6 +16,9 @@ interface Props {
 /** Capacity, buffers, booking window and operating hours. */
 export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: Props) {
   const location = locations.find((l) => l.id === draft.locationId);
+  const people = draft.staffIds.length;
+  const atOnce = Math.max(1, Number(draft.capacity) || 1);
+  const idle = people - atOnce;
 
   const copyLocationHours = () => {
     const hours = readWeek(location?.businessHours);
@@ -37,13 +40,13 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Capacity and spacing"
-          description="Controls how many customers can be served at once and how much room sits between them."
+          description="How many customers you serve at once, and the time between them."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
-            label="Concurrent capacity (customers per slot)"
+            label="Customers at the same time"
             error={errors.capacity}
-            hint={`How many customers can book the same slot at once. Daily capacity on Schedule = (open hours ÷ ${Number(draft.durationMins) || 15}m) × ${Math.max(1, Number(draft.capacity) || 1)}.`}
+            hint="How many people can book the same time. Count your chairs, desks or tables."
           >
             <Input
               type="number"
@@ -69,6 +72,23 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
             />
           </Field>
         </div>
+        {idle > 0 && (
+          <Notice tone="warning" title={`${people} people provide this service`}>
+            <p>
+              Only {atOnce === 1 ? 'one customer' : `${atOnce} customers`} can book the same time, so{' '}
+              {idle === 1 ? 'one person sits' : `${idle} people sit`} idle.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => patch({ capacity: String(people) })}
+            >
+              Allow {people} at the same time
+            </Button>
+          </Notice>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

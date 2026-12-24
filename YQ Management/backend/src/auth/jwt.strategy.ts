@@ -18,6 +18,15 @@ const DESK_OPTIONAL_GRANTS = [
   'clinical:write',
 ];
 
+function jtiOf(token: string): string | undefined {
+  try {
+    const body = Buffer.from(token.split('.')[1], 'base64url').toString();
+    return (JSON.parse(body) as { jti?: string }).jti;
+  } catch {
+    return undefined;
+  }
+}
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
@@ -41,14 +50,28 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: any) {
-    if (payload.jti) {
-      const isBlocked = await this.redisService.client.get(
-        `blocklist:${payload.jti}`,
+  /** Redis answers first. While it is away, the saved sessions do. */
+  private async isSignedOut(payload: { jti: string; sub?: string }) {
+    try {
+      return Boolean(
+        await this.redisService.client.get(`blocklist:${payload.jti}`),
       );
-      if (isBlocked) {
-        throw new UnauthorizedException('Session expired');
-      }
+    } catch {
+      const ended = await this.prisma.userSession.findMany({
+        where: {
+          userId: payload.sub ?? '',
+          isRevoked: true,
+          expiresAt: { gt: new Date() },
+        },
+        select: { token: true },
+      });
+      return ended.some((session) => jtiOf(session.token) === payload.jti);
+    }
+  }
+
+  async validate(payload: any) {
+    if (payload.jti && (await this.isSignedOut(payload))) {
+      throw new UnauthorizedException('Session expired');
     }
 
     if (payload.isDeskToken) {
@@ -103,9 +126,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     if (payload.sub) {
-      const isUserBlocked = await this.redisService.client.get(
-        `blocklist_user:${payload.sub}`,
-      );
+      // Without Redis the check below still refuses a removed account.
+      const isUserBlocked = await this.redisService.client
+        .get(`blocklist_user:${payload.sub}`)
+        .catch(() => null);
       if (isUserBlocked) {
         throw new UnauthorizedException('Access revoked');
       }

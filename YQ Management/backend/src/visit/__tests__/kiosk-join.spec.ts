@@ -24,7 +24,7 @@ function build(
       create: jest.fn().mockResolvedValue({ id: 'c1' }),
       update: jest.fn(),
     },
-    visit: { create, update: jest.fn() },
+    visit: { create, update: jest.fn(), findMany: () => Promise.resolve([]) },
     location: { findMany: jest.fn().mockResolvedValue([]) },
     outboxEvent: { create: jest.fn() },
   };

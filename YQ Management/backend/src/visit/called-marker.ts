@@ -18,11 +18,12 @@ export async function markVisitCalled(
   now: Date = new Date(),
   /** Who or where to go to. Null: the front desk. */
   calledTo: string | null = null,
+  calledBy: string | null = null,
 ): Promise<string> {
   const calledAt = now.toISOString();
   await db.$executeRaw(
     Prisma.sql`UPDATE "Visit"
-      SET "metadata" = COALESCE("metadata", '{}'::jsonb) || jsonb_build_object('lastAnnouncedAt', ${calledAt}::text, 'calledTo', ${calledTo}::text)
+      SET "metadata" = COALESCE("metadata", '{}'::jsonb) || jsonb_build_object('lastAnnouncedAt', ${calledAt}::text, 'calledTo', ${calledTo}::text, 'calledBy', ${calledBy}::text)
       WHERE "id" = ${visitId} AND "tenantId" = ${tenantId}`,
   );
   return calledAt;
@@ -43,6 +44,22 @@ export function isCalledNow(
       ? (metadata as Record<string, unknown>).lastAnnouncedAt
       : undefined;
   return typeof at === 'string' && !Number.isNaN(Date.parse(at));
+}
+
+const ON_THE_WAY_MS = 5 * 60_000;
+
+/** A colleague has just called this customer, so they are on their way there. */
+export function calledByColleague(
+  metadata: unknown,
+  me: string | undefined,
+  now = Date.now(),
+): boolean {
+  const { calledBy, lastAnnouncedAt } = (metadata ?? {}) as {
+    calledBy?: string | null;
+    lastAnnouncedAt?: string;
+  };
+  if (!me || !calledBy || calledBy === me || !lastAnnouncedAt) return false;
+  return now - Date.parse(lastAnnouncedAt) < ON_THE_WAY_MS;
 }
 
 /**

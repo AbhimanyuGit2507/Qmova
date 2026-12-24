@@ -1,5 +1,5 @@
-import { differenceInDays } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
+import { addDays, differenceInDays } from 'date-fns';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import type { Prisma } from '@prisma/client';
 import type { RedisService } from '../redis/redis.service';
 
@@ -30,11 +30,40 @@ const prefixOf = (config: unknown): string =>
 const localDay = (at: Date, timezone?: string | null) =>
   formatInTimeZone(at, timezone || 'UTC', 'yyyy-MM-dd');
 
-type Db = Pick<Prisma.TransactionClient, 'location' | 'queue'>;
+type Db = Pick<Prisma.TransactionClient, 'location' | 'queue' | 'visit'>;
+
+/** The numbers a branch gave out for one day, read from the visits. */
+async function numbersOf(
+  db: Db,
+  line: { tenantId: string; locationId: string; timezone?: string | null },
+  prefix: string,
+  day: string,
+): Promise<number[]> {
+  const from = fromZonedTime(`${day}T00:00:00`, line.timezone || 'UTC');
+  const during = { gte: from, lt: addDays(from, 1) };
+  const visits = await db.visit.findMany({
+    where: {
+      tenantId: line.tenantId,
+      locationId: line.locationId,
+      displayId: { startsWith: prefix },
+      OR: [
+        { scheduledTime: during },
+        { scheduledTime: null, createdAt: during },
+      ],
+    },
+    select: { displayId: true },
+  });
+  return visits
+    .map((v) => v.displayId?.slice(prefix.length) ?? '')
+    .filter((rest) => /^\d+$/.test(rest))
+    .map(Number);
+}
 
 /**
  * The next ticket number for a line. Call as late as possible in the booking
- * transaction: the counter is never wound back.
+ * transaction: the counter is never wound back. Redis counts. The visits have
+ * the last word, so a Redis that was away or lost its data never gives two
+ * people the same number.
  */
 export async function ticketNumber(
   db: Db,
@@ -79,19 +108,28 @@ export async function ticketNumber(
   const key = `queue:token_seq:${line.locationId}:${prefix}:${day}`;
   const random =
     (line.config as { format?: string } | null)?.format === 'RANDOM';
+  const given = await numbersOf(db, line, `${branch}${prefix}`, day);
   if (random) {
     const used = `${key}:random`;
     // A few draws are plenty: a line never gets near 9000 tickets a day.
     for (let i = 0; i < 20; i++) {
       const n = 1000 + Math.floor(Math.random() * 9000);
-      if (await redis.sadd(used, n)) {
-        await redis.expire(used, ttl);
+      if (given.includes(n)) continue;
+      if (await redis.sadd(used, n).catch(() => 1)) {
+        await redis.expire(used, ttl).catch(() => 0);
         return `${branch}${prefix}${n}`;
       }
     }
   }
-  const seq = await redis.incr(key);
-  if (seq === 1) await redis.expire(key, ttl);
+  const last = given.reduce((a, b) => Math.max(a, b), 0);
+  let seq: number;
+  try {
+    seq = await redis.incr(key);
+    if (given.includes(seq)) seq = await redis.incrby(key, last + 1 - seq);
+    if (seq <= last + 1) await redis.expire(key, ttl);
+  } catch {
+    seq = last + 1;
+  }
   return `${branch}${prefix}${seq.toString().padStart(3, '0')}`;
 }
 

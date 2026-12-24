@@ -6,6 +6,7 @@ import {
   type TaxSettings,
 } from '../invoice/visit-bill';
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -46,6 +47,7 @@ import { raiseRecoveryAlert } from '../communication/csat-recovery';
 import type {
   BookingPayment,
   Prisma,
+  PaymentMethod,
   TenantPaymentAccount,
 } from '@prisma/client';
 import type { RefundPaymentDto } from './dto/refund.dto';
@@ -1292,29 +1294,33 @@ export class TenantPaymentsService {
         !s.isSkipped,
     );
 
-    const payment = await this.prisma.bookingPayment.create({
-      data: {
-        tenantId,
-        visitId,
-        visitStepId: paymentStep?.id || null,
-        amount,
-        platformFeeAmount: 0,
-        tenantNetAmount: amount,
-        currency: visit.service?.priceCurrency || 'ZAR',
-        status: 'SUCCEEDED',
-        stripePaymentMethodType: method,
-        method: normalizedMethod,
-        source:
-          extra.source ??
-          (visit.currentState === 'PENDING_PAYMENT' ? 'CHECKIN' : 'CHECKOUT'),
-        recordedByStaffId: extra.staffId,
-        proofUrl: extra.proofUrl,
-        description:
-          description ||
-          (amount === 0
-            ? 'Complimentary / Free Service'
-            : 'Manual Payment at Counter'),
-      },
+    const data = {
+      tenantId,
+      visitId,
+      visitStepId: paymentStep?.id || null,
+      amount,
+      platformFeeAmount: 0,
+      tenantNetAmount: amount,
+      currency: visit.service?.priceCurrency || 'ZAR',
+      status: 'SUCCEEDED',
+      stripePaymentMethodType: method,
+      method: normalizedMethod,
+      source:
+        extra.source ??
+        (visit.currentState === 'PENDING_PAYMENT' ? 'CHECKIN' : 'CHECKOUT'),
+      recordedByStaffId: extra.staffId,
+      proofUrl: extra.proofUrl,
+      description:
+        description ||
+        (amount === 0
+          ? 'Complimentary / Free Service'
+          : 'Manual Payment at Counter'),
+    } satisfies Prisma.BookingPaymentUncheckedCreateInput;
+    // One at a time per visit: the same payment pressed on two screens counts once.
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Visit" WHERE id = ${visitId} FOR UPDATE`;
+      if (amount > 0) await this.assertStillToPay(tx, data);
+      return tx.bookingPayment.create({ data });
     });
 
     // Advance payment visit step in journey builder flow if present
@@ -1387,6 +1393,38 @@ export class TenantPaymentsService {
     await this.sendReceipt(payment.id, extra.sendReceipt);
 
     return payment;
+  }
+
+  /** Refuses a payment that is on record already. */
+  private async assertStillToPay(
+    tx: Prisma.TransactionClient,
+    payment: {
+      visitId: string;
+      visitStepId: string | null;
+      amount: number;
+      method: PaymentMethod;
+    },
+  ) {
+    const same = await tx.bookingPayment.findFirst({
+      where: {
+        visitId: payment.visitId,
+        amount: payment.amount,
+        method: payment.method,
+        status: 'SUCCEEDED',
+        createdAt: { gt: new Date(Date.now() - 10_000) },
+      },
+      select: { id: true },
+    });
+    if (same) throw new ConflictException('This payment is already recorded.');
+    if (payment.visitStepId) return;
+    const { total, balanceDue } = billOf(
+      await tx.visit.findUniqueOrThrow({
+        where: { id: payment.visitId },
+        include: BILL_INCLUDE,
+      }),
+    );
+    if (total > 0 && balanceDue <= 0)
+      throw new ConflictException('This visit is already paid in full.');
   }
 
   @OnEvent(DomainEvents.VisitPaid)

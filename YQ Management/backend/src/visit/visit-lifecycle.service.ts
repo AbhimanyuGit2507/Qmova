@@ -250,6 +250,7 @@ export class VisitLifecycleService {
       visit.tenantId,
       new Date(),
       calledTo,
+      callerId,
     );
     await this.prisma.outboxEvent.create({
       data: {
