@@ -121,10 +121,13 @@ export default function Estimator({
   spec,
   currency,
   compact = false,
+  hideTitle = false,
 }: {
   spec: EstimatorSpec;
   currency: string;
   compact?: boolean;
+  /** Set when the section heading already says it. */
+  hideTitle?: boolean;
 }) {
   const id = useId();
   const initial = useMemo(
@@ -153,8 +156,8 @@ export default function Estimator({
 
   return (
     <div className={`qi-card qi-card-accent ${compact ? "p-6" : "p-6 sm:p-8"}`}>
-      <h3 className="text-[19px] font-bold tracking-[-0.015em] text-[var(--ink)]">{spec.title}</h3>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+      {!hideTitle && <h3 className="mb-2 text-[19px] font-bold tracking-[-0.015em] text-[var(--ink)]">{spec.title}</h3>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {usingExamples ? (
           <>
             <span className="text-[13px] font-semibold text-[var(--qi-accent-ink)]">Showing example numbers.</span>

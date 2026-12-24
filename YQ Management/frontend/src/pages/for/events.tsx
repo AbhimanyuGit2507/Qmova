@@ -1,24 +1,24 @@
-import { Bricolage_Grotesque } from "next/font/google";
-import type React from "react";
+import { Big_Shoulders } from "next/font/google";
 import IndustryPage from "@/components/landing/site/IndustryPage";
 import { industryStaticProps, type PlansProps } from "@/components/landing/site/industryStatic";
+import { MOODS } from "@/components/landing/site/moods";
+import EventsScene from "@/components/landing/site/scenes/EventsScene";
 import { events } from "@/content/industries";
 
-// Loaded here, not in _app, so only this page downloads it.
-const face = Bricolage_Grotesque({ subsets: ["latin"], axes: ["wdth"], display: "swap" });
-
-const mood = {
-  "--qi-display": face.style.fontFamily,
-  "--qi-accent": "#FF7A52",
-  "--qi-accent-ink": "#C2411D",
-  "--qi-tint": "#FBF2EE",
-  "--qi-display-weight": "650",
-  "--qi-display-stretch": "78%",
-  "--qi-display-tracking": "-0.035em",
-} as React.CSSProperties;
+// A poster face. Loaded here, not in _app, so only this page downloads it.
+const face = Big_Shoulders({ subsets: ["latin"], weight: ["800"], display: "swap" });
 
 export default function Page({ plans }: PlansProps) {
-  return <IndustryPage pack={events} plans={plans} mood={mood} />;
+  return (
+    <IndustryPage
+      pack={events}
+      plans={plans}
+      mood={MOODS.events}
+      face={{ family: face.style.fontFamily, weight: 800, tracking: "-0.01em", leading: 0.96, scale: 1.3 }}
+      scene={<EventsScene />}
+      sceneAt="below"
+    />
+  );
 }
 
 export const getStaticProps = industryStaticProps;

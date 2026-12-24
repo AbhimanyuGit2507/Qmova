@@ -1,17 +1,23 @@
-import type React from "react";
+import { Gabarito } from "next/font/google";
 import IndustryPage from "@/components/landing/site/IndustryPage";
 import { industryStaticProps, type PlansProps } from "@/components/landing/site/industryStatic";
+import { MOODS } from "@/components/landing/site/moods";
+import RetailScene from "@/components/landing/site/scenes/RetailScene";
 import { retail } from "@/content/industries";
 
-const mood = {
-  "--qi-accent": "#B9E8EA",
-  "--qi-accent-ink": "#1D6066",
-  "--qi-tint": "#F1F7F7",
-  "--qi-accent-style": "italic",
-} as React.CSSProperties;
+// Friendly shop-sign letters. Loaded here, not in _app, so only this page downloads it.
+const face = Gabarito({ subsets: ["latin"], weight: ["700"], display: "swap" });
 
 export default function Page({ plans }: PlansProps) {
-  return <IndustryPage pack={retail} plans={plans} mood={mood} />;
+  return (
+    <IndustryPage
+      pack={retail}
+      plans={plans}
+      mood={MOODS.retail}
+      face={{ family: face.style.fontFamily, weight: 700, tracking: "-0.025em", scale: 1.02 }}
+      scene={<RetailScene />}
+    />
+  );
 }
 
 export const getStaticProps = industryStaticProps;

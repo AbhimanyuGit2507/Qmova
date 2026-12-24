@@ -6,20 +6,23 @@ interface SiteRoute {
   lastmod?: string;
 }
 
+/** The day the industry pages last changed in substance. Move it when their content does. */
+export const INDUSTRY_PAGES_UPDATED = '2026-12-24';
+
 /** Every public page search engines should know about. */
 export const SITE_ROUTES: SiteRoute[] = [
   { path: '/', priority: 1 },
   { path: '/demo', priority: 0.9 },
   { path: '/features', priority: 0.9 },
   { path: '/pricing', priority: 0.9 },
-  { path: '/for/clinics', priority: 0.9 },
-  { path: '/for/hospitals', priority: 0.9 },
-  { path: '/for/salons', priority: 0.8 },
-  { path: '/for/banks', priority: 0.8 },
-  { path: '/for/repair-shops', priority: 0.8 },
-  { path: '/for/events', priority: 0.8 },
-  { path: '/for/restaurants', priority: 0.8 },
-  { path: '/for/retail', priority: 0.8 },
+  { path: '/for/clinics', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/hospitals', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/salons', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/banks', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/repair-shops', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/events', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/restaurants', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
+  { path: '/for/retail', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/book-demo', priority: 0.8 },
   { path: '/blog', priority: 0.7 },
   ...BLOG_POSTS.map((p) => ({ path: `/blog/${p.slug}`, priority: 0.7, lastmod: p.updatedAt ?? p.publishedAt })),

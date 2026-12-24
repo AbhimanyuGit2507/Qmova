@@ -294,8 +294,8 @@ export default function FeaturesPage() {
   return (
     <SiteShell
       clearNav
-      title="Qmova features | Queue, bookings, WhatsApp and TV screens"
-      description="One list for bookings and walk-ins, a desk screen for each staff member, waiting-room TV, WhatsApp, deposits and visits with several steps."
+      title="Queue and booking software features | Qmova"
+      description="One list for bookings and walk-ins, a screen for each staff member, a waiting-room TV, WhatsApp messages, deposits and visits with several steps."
       keywords={[
         "queue management features",
         "appointment booking and walk-in queue",

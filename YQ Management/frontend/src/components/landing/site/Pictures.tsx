@@ -34,6 +34,7 @@ export type PictureKey =
   | "desk"
   | "qr"
   | "wristband"
+  | "scanner"
   | "jobcard"
   | "counter"
   | "analytics"
@@ -343,7 +344,7 @@ export function DeskPicture({ demo }: { demo: Demo }) {
         <p className="text-[11px] text-[var(--sky-300)]">With you now</p>
         <p className="mt-0.5 text-[17px] font-bold">{demo.customer}</p>
         <p className="text-[12px] text-[var(--sky-300)]">
-          <span className="qh-ticket">{demo.ticket}</span> &middot; {demo.service}
+          <span className="qh-ticket">{demo.ticket}</span>, {demo.service}
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-[12px] font-semibold text-center">
           <span className="rounded-full bg-white/12 py-2">Call</span>
@@ -408,7 +409,7 @@ export function WristbandPicture({ demo }: { demo: Demo }) {
         <div>
           <p className="text-[16px] font-bold">{demo.customer}</p>
           <p className="text-[12.5px] text-[var(--ink-soft)]">
-            Party of 2 &middot; Table 14 &middot; <span className="qh-ticket">{demo.ticket}</span>
+            Table 14, <span className="qh-ticket">{demo.ticket}</span>
           </p>
         </div>
       </div>
@@ -427,6 +428,49 @@ export function WristbandPicture({ demo }: { demo: Demo }) {
   );
 }
 
+/* ---------- A phone used as a door scanner, and what each gate has done ---------- */
+
+export function ScannerPicture({ demo }: { demo: Demo }) {
+  const gates = [
+    ["Gate A", "231 in"],
+    ["Gate B", "181 in"],
+    ["Buffet", "384 dinners"],
+  ];
+  return (
+    <div className="flex items-end justify-center">
+      <div className="shrink-0 w-[236px] sm:w-[252px] rounded-[32px] bg-[#0A1016] p-2">
+        <div className="rounded-[25px] overflow-hidden bg-[#1C2A34] text-white">
+          <p className="px-4 pt-4 text-[12px] text-white/75">{demo.staff}, scanning</p>
+          <div className="relative mx-auto my-5 w-[136px] h-[136px] grid place-items-center">
+            {["left-0 top-0 border-l-4 border-t-4", "right-0 top-0 border-r-4 border-t-4", "left-0 bottom-0 border-l-4 border-b-4", "right-0 bottom-0 border-r-4 border-b-4"].map((c) => (
+              <span key={c} className={`absolute w-7 h-7 border-[var(--marigold-500)] ${c}`} aria-hidden="true" />
+            ))}
+            <span className="rounded-lg bg-white p-2 text-[#14181C]">
+              <QrCode className="w-[84px] h-[84px]" strokeWidth={1.25} aria-hidden="true" />
+            </span>
+          </div>
+          <div className="bg-[#BFF0CB] text-[#06331A] px-4 py-4">
+            <p className="text-[13px] font-semibold">Let in</p>
+            <p className="text-[19px] font-bold leading-tight">{demo.customer}</p>
+            <p className="mt-0.5 text-[13px]">Table 14, first scan</p>
+          </div>
+        </div>
+      </div>
+      <Card className="hidden sm:block w-[230px] -ml-7 mb-8 relative">
+        <Label>So far tonight</Label>
+        <ul className="mt-1">
+          {gates.map(([g, n]) => (
+            <li key={g} className="flex justify-between py-2.5 text-[13.5px] border-b border-[var(--moon-100)] last:border-0">
+              <span className="font-semibold">{g}</span>
+              <span className="text-[var(--ink-soft)]">{n}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
 /* ---------- Workshop job card ---------- */
 
 export function JobCardPicture({ demo, stages }: { demo: Demo; stages: string[] }) {
@@ -438,12 +482,12 @@ export function JobCardPicture({ demo, stages }: { demo: Demo; stages: string[] 
           <p className="text-[17px] font-bold mt-0.5">{demo.service}</p>
           <p className="text-[12.5px] text-[var(--ink-soft)]">{demo.customer}</p>
         </div>
-        <span className="rotate-[-6deg] rounded-md border-2 border-[var(--qi-accent-ink)] px-2.5 py-1 text-[12px] font-black uppercase tracking-[0.04em] text-[var(--qi-accent-ink)]">
+        <span className="rotate-[-6deg] rounded-md border-2 border-[var(--qi-accent-ink)] px-2.5 py-1 text-[13px] font-bold text-[var(--qi-accent-ink)]">
           Ready for collection
         </span>
       </div>
       <ol className="mt-5 grid grid-cols-5 gap-1.5">
-        {stages.slice(0, 5).map((s, i) => (
+        {stages.slice(-5).map((s, i) => (
           <li key={s}>
             <span className={`block h-1.5 rounded-full ${i < 4 ? "bg-[var(--night-900)]" : "bg-[var(--marigold-500)]"}`} />
             <span className="block mt-1.5 text-[10.5px] leading-[1.25] text-[var(--ink-soft)]">{s}</span>
@@ -558,6 +602,8 @@ export function Picture({ k, demo, stages }: { k: PictureKey; demo: Demo; stages
       return <QrPicture demo={demo} />;
     case "wristband":
       return <WristbandPicture demo={demo} />;
+    case "scanner":
+      return <ScannerPicture demo={demo} />;
     case "jobcard":
       return <JobCardPicture demo={demo} stages={stages} />;
     case "counter":

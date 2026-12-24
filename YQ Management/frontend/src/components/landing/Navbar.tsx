@@ -92,7 +92,7 @@ const NAV_LINKS = [
  * Site header. With `clear`, it floats over the hero film in white until the
  * visitor scrolls, then turns into the same light bar every other page has.
  */
-export default function Navbar({ clear = false }: { clear?: boolean }) {
+export default function Navbar({ clear = false, ground }: { clear?: boolean; ground?: string }) {
   const { user, loading } = useAuth();
   const { pathname } = useRouter();
   const [scrolled, setScrolled] = useState(false);
@@ -164,6 +164,7 @@ export default function Navbar({ clear = false }: { clear?: boolean }) {
               ? "bg-[rgba(243,246,248,0.92)] backdrop-blur-xl border-[var(--moon-200)] shadow-[0_10px_30px_-22px_rgba(10,30,43,0.35)]"
               : "bg-[var(--moon-50)] border-transparent"
         }`}
+        style={ground && !scrolled && !mobileOpen ? { background: ground } : undefined}
       >
         <div className="qm-container flex items-center justify-between gap-6">
           <QmovaWordmark size={32} tone={onFilm ? "dark" : "light"} />

@@ -12,8 +12,8 @@ const NOTES = [
 export default function DemoPage() {
   return (
     <SiteShell
-      title="Try Qmova | A live queue demo for clinics"
-      description="Take a ticket on a phone, call it from the front desk and watch it appear on the waiting-room TV. No sign-up, and nothing you type leaves the page."
+      title="Queue system demo you can try now, no sign-up | Qmova"
+      description="Take a ticket on a phone, call it from the front desk and watch it appear on the waiting-room TV. Nothing you type leaves the page."
       keywords={['patient queue system demo', 'clinic queue management system', 'waiting room TV display']}
       breadcrumbs={[
         { name: 'Home', url: '/' },

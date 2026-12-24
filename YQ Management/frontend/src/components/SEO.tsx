@@ -18,6 +18,8 @@ interface SEOProps {
   title?: string;
   description?: string;
   image?: string;
+  /** Says what the share image shows. */
+  imageAlt?: string;
   keywords?: string[] | string;
   noindex?: boolean;
   faq?: FAQItem[];
@@ -33,7 +35,8 @@ type JsonLdNode = { '@type': string } & Record<string, unknown>;
 export default function SEO({ 
   title = "Qmova | Queue and appointment software",
   description = "Queue and appointment software for clinics and busy front desks. People join by QR code, see their place on their phone and are called on your waiting-room TV.",
-  image = "/qmova-dark-logo.png",
+  image = "/media/og/qmova.jpg",
+  imageAlt = "Qmova, queue and appointment software",
   keywords = [],
   noindex = false,
   faq,
@@ -69,6 +72,16 @@ export default function SEO({
       }
     }
   ];
+
+  graphItems.push({
+    "@type": "WebPage",
+    "@id": `${canonicalUrl}#webpage`,
+    "url": canonicalUrl,
+    "name": title,
+    "description": description,
+    "isPartOf": { "@id": `${baseUrl}/#website` },
+    "primaryImageOfPage": fullImageUrl
+  });
 
   if (offers?.length) {
     const prices = offers.map((o) => o.price / 100);
@@ -165,6 +178,7 @@ export default function SEO({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:image" content={fullImageUrl} />
+      <meta property="og:image:alt" content={imageAlt} />
       <meta property="og:type" content={article ? "article" : "website"} />
       
       {/* Twitter */}
@@ -172,6 +186,7 @@ export default function SEO({
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
       <meta name="twitter:image" content={fullImageUrl} />
+      <meta name="twitter:image:alt" content={imageAlt} />
 
       {/* Structured Data */}
       <script
