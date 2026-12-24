@@ -18,7 +18,11 @@ TEST_DB="yq_restore_test"
 
 newest_dump() { ls -1t "$BACKUP_DIR"/yq-*.dump 2>/dev/null | head -n 1; }
 
-dump() {
+# One at a time: a manual dump started in the same second as the scheduled one
+# would share its file.
+dump() { (flock 9 && dump_locked) 9> /tmp/dump.lock; }
+
+dump_locked() {
   name="yq-$(date -u +%Y%m%dT%H%M%SZ).dump"
   tmp="$BACKUP_DIR/$name.tmp"
   # Reading the table of contents back proves the file is complete.
