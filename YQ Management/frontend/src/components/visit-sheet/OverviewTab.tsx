@@ -8,61 +8,37 @@ import { useLocation } from '@/components/LocationContext';
 import { Badge, Button, Input, Notice, Textarea } from '@/components/ui';
 import {
   formatAppointmentTime,
-  formatDateTime,
   formatDuration,
   formatMinutesShort,
   getLateInfo,
-  getSlotTimeRange,
   getStepProgression,
   getSteps,
-  getVisitTimeEstimates,
-  isAppointmentVisit,
   isClosedState,
   isEffectivelyInService,
   isInServiceState,
 } from './helpers';
-import { formatZoneShort, isDifferentFromBrowserZone } from '@/lib/branch-time';
+import { BookingAnswers } from './BookingAnswers';
 import { Fact, Section, selectClass, type VisitTabProps } from './parts';
 import { SavedRecords } from './SavedRecords';
 import { useNow } from './useNow';
+import { visitFacts } from './visit-facts';
+import { formatMinorCurrency } from '@/lib/currency';
 import { useBranchZone } from '@/hooks/useBranchZone';
 
 export function OverviewTab({ visit, controller }: VisitTabProps) {
   const industry = useIndustry();
   const { activeLocationId } = useLocation();
   const closed = isClosedState(visit.currentState);
-  const isAppt = isAppointmentVisit(visit);
   const now = useNow(isInServiceState(visit.currentState) ? 1000 : 30000);
 
   const prog = getStepProgression(visit);
   const tz = useBranchZone(visit.locationId);
   const late = getLateInfo(visit, tz);
   const inService = isEffectivelyInService(visit, late, prog);
-  const zoneTag = isDifferentFromBrowserZone(tz, visit.scheduledTime || now)
-    ? formatZoneShort(tz, visit.scheduledTime || now)
-    : null;
-  const slot = getSlotTimeRange(visit, tz);
-  const estimates = getVisitTimeEstimates(visit, { tz, nowMs: now });
   const runningLate = (visit.metadata as AnyFixMe)?.runningLate as
     | { minutes?: number; at?: string }
     | undefined;
-
-  const arrivalTs =
-    visit.waitingStart ||
-    visit.checkInTime ||
-    visit.checkedInAt ||
-    visit.actualArrival ||
-    visit.arrivalTime ||
-    (!isAppt ? visit.createdAt : null);
-
   const pendingCounter = visit.bookingPayments?.find((p: AnyFixMe) => p.status === 'PENDING_COUNTER');
-
-  // ── Time facts ──
-  const serviceStartTs = new Date(visit.serviceStart || visit.servedAt || visit.createdAt).getTime();
-  const serviceSecs = Math.max(0, Math.floor((now - serviceStartTs) / 1000));
-  const waitMins = arrivalTs ? Math.floor(Math.max(0, now - new Date(arrivalTs).getTime()) / 60000) : 0;
-  const schedMs = visit.scheduledTime ? new Date(visit.scheduledTime).getTime() : null;
-  const slotPassed = schedMs !== null && now > schedMs;
 
   // ── Stage timer ──
   const stageStart = prog.current?.activatedAt
@@ -82,7 +58,7 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
         <Notice
           tone="warning"
           icon={<CreditCard />}
-          title="Payment required"
+          title={`${formatMinorCurrency(pendingCounter.amount || 0, pendingCounter.currency || 'ZAR')} to pay`}
           action={
             <Button
               size="sm"
@@ -95,11 +71,11 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
                 })
               }
             >
-              Record payment
+              Take payment
             </Button>
           }
         >
-          {pendingCounter.currency || 'ZAR'} {((pendingCounter.amount || 0) / 100).toFixed(2)} · cash at counter
+          They pay at the desk.
         </Notice>
       )}
 
@@ -113,9 +89,9 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
         <Notice
           tone="info"
           icon={<Clock />}
-          title={`Customer notified: running ~${runningLate.minutes}m late`}
+          title={`They say they are ${runningLate.minutes} min late`}
         >
-          {runningLate.at ? `Reported at ${formatAppointmentTime(runningLate.at, tz) || 'recently'}${zoneTag ? ` ${zoneTag}` : ''}` : 'Arrival delayed'}
+          {runningLate.at ? `Told us at ${formatAppointmentTime(runningLate.at, tz)}.` : 'Told us from their ticket.'}
         </Notice>
       )}
 
@@ -123,126 +99,33 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
         <Notice
           tone="warning"
           icon={<Clock />}
-          title={`Customer overdue (${formatMinutesShort(late.minsOverdue)} past ${late.type === 'APPOINTMENT' ? 'slot' : 'check-in'})`}
+          title={`${formatMinutesShort(late.minsOverdue)} late`}
           action={
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
-                controller.requestNoShow(
-                  visit,
-                  `Customer did not arrive / QR was never scanned (overdue by ${late.minsOverdue}m)`,
-                )
-              }
+              onClick={() => controller.requestNoShow(visit, `Did not arrive (${formatMinutesShort(late.minsOverdue)} late)`)}
             >
               <UserX className="size-4" />
               No-show
             </Button>
           }
         >
-          QR not scanned
+          They have not checked in yet.
         </Notice>
       )}
 
       <dl className="grid grid-cols-2 gap-2">
-        <Fact label={isAppt ? 'Schedule' : 'Arrived'}>
-          {isAppt ? (
-            <>
-              {slot
-                ? `${slot.startStr} to ${slot.endStr}`
-                : formatAppointmentTime(visit.scheduledTime, tz) || 'N/A'}
-              {zoneTag ? <span className="ml-1 text-xs font-normal text-on-surface-variant">{zoneTag}</span> : null}
-            </>
-          ) : (
-            formatDateTime(visit.waitingStart || visit.createdAt, tz)
-          )}
-        </Fact>
-        {visit.line && <Fact label="People ahead">{visit.line.waitingAhead}</Fact>}
-
-        {inService ? (
-          <Fact label="Service duration">
-            <span className="text-warning">{formatDuration(serviceSecs)}</span>
+        {visitFacts(visit, tz, now).map((fact) => (
+          <Fact key={fact.label} label={fact.label} className={fact.wide ? 'col-span-2' : undefined}>
+            <span className={fact.tone === 'warning' ? 'text-warning' : undefined}>{fact.value}</span>
+            {fact.label === 'Service' && partyText(visit)}
+            {fact.note && <span className="ml-2 text-xs font-normal text-on-surface-variant">{fact.note}</span>}
           </Fact>
-        ) : isAppt && !arrivalTs ? (
-          <Fact label="Arrival">
-            <span className={slotPassed ? 'text-danger' : 'text-info'}>
-              {slotPassed
-                ? `Not checked in (${formatMinutesShort(Math.max(1, Math.floor((now - (schedMs as number)) / 60000)))} overdue)`
-                : `Not checked in (slot ${formatAppointmentTime(visit.scheduledTime, tz) || 'scheduled'}${zoneTag ? ` ${zoneTag}` : ''})`}
-            </span>
-          </Fact>
-        ) : (
-          <Fact label="Waiting time">
-            <span className="text-warning">{formatMinutesShort(waitMins)}</span>
-          </Fact>
-        )}
-
-        {!inService && estimates.estWaitMins !== null && (
-          <Fact label={estimates.isScheduledWait ? 'Starts in' : estimates.awaitingCheckIn ? 'Queue status' : 'Est. wait'}>
-            <span className={estimates.isReadyNow ? 'text-success' : estimates.awaitingCheckIn ? 'text-warning' : 'text-info'}>
-              {estimates.isReadyNow
-                ? 'Ready now'
-                : estimates.awaitingCheckIn
-                  ? estimates.estWaitMins > 0
-                    ? `On check-in (~${formatMinutesShort(estimates.estWaitMins)} queue)`
-                    : 'On check-in'
-                  : `~${formatMinutesShort(estimates.estWaitMins)}`}
-            </span>
-          </Fact>
-        )}
-        {estimates.estFinishTimeStr ? (
-          <Fact label="Est. finish time">
-            <span className="text-success">
-              ~{estimates.estFinishTimeStr}
-              {zoneTag ? <span className="ml-1 text-xs font-normal text-on-surface-variant">{zoneTag}</span> : null}
-            </span>
-            {estimates.estTotalMins && !inService ? (
-              <span className="ml-1 text-xs font-normal text-on-surface-variant">
-                (~{formatMinutesShort(estimates.estTotalMins)})
-              </span>
-            ) : null}
-          </Fact>
-        ) : estimates.awaitingCheckIn ? (
-          <Fact label="Est. finish time">
-            <span className="text-on-surface-variant">
-              Pending check-in
-              {estimates.estTotalMins ? ` (~${formatMinutesShort(estimates.estTotalMins)} service)` : ''}
-            </span>
-          </Fact>
-        ) : null}
-
-        <Fact label="Service" className="col-span-2">
-          {visit.service?.name || 'Not chosen'}
-          {partyText(visit)}
-          {visit.service?.expectedDuration ? (
-            <span className="ml-2 text-xs font-normal text-on-surface-variant">
-              {visit.service.expectedDuration} mins
-            </span>
-          ) : null}
-        </Fact>
-
-        <Fact label={inService ? 'Current stage' : visit.currentState === 'SCHEDULED' ? 'Booked service' : 'Waiting for stage'}>
-          {prog.current?.name ||
-            visit.service?.name ||
-            (inService ? 'In service' : visit.currentState.replace(/_/g, ' '))}
-          {prog.totalSteps > 1 && (
-            <span className="ml-1 text-xs font-normal text-on-surface-variant">
-              ({(prog.activeIndex ?? 0) + 1}/{prog.totalSteps})
-            </span>
-          )}
-        </Fact>
-        {prog.next ? (
-          <Fact label="Next stage">{prog.next.name}</Fact>
-        ) : (
-          <Fact label="Source">
-            <span className="capitalize">
-              {String(visit.source || visit.bookingSource || (isAppt ? 'appointment' : 'walk-in'))
-                .toLowerCase()
-                .replace(/_/g, ' ')}
-            </span>
-          </Fact>
-        )}
+        ))}
       </dl>
+
+      <Answers visit={visit} />
 
       {inService && prog.current && stageStart && (
         <div
@@ -252,12 +135,12 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
         >
           <Clock className="size-3.5 shrink-0" />
           <span>
-            Stage time <strong className="font-mono">{formatDuration(stageSecs)}</strong>
-            {stageAllowed ? ` / ${stageAllowed}m allowed` : ''}
+            This stage: <strong className="font-mono">{formatDuration(stageSecs)}</strong>
+            {stageAllowed ? ` of ${stageAllowed}m` : ''}
           </span>
           {stageOverdue && (
             <Badge tone="danger" variant="solid" size="sm" className="ml-auto">
-              Overdue
+              Over time
             </Badge>
           )}
         </div>
@@ -269,7 +152,6 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
       {!visit.isToken && visit._type !== 'Appointment' && <SavedRecords visitId={visit.id} />}
       <NotesEditor visit={visit} controller={controller} placeholder={industry.notesPlaceholder} />
       <TagsEditor visit={visit} controller={controller} />
-      <FormResponses visit={visit} />
       <Rating visit={visit} />
     </div>
   );
@@ -329,15 +211,15 @@ function TransferControl({
   if (!canTransfer || options.length === 0) return null;
 
   return (
-    <Section title="Transfer to another queue">
+    <Section title="Move to another line">
       <div className="flex items-center gap-2">
         <select
-          aria-label="Target queue"
+          aria-label="Line"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
           className={selectClass}
         >
-          <option value="">Choose a queue</option>
+          <option value="">Choose a line</option>
           {options.map((q: AnyFixMe) => (
             <option key={q.id} value={q.id}>
               {q.name}
@@ -359,7 +241,7 @@ function TransferControl({
           }}
         >
           <ArrowRightLeft className="size-4" />
-          Transfer
+          Move
         </Button>
       </div>
     </Section>
@@ -524,7 +406,7 @@ function TagsEditor({ visit, controller }: Pick<VisitTabProps, 'visit' | 'contro
             </Badge>
           ))
         ) : (
-          <span className="text-xs italic text-on-surface-variant">No tags assigned</span>
+          <span className="text-xs italic text-on-surface-variant">No tags yet</span>
         )}
       </div>
     </Section>
@@ -533,30 +415,11 @@ function TagsEditor({ visit, controller }: Pick<VisitTabProps, 'visit' | 'contro
 
 // ── Booking form answers & rating ────────────────────────────────────────────
 
-function FormResponses({ visit }: { visit: AnyFixMe }) {
-  const entries = Object.entries(visit.formResponses || {}).filter(
-    ([, val]) => val !== null && val !== undefined && String(val).trim() !== '',
-  );
-  if (entries.length === 0) return null;
+function Answers({ visit }: { visit: AnyFixMe }) {
+  if (!visit.answers?.length) return null;
   return (
-    <Section title="Booking questions">
-      <div className="flex flex-col gap-1.5 rounded-lg bg-surface-container px-3 py-2.5">
-        {entries.map(([key, val]) => {
-          const label = key
-            .replace(/_/g, ' ')
-            .replace(/([A-Z])/g, ' $1')
-            .replace(/^./, (s) => s.toUpperCase())
-            .trim();
-          return (
-            <div key={key} className="flex items-baseline gap-2 text-sm leading-relaxed">
-              <span className="shrink-0 text-on-surface-variant">{label}:</span>
-              <span className="min-w-0 break-words font-medium text-on-surface">
-                {typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+    <Section title="Their answers">
+      <BookingAnswers answers={visit.answers} />
     </Section>
   );
 }

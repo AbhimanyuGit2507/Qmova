@@ -64,7 +64,7 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
       <SectionCard className="h-full flex items-center justify-center p-5">
         <EmptyState
           title="No active ticket"
-          description="Select a visitor to view or record visit notes."
+          description="Pick someone from the line to read or write notes."
         />
       </SectionCard>
     );

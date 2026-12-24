@@ -888,7 +888,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
                   enrichedResponses['dateOfBirth'] = val;
                   enrichedResponses['date_of_birth'] = val;
                 }
-                if (normalized === 'age' || normalized.includes('age')) {
+                // "Mileage" and "Package" are not somebody's age.
+                if (/(^|_)age(_|$)/.test(normalized)) {
                   enrichedResponses['age'] = val;
                 }
               }

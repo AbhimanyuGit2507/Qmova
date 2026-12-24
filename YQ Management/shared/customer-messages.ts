@@ -84,8 +84,8 @@ const said = (value: unknown): string => String(value ?? '').trim();
 function placeInLine(position?: unknown, minutes?: unknown): string {
   const place = Number(position);
   if (!said(position) || !Number.isFinite(place)) return '';
-  if (place <= 1) return 'You are next.';
   const wait = Number(minutes);
+  if (place <= 1) return wait > 5 ? `You are next, in about ${wait} min.` : 'You are next.';
   return `You are number ${place} in line${wait > 0 ? `, about ${wait} min` : ''}.`;
 }
 

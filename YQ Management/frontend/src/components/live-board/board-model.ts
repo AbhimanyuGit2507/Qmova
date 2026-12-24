@@ -1,4 +1,5 @@
 import {
+  BOOKED_STATES,
   getLateInfo,
   getStepProgression,
   getSteps,
@@ -23,7 +24,6 @@ export const FLOW_COLUMNS: { id: FlowColumnId; label: string }[] = [
 
 /** Not shown on the board: cancelled, no-show and requests still waiting for approval. */
 const HIDDEN_STATES = ['CANCELLED', 'NO_SHOW', 'MISSED', 'REJECTED', 'ABANDONED', 'PENDING_APPROVAL', 'BLOCKED'];
-const BOOKED_STATES = ['SCHEDULED', 'CREATED', 'CONFIRMED', 'RESCHEDULED', 'PENDING_PAYMENT', 'PENDING_VERIFICATION'];
 const OPEN_BOOKING_STATUSES = ['SCHEDULED', 'CONFIRMED', 'RESCHEDULED'];
 
 const stateOf = (v: AnyFixMe): string => v?.currentState || v?.status || '';

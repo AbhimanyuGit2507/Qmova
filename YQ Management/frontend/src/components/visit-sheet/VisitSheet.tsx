@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { useUI } from '@/components/UIContext';
 import { Badge, Button, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { useVisitActions, type VisitActionsController } from './useVisitActions';
 import {
+  formatMinutesShort,
   getLateInfo,
   getPrimaryAction,
   getSteps,
@@ -27,6 +28,8 @@ import {
   isPureAppointment,
 } from './helpers';
 import { useNow } from './useNow';
+import { isForLater, isNotHereYet } from './visit-facts';
+import { useBranchZone } from '@/hooks/useBranchZone';
 import { OverviewTab } from './OverviewTab';
 import { JourneyTab } from './JourneyTab';
 import { ClinicalTab } from './ClinicalTab';
@@ -173,6 +176,11 @@ export function VisitSheet({
   }, [baseVisit, detail, canFetch]);
 
   const [tab, setTab] = useState<VisitSheetTab>(initialTab);
+  const tz = useBranchZone(visit?.locationId);
+  const openVisit = (v: AnyFixMe) => {
+    setPicked(v);
+    setTab('flow');
+  };
   const now = useNow(30000);
 
   // Escape closes, unless a dialog is open or a field has focus.
@@ -183,7 +191,7 @@ export function VisitSheet({
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       if (ctl.isDialogOpen) return;
-      if (document.querySelector("[role='dialog'], [role='alertdialog'], [role='menu']")) return;
+      if (document.querySelector("[role='dialog']:not([data-visit-sheet]), [role='alertdialog'], [role='menu']")) return;
       onClose();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -247,7 +255,7 @@ export function VisitSheet({
           {lookupFailed && !lookup ? (
             <LoadProblem what="this customer" onRetry={() => void refetchLookup()} />
           ) : c?.id ? (
-            <CustomerPanel customerId={c.id} onOpenVisit={setPicked} onErased={onClose} />
+            <CustomerPanel customerId={c.id} onOpenVisit={openVisit} onErased={onClose} />
           ) : (
             <EmptyState title="No customer record yet" description="They have not booked or visited before." />
           )}
@@ -365,7 +373,7 @@ export function VisitSheet({
           )}
           {late && !closed && (
             <Badge tone="warning" size="sm" title={`Expected at ${late.timeStr}`}>
-              Late ~{late.minsOverdue}m
+              {formatMinutesShort(late.minsOverdue)} late
             </Badge>
           )}
         </div>
@@ -373,10 +381,13 @@ export function VisitSheet({
         {picked && (
           <button
             type="button"
-            onClick={() => setPicked(null)}
-            className="w-fit cursor-pointer text-xs font-semibold text-primary hover:underline"
+            onClick={() => {
+              setPicked(null);
+              setTab(initialTab);
+            }}
+            className="min-h-6 w-fit cursor-pointer text-xs font-semibold text-primary hover:underline"
           >
-            ← Back to the current visit
+            ← {byCustomer ? 'Back to the customer' : 'Back to the current visit'}
           </button>
         )}
 
@@ -428,10 +439,7 @@ export function VisitSheet({
               <CustomerPanel
                 customerId={customerId}
                 currentVisitId={visit.id}
-                onOpenVisit={(v) => {
-                  setPicked(v);
-                  setTab('flow');
-                }}
+                onOpenVisit={openVisit}
                 onErased={onClose}
               />
             )}
@@ -452,7 +460,7 @@ export function VisitSheet({
         ) : (
           <div className="flex items-center gap-2">
             <MoreActions visit={visit} controller={ctl} />
-            {!pureAppt && (
+            {!pureAppt && !isNotHereYet(visit) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -464,7 +472,9 @@ export function VisitSheet({
                 Announce
               </Button>
             )}
-            {primary.kind !== 'none' && (
+            {isForLater(visit, tz) ? (
+              <p className="ml-auto text-right text-xs text-on-surface-variant">You can check them in on the day.</p>
+            ) : primary.kind !== 'none' && (
               <Button
                 className="ml-auto max-w-[60%]"
                 size="sm"
@@ -501,6 +511,9 @@ function SheetShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // The keyboard and a screen reader start inside the panel, not on the page behind it.
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   if (layout === 'pane') {
     return (
       <aside
@@ -519,8 +532,13 @@ function SheetShell({
         onClick={onClose}
       />
       <aside
+        role="dialog"
+        aria-modal
         aria-label="Visit details"
-        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl animate-in slide-in-from-right-8 duration-300 sm:max-w-md"
+        data-visit-sheet
+        tabIndex={-1}
+        ref={panel}
+        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl outline-none animate-in slide-in-from-right-8 duration-300 sm:max-w-md"
       >
         {children}
       </aside>

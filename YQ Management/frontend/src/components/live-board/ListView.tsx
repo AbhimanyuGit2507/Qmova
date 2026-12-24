@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Badge, EmptyState, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
-import { getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, getWaitAlert, isClosedState } from '@/components/visit-sheet/helpers';
+import { formatMinutesShort, getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, getWaitAlert, isClosedState } from '@/components/visit-sheet/helpers';
 import { CardActions, timeLabel } from './BoardCard';
 import { partyText, stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
@@ -72,6 +72,7 @@ export function ListView({
                 <td className="max-w-44 truncate border-b border-border px-3 py-2 text-on-surface-variant">
                   {v.service?.name || 'Visit'}
                   {partyText(v)}
+                  {v.staff?.name ? ` · with ${v.staff.name}` : ''}
                   {stage ? ` · ${stage}` : ''}
                 </td>
                 <td className="border-b border-border px-3 py-2">
@@ -94,12 +95,12 @@ export function ListView({
                     )}
                     {runningLateMins && (
                       <Badge tone="info" size="sm">
-                        ETA +{runningLateMins}m
+                        Says {runningLateMins} min late
                       </Badge>
                     )}
                     {late && (
                       <Badge tone="warning" size="sm">
-                        Late ~{late.minsOverdue}m
+                        {formatMinutesShort(late.minsOverdue)} late
                       </Badge>
                     )}
                   </span>

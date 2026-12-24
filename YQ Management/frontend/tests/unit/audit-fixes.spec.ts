@@ -7,7 +7,7 @@ import { stageProgress } from '../../src/lib/stage-progress';
 import { draftFromLocation } from '../../src/lib/location-draft';
 import { userInitials } from '../../src/lib/user-initials';
 import { tvPrivacyModeFor } from '../../src/lib/tv-privacy';
-import { getVisitTimeEstimates } from '../../src/components/visit-sheet/helpers';
+import { visitFacts } from '../../src/components/visit-sheet/visit-facts';
 
 test('online bookings count as booked, not as walk-ins', () => {
   const stats = scheduleDayStats({
@@ -56,38 +56,37 @@ test('avatar initials come from the name before the email', () => {
   expect(userInitials(null)).toBe('??');
 });
 
+const factsAt = (visit: Record<string, unknown>, now: string) =>
+  Object.fromEntries(visitFacts(visit, 'UTC', new Date(now).getTime()).map((f) => [f.label, f.value]));
+
 test('a closed visit has no estimated wait or finish', () => {
   for (const currentState of ['CANCELLED', 'NO_SHOW', 'COMPLETED']) {
-    expect(getVisitTimeEstimates({ currentState, line: { waitMinutes: 45 } })).toMatchObject({ estWaitMins: null, estFinishTimeStr: null });
+    const facts = factsAt({ currentState, line: { waitingAhead: 1, waitMinutes: 45 } }, '2026-12-18T09:48:00Z');
+    expect(facts).not.toHaveProperty('Wait from now');
+    expect(facts).not.toHaveProperty('Should finish');
   }
 });
 
-test('someone who waits sees the wait of the line, not "ready now"', () => {
+test('someone who waits sees the wait of the line, not "none"', () => {
   const visit = { currentState: 'WAITING', waitingStart: '2026-12-18T09:40:00Z', service: { expectedDuration: 15 } };
-  const opts = { tz: 'UTC', nowMs: new Date('2026-12-18T09:48:00Z').getTime() };
-  expect(getVisitTimeEstimates({ ...visit, line: { waitingAhead: 3, waitMinutes: 45 } }, opts)).toMatchObject({
-    estWaitMins: 45,
-    isReadyNow: false,
-  });
-  expect(getVisitTimeEstimates({ ...visit, line: { waitingAhead: 0, waitMinutes: 0 } }, opts).isReadyNow).toBe(true);
+  const wait = (line: object) => factsAt({ ...visit, line }, '2026-12-18T09:48:00Z')['Wait from now'];
+  expect(wait({ waitingAhead: 3, waitMinutes: 45 })).toBe('About 45m');
+  expect(wait({ waitingAhead: 0, waitMinutes: 0 })).toBe('None');
 });
 
-test('future unarrived CONFIRMED appointment anchors wait and finish to scheduled start, not walk-in now', () => {
-  const nowMs = new Date('2026-12-18T09:48:00Z').getTime();
-  const est = getVisitTimeEstimates(
+test('someone booked who is not here yet counts down to the booked time, not a wait in the line', () => {
+  const facts = factsAt(
     {
       source: 'APPOINTMENT',
       currentState: 'CONFIRMED',
       scheduledTime: '2026-12-18T10:30:00Z',
       service: { expectedDuration: 15 },
     },
-    { tz: 'UTC', nowMs },
+    '2026-12-18T09:48:00Z',
   );
-  expect(est.estWaitMins).toBe(42);
-  expect(est.isReadyNow).toBe(false);
-  expect(est.isScheduledWait).toBe(true);
-  expect(est.estTotalMins).toBe(15);
-  expect(est.estFinishTimeStr).toMatch(/10:45/);
+  expect(facts['Starts in']).toBe('42m');
+  expect(facts['Booked for']).toMatch(/10:30.* to 10:45/);
+  expect(facts).not.toHaveProperty('Wait from now');
 });
 
 test('a healthcare tenant that never chose a TV privacy mode masks names', () => {

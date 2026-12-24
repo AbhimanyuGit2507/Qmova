@@ -8,6 +8,7 @@ import {
   assertLocationAllowed,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
+import { bookingAnswers, bookingQuestions } from './booking-answers';
 import { queuePlace } from './queue-place';
 import { hasClinicalAccess } from '../auth/clinical-access.util';
 import {
@@ -339,6 +340,7 @@ export class VisitQueryService {
           service: { include: { serviceFlow: true } },
           location: true,
           queue: true,
+          staff: { select: { id: true, name: true } },
           operatorUser: {
             select: { id: true, email: true, personalSettings: true },
           },
@@ -379,8 +381,22 @@ export class VisitQueryService {
   async findWithLine(id: string, tenantId: string) {
     const visit = await this.findOne(id, tenantId);
     const waits = ['WAITING', 'CHECKED_IN'].includes(visit.currentState);
+    const { askedQuestions } = (visit.metadata ?? {}) as {
+      askedQuestions?: Record<string, string>;
+    };
     return {
       ...visit,
+      // As asked at the time, then as the settings say now.
+      answers: bookingAnswers(visit.formResponses, {
+        ...(await bookingQuestions(
+          this.prisma,
+          tenantId,
+          visit.queue?.formConfig,
+          visit.service?.formConfig,
+          ...visit.visitSteps.map((step) => step.templateStep?.formConfig),
+        )),
+        ...askedQuestions,
+      }),
       line: waits ? await queuePlace(this.prisma, visit) : null,
     };
   }
@@ -401,6 +417,7 @@ export class VisitQueryService {
         service: { include: { serviceFlow: true } },
         queue: { include: { location: true } },
         location: true,
+        staff: { select: { id: true, name: true } },
         bookingPayments: true,
         visitSteps: {
           include: { templateStep: true },

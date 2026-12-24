@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../AuthContext';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
+import { DeskAnswers } from '../DeskAnswers';
 import { DeskBill } from '../DeskBill';
 import { useDeskVisits } from '../queries';
 import { useNow } from '@/lib/use-now';
@@ -268,14 +269,15 @@ export const CurrentTicketWidget = () => {
             )}
           </dl>
 
+          <DeskAnswers key={`answers-${activeVisit.id}`} visitId={activeVisit.id} />
           {isServing && stage?.type === 'COLLECTION' && industry.id === 'healthcare' && (
             <SavedPrescription key={activeVisit.id} visitId={activeVisit.id} />
           )}
           {isServing && <DeskBill key={activeVisit.id} visit={activeVisit} />}
 
           {activeVisit.metadata?.runningLate?.minutes && (
-            <Notice tone="info" title="Customer Running Late" role="status">
-              Visitor notified the team they are running ~{activeVisit.metadata.runningLate.minutes}m late.
+            <Notice tone="info" title={`They say they are ${activeVisit.metadata.runningLate.minutes} min late`} role="status">
+              They told us from their ticket.
             </Notice>
           )}
 
@@ -340,7 +342,7 @@ export const CurrentTicketWidget = () => {
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={handleCall} loading={actionLoading}>
               <Megaphone className="size-4" aria-hidden />
-              Call visitor
+              Call
             </Button>
             <Button onClick={handleStart} loading={actionLoading}>
               <Play className="size-4" aria-hidden />

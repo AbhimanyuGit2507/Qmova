@@ -9,6 +9,16 @@ import { formatBranchDate, formatBranchTime, toBranchWall } from '../../lib/bran
  */
 
 export const IN_SERVICE_STATES = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'];
+/** Booked, and the customer is not here yet. */
+export const BOOKED_STATES = [
+  'SCHEDULED',
+  'CREATED',
+  'CONFIRMED',
+  'RESCHEDULED',
+  'PENDING_PAYMENT',
+  'PENDING_VERIFICATION',
+  'PENDING_APPROVAL',
+];
 export const CLOSED_STATES = ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'REJECTED', 'MISSED', 'ABANDONED'];
 
 export const isInServiceState = (state?: string | null) => !!state && IN_SERVICE_STATES.includes(state);
@@ -126,24 +136,11 @@ export const getSlotTimeRange = (visit: AnyFixMe, tz?: string) => {
   return {
     startStr,
     endStr,
-    rangeStr: `${startStr} – ${endStr}`,
     durationMins: diffMins > 0 ? diffMins : durationMins,
     startDate,
     endDate,
   };
 };
-
-// ── Estimates ────────────────────────────────────────────────────────────────
-
-export interface VisitTimeEstimates {
-  estWaitMins: number | null;
-  estFinishTimeStr: string | null;
-  estTotalMins: number | null;
-  isReadyNow: boolean;
-  isScheduledWait?: boolean;
-  awaitingCheckIn?: boolean;
-  overdueMins?: number;
-}
 
 export const formatMinutesShort = (mins: number): string => {
   const safe = Math.max(0, Math.round(mins));
@@ -151,89 +148,6 @@ export const formatMinutesShort = (mins: number): string => {
   const h = Math.floor(safe / 60);
   const m = safe % 60;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
-};
-
-export const getVisitTimeEstimates = (
-  visit: AnyFixMe,
-  opts?: { tz?: string; nowMs?: number },
-): VisitTimeEstimates => {
-  if (!visit || isClosedState(visit.currentState)) {
-    return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
-  }
-
-  const tz = opts?.tz;
-  const nowMs = opts?.nowMs ?? Date.now();
-  const state = String(visit.currentState || visit.status || '').toUpperCase();
-  const isAppt = visit.source === 'APPOINTMENT' || visit.bookingSource === 'APPOINTMENT' || !!visit.scheduledTime;
-  const isInService = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'].includes(state);
-  // Prioritize adaptive EMA expected duration learned from actual provider tempo
-  const serviceDuration = Math.round(
-    visit.service?.emaExpectedDuration || visit.service?.expectedDuration || visit.service?.durationMins || 15,
-  );
-
-  if (isInService) {
-    const svcStart = visit.serviceStart ? new Date(visit.serviceStart).getTime() : nowMs;
-    const finishMs = svcStart + serviceDuration * 60000;
-    return {
-      estWaitMins: 0,
-      estFinishTimeStr: finishMs < nowMs ? 'Finishing soon' : formatAppointmentTime(new Date(finishMs), tz),
-      estTotalMins: serviceDuration,
-      isReadyNow: false,
-    };
-  }
-
-  // The same wait the customer sees on their ticket.
-  const queueWaitMins: number = visit.line?.waitMinutes ?? 0;
-  const hasCheckedIn = Boolean(
-    visit.checkInTime ||
-      visit.checkedInAt ||
-      visit.actualArrival ||
-      visit.arrivalTime ||
-      visit.waitingStart ||
-      ['CHECKED_IN', 'WAITING', 'QUEUED', 'CALLED'].includes(state),
-  );
-
-  // Unarrived appointment: wait and finish anchor to the scheduled booking start slot (plus any queue overrun)
-  if (isAppt && !hasCheckedIn && visit.scheduledTime) {
-    const schedMs = new Date(visit.scheduledTime).getTime();
-    if (!Number.isNaN(schedMs)) {
-      const isFutureSlot = schedMs > nowMs;
-      if (!isFutureSlot) {
-        const overdueMins = Math.max(1, Math.floor((nowMs - schedMs) / 60000));
-        return {
-          estWaitMins: queueWaitMins,
-          estFinishTimeStr: null,
-          estTotalMins: serviceDuration,
-          isReadyNow: false,
-          isScheduledWait: false,
-          awaitingCheckIn: true,
-          overdueMins,
-        };
-      }
-      const minsToSlot = Math.max(0, Math.round((schedMs - nowMs) / 60000));
-      const estWaitMins = Math.max(minsToSlot, queueWaitMins);
-      const startMs = Math.max(nowMs + queueWaitMins * 60000, schedMs);
-      const finishMs = startMs + serviceDuration * 60000;
-      return {
-        estWaitMins,
-        estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
-        estTotalMins: serviceDuration,
-        isReadyNow: false,
-        isScheduledWait: true,
-        awaitingCheckIn: false,
-        overdueMins: 0,
-      };
-    }
-  }
-
-  const estWaitMins = queueWaitMins;
-  const finishMs = nowMs + (estWaitMins + serviceDuration) * 60000;
-  return {
-    estWaitMins,
-    estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
-    estTotalMins: estWaitMins + serviceDuration,
-    isReadyNow: estWaitMins === 0,
-  };
 };
 
 // ── Journey steps ────────────────────────────────────────────────────────────

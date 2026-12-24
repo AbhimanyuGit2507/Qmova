@@ -10,7 +10,7 @@ import { useAuth } from '@/components/AuthContext';
 import { CustomerTimeline } from '@/components/customers/CustomerTimeline';
 import { CustomerDataSection } from '@/components/customers/CustomerDataSection';
 import { Badge, Button, Input, Skeleton, StatusBadge, Textarea } from '@/components/ui';
-import { formatDateTime, getTicketLabel } from './helpers';
+import { BOOKED_STATES, formatDateTime, getTicketLabel } from './helpers';
 import { Section } from './parts';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
@@ -84,7 +84,45 @@ export function CustomerPanel({
   const currency = paid[0]?.currency || 'ZAR';
   const rated = visits.filter((v) => v.rating !== null && v.rating !== undefined);
   const avgRating = rated.length ? rated.reduce((s, v) => s + Number(v.rating), 0) / rated.length : null;
-  const past = visits.filter((v) => v.id !== currentVisitId).slice(0, 15);
+  const others = visits.filter((v) => v.id !== currentVisitId);
+  const booked = (v: AnyFixMe) => BOOKED_STATES.includes(v.currentState || v.status);
+  const ahead = others
+    .filter(booked)
+    .sort((a, b) => +new Date(a.scheduledTime || a.createdAt) - +new Date(b.scheduledTime || b.createdAt));
+  const past = others.filter((v) => !booked(v)).slice(0, 15);
+  const row = (v: AnyFixMe) => {
+    const vPaid = v.bookingPayments?.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
+    return (
+      <li key={v.id}>
+        <button
+          type="button"
+          onClick={() => onOpenVisit?.(v)}
+          disabled={!onOpenVisit}
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-left transition-colors hover:border-primary/40 disabled:cursor-default"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-semibold text-on-surface">
+              {v.service?.name || 'Visit'}
+            </span>
+            <span className="block font-mono text-xs text-on-surface-variant">
+              {formatDateTime(
+                v.scheduledTime || v.createdAt,
+                locationZone(allowedLocations, v.locationId, activeLocationId),
+              )} · {getTicketLabel(v)}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1">
+            {vPaid && (
+              <Badge tone="success" size="sm">
+                {money(vPaid.amount || 0, vPaid.currency || currency)}
+              </Badge>
+            )}
+            <StatusBadge status={v.currentState || v.status} size="sm" />
+          </span>
+        </button>
+      </li>
+    );
+  };
   const waPhone = customer.phone ? customer.phone.replace(/[^0-9]/g, '') : '';
 
   return (
@@ -192,45 +230,17 @@ export function CustomerPanel({
         <p className="text-xs text-on-surface-variant">Only staff see these. Saved when you click away.</p>
       </Section>
 
+      {ahead.length > 0 && (
+        <Section title="Coming up">
+          <ul className="flex flex-col gap-2">{ahead.map(row)}</ul>
+        </Section>
+      )}
+
       <Section title={`Past visits (${past.length})`}>
         {past.length === 0 ? (
           <p className="text-xs italic text-on-surface-variant">No other visits yet.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {past.map((v) => {
-              const vPaid = v.bookingPayments?.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
-              return (
-                <li key={v.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenVisit?.(v)}
-                    disabled={!onOpenVisit}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-left transition-colors hover:border-primary/40 disabled:cursor-default"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-semibold text-on-surface">
-                        {v.service?.name || 'Visit'}
-                      </span>
-                      <span className="block font-mono text-xs text-on-surface-variant">
-                        {formatDateTime(
-                          v.scheduledTime || v.createdAt,
-                          locationZone(allowedLocations, v.locationId, activeLocationId),
-                        )} · {getTicketLabel(v)}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1">
-                      {vPaid && (
-                        <Badge tone="success" size="sm">
-                          {money(vPaid.amount || 0, vPaid.currency || currency)}
-                        </Badge>
-                      )}
-                      <StatusBadge status={v.currentState || v.status} size="sm" />
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <ul className="flex flex-col gap-2">{past.map(row)}</ul>
         )}
       </Section>
 

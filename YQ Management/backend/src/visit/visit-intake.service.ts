@@ -10,6 +10,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { bookingQuestions } from './booking-answers';
 import { companions } from './party';
 import { CreateVisitDto } from './dto/create-visit.dto';
 import { RedisService } from '../redis/redis.service';
@@ -580,6 +581,8 @@ export class VisitIntakeService {
         bookingFlow: any;
         hasActiveGateway: boolean;
         extras: Awaited<ReturnType<typeof priceExtras>>;
+        /** The words of the questions, kept with the answers: the settings may change. */
+        askedQuestions: Record<string, string> | undefined;
       }> = [];
 
       for (const [index, booking] of data.bookings.entries()) {
@@ -723,6 +726,14 @@ export class VisitIntakeService {
           bookingFlow,
           hasActiveGateway: rules.hasActiveGateway,
           extras: extras[index],
+          askedQuestions: Object.keys(booking.formResponses ?? {}).length
+            ? await bookingQuestions(
+                db,
+                tenantId,
+                q?.formConfig,
+                service.formConfig,
+              )
+            : undefined,
         });
       }
 
@@ -819,6 +830,7 @@ export class VisitIntakeService {
                 selectedItems: selectedItems as unknown as
                   Prisma.InputJsonArray | undefined,
                 menuTotal: extras.total || undefined,
+                askedQuestions: plan.askedQuestions,
                 confirmedInChat:
                   (data.inChat && currentState !== 'PENDING_PAYMENT') ||
                   undefined,

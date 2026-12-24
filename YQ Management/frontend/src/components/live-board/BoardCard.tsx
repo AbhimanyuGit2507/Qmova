@@ -1,9 +1,10 @@
-import { Bell } from 'lucide-react';
+import { Bell, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge, Button, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
 import {
   formatAppointmentTime,
+  formatMinutesShort,
   getLateInfo,
   getPrimaryAction,
   getStepProgression,
@@ -17,6 +18,7 @@ import {
   isClosedState,
   isPureAppointment,
 } from '@/components/visit-sheet/helpers';
+import { isNotHereYet } from '@/components/visit-sheet/visit-facts';
 import { partyText, flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useLocation } from '@/components/LocationContext';
@@ -58,7 +60,7 @@ export function CardActions({
   const primary = getPrimaryAction(visit);
   return (
     <div className={cn('flex items-center gap-2', !compact && 'mt-2.5')}>
-      <Button
+      {!isNotHereYet(visit) && <Button
         variant="outline"
         size="icon-sm"
         aria-label="Announce on TV and WhatsApp"
@@ -70,7 +72,7 @@ export function CardActions({
         }}
       >
         <Bell className="size-4" />
-      </Button>
+      </Button>}
       {primary.kind !== 'none' && (
         <Button
           size="sm"
@@ -136,6 +138,12 @@ export function BoardCard({
           {branch ? `${branch} · ` : ''}
           {visit.service?.name || 'Visit'}{partyText(visit)} · {timeLabel(visit, tz)}
         </span>
+        {visit.staff?.name && (
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-on-surface-variant">
+            <UserRound className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">With {visit.staff.name}</span>
+          </span>
+        )}
       </button>
       {(urgent || wait || called || pay || late || stage || runningLateMins || pending) && (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -170,12 +178,12 @@ export function BoardCard({
           )}
           {runningLateMins && (
             <Badge tone="info" size="sm">
-              ETA +{runningLateMins}m
+              Says {runningLateMins} min late
             </Badge>
           )}
           {late && (
             <Badge tone="warning" size="sm">
-              Late ~{late.minsOverdue}m
+              {formatMinutesShort(late.minsOverdue)} late
             </Badge>
           )}
         </div>

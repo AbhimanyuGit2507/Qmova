@@ -309,7 +309,7 @@ describe('geofence distance', () => {
         latitude: 1,
         longitude: 1,
       }),
-    ).rejects.toThrow(/\d km away/);
+    ).rejects.toThrow(/\d km from/);
   });
 });
 

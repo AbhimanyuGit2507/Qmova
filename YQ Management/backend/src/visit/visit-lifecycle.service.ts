@@ -223,8 +223,12 @@ export class VisitLifecycleService {
     });
     if (!visit) throw new NotFoundException(`Visit with ID ${id} not found`);
     if (['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(visit.currentState)) {
+      throw new ConflictException('This visit is already over.');
+    }
+    // "It is your turn" would reach somebody at home, maybe days too early.
+    if (['SCHEDULED', 'CREATED'].includes(visit.currentState)) {
       throw new ConflictException(
-        `Cannot announce a ${visit.currentState} visit`,
+        'They have not checked in yet. Check them in first.',
       );
     }
 
