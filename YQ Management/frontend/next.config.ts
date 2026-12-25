@@ -75,6 +75,9 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
+    // Browser and server code are built in turn, in a process each: one alone ran out of memory.
+    // Next leaves this off once a `webpack` function is set.
+    webpackBuildWorker: true,
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
   // Wave 3 moved these screens. Temporary (307) so the old URLs can be
