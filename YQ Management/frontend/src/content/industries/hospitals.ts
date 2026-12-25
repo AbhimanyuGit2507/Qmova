@@ -5,7 +5,7 @@ import { missedVisitFields } from "./shared";
 const hospitals: IndustryPack = {
   slug: "hospitals",
   navName: "Hospitals & Outpatients",
-  card: "/media/industries/clinics/scene-3.webp",
+  card: "/media/industries/clinics/scene-2.webp",
   seo: {
     title: "Hospital queue management system for outpatients | Qmova",
     description:
@@ -63,9 +63,9 @@ const hospitals: IndustryPack = {
     ],
   },
   kinds: {
-    photo: "/media/industries/clinics/scene-3.webp",
-    alt: "A nurse checking a list on a tablet",
-    objectPosition: "62% 50%",
+    photo: "/media/industries/hospitals/scene-1.webp",
+    alt: "A ward with a row of made-up beds",
+    objectPosition: "40% 60%",
     title: "Each department keeps its own steps",
     lede: "A follow-up, a pharmacy collection and a day procedure are different visits. Patients see only the steps that belong to theirs.",
     items: [
@@ -115,7 +115,7 @@ const hospitals: IndustryPack = {
     steps: ["Choose one department, such as the pharmacy or one outpatient clinic.", "Name its desks and steps, and open the screen link on its TV.", "Run it for a few weeks, then decide which department comes next."],
   },
   plan: { tier: "plus", why: "For several departments or sites. Hospitals usually start with a conversation about size, security and support.", talkToSales: true },
-  finalCta: { title: "Start with one department", body: "Tell us which waiting area is hardest, and we will plan a trial there with you.", still: "/media/industries/clinics/scene-1.webp" },
+  finalCta: { title: "Start with one department", body: "Tell us which waiting area is hardest, and we will plan a trial there with you.", still: "/media/industries/hospitals/poster.webp" },
   demoLink: true,
   demo: {
     business: "Outpatients",

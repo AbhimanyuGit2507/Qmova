@@ -5,19 +5,31 @@ import {
   CalendarDays,
   Code2,
   CreditCard,
-  Globe,
   KeyRound,
   Mail,
   MessageCircle,
-  MonitorSmartphone,
   Plus,
-  QrCode,
   Star,
-  Timer,
 } from "lucide-react";
-import { QMOVALANDING_INDUSTRY_ASSETS } from "@/config/qmova-landing-assets";
+import {
+  QMOVALANDING_INDUSTRY_ASSETS,
+  type IndustryAsset,
+} from "@/config/qmova-landing-assets";
+import { MOODS, type Mood } from "@/components/landing/site/moods";
 
 /* ---------- Industries ---------- */
+
+/** Each card wears the colours of the page it opens. */
+const INDUSTRY_MOOD: Record<IndustryAsset["id"], keyof typeof MOODS> = {
+  healthcare: "clinics",
+  hospitals: "hospitals",
+  salons: "salons",
+  restaurants: "restaurants",
+  events: "events",
+  banks: "banks",
+  autoRepair: "repairShops",
+  retailServices: "retail",
+};
 
 export function Industries() {
   return (
@@ -34,44 +46,42 @@ export function Industries() {
           </p>
         </div>
 
-        <ul className="mt-10 md:mt-14 -mx-6 px-6 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory scroll-px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => (
-            <li
-              key={ind.id}
-              className={`shrink-0 w-[84%] sm:w-auto snap-start lg:col-span-3`}
-            >
-              <Link
-                href={ind.href}
-                className="group relative block overflow-hidden rounded-[22px] aspect-[4/3] bg-[var(--night-800)]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ind.imageUrl}
-                  alt={ind.imageAlt}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
-                />
-                <span
-                  className="absolute inset-0 bg-gradient-to-t from-[rgba(6,20,29,0.96)] via-[rgba(6,20,29,0.68)] via-50% to-transparent"
-                  aria-hidden="true"
-                />
-                <span className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-4">
-                  <span>
-                    <span className="qh-display block text-[27px] leading-[1.05] tracking-[-0.01em]">
+        <ul className="mt-10 md:mt-14 -mx-6 px-6 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory scroll-px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => {
+            const mood: Mood = MOODS[INDUSTRY_MOOD[ind.id]];
+            return (
+              <li key={ind.id} className="shrink-0 w-[78%] sm:w-auto snap-start">
+                <Link
+                  href={ind.href}
+                  className="group flex flex-col h-full overflow-hidden rounded-[22px]"
+                  style={{ background: mood.ground, color: mood.heroInk ?? mood.ink }}
+                >
+                  <span className="block overflow-hidden aspect-[16/10]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={ind.imageUrl}
+                      alt={ind.imageAlt}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
+                    />
+                  </span>
+                  <span className="flex-1 flex flex-col p-5">
+                    <span className="qh-display block text-[26px] leading-[1.08] tracking-[-0.01em]">
                       {ind.title}
                     </span>
-                    <span className="block mt-1.5 text-[13.5px] leading-[1.45] text-white/75 max-w-[34ch]">
+                    <span className="block mt-2 text-[15px] leading-[1.5] max-w-[34ch]">
                       {ind.description}
                     </span>
+                    <span className="mt-auto pt-5 inline-flex items-center gap-1.5 text-[14.5px] font-semibold">
+                      <span className="underline underline-offset-4 decoration-1 group-hover:decoration-2">See how it works</span>
+                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    </span>
                   </span>
-                  <span className="shrink-0 w-10 h-10 rounded-full bg-white/14 backdrop-blur-sm grid place-items-center transition-colors group-hover:bg-[var(--marigold-500)] group-hover:text-[var(--night-950)]">
-                    <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>
@@ -82,27 +92,19 @@ export function Industries() {
 
 const REASONS = [
   {
-    icon: MonitorSmartphone,
-    tint: "bg-[var(--lamp-100)] text-[var(--marigold-600)]",
-    title: "Nothing to buy or install",
-    body: "Qmova runs in the browser on the phones, laptops and TVs you already own. No kiosks, no ticket printers, no buzzers.",
+    title: "The screens you already own",
+    body: "Qmova runs in the browser on your phones, laptops and TVs. There is no kiosk, ticket printer or buzzer to buy.",
   },
   {
-    icon: QrCode,
-    tint: "bg-[#FDE6DE] text-[var(--poppy-500)]",
-    title: "Customers skip the app store",
-    body: "They join by QR code, link or WhatsApp message and follow their place in line from the lock screen.",
+    title: "One printed code at the door",
+    body: "Customers scan it and get a ticket in their phone browser. No app, no account. Staff add anyone without a phone.",
   },
   {
-    icon: Timer,
-    tint: "bg-[#E1ECFF] text-[var(--signal-blue)]",
-    title: "Start from a ready-made setup",
+    title: "A setup made for your trade",
     body: "Choose one of 14 industry setups, or describe your business and let the assistant draft your services, forms and messages.",
   },
   {
-    icon: Globe,
-    tint: "bg-[#DDEBF2] text-[var(--sky-700)]",
-    title: "Your brand on every screen",
+    title: "Your own name on it",
     body: "Your logo and colours on the booking page, the ticket and the lobby TV, from the Growth plan. Your own web address on Enterprise.",
   },
 ];
@@ -110,26 +112,22 @@ const REASONS = [
 export function Why() {
   return (
     <section className="qh-section bg-white">
-      <div className="qm-container">
-        <h2 className="qh-display qh-h2 text-center mx-auto max-w-[18ch]">
-          Why busy front desks switch to Qmova
-        </h2>
-        <ul className="mt-12 md:mt-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-11">
+      <div className="qm-container grid grid-cols-1 lg:grid-cols-[0.8fr_1.2fr] gap-10 lg:gap-16">
+        <div>
+          <h2 className="qh-display qh-h2 max-w-[13ch]">
+            What you need to start.
+          </h2>
+          <p className="qh-lede mt-5 max-w-[34ch]">
+            No delivery to wait for, and nothing to install.
+          </p>
+        </div>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-9">
           {REASONS.map((r) => (
-            <li key={r.title}>
-              <span
-                className={`w-14 h-14 rounded-2xl grid place-items-center ${r.tint}`}
-              >
-                <r.icon
-                  className="w-6 h-6"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </span>
-              <h3 className="mt-5 text-[18px] font-bold tracking-[-0.015em] text-[var(--ink)]">
+            <li key={r.title} className="pt-5 border-t border-[var(--moon-200)]">
+              <h3 className="qh-display text-[24px] leading-[1.15] text-[var(--ink)]">
                 {r.title}
               </h3>
-              <p className="mt-2 text-[15px] leading-[1.6] text-[var(--ink-soft)]">
+              <p className="mt-2.5 text-[16px] leading-[1.6] text-[var(--ink-soft)]">
                 {r.body}
               </p>
             </li>
@@ -326,13 +324,13 @@ export function Integrations() {
             See all connections
           </Link>
         </div>
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">
           {CONNECTIONS.map((c) => (
             <li
               key={c.name}
-              className="flex items-center gap-4 rounded-[18px] bg-white border border-[var(--moon-200)] px-5 py-4"
+              className="flex items-start sm:items-center gap-4 rounded-[14px] sm:rounded-[18px] bg-white border border-[var(--moon-200)] px-4 py-3.5 sm:px-5 sm:py-4"
             >
-              <span className="w-11 h-11 shrink-0 rounded-full bg-[var(--moon-50)] text-[var(--sky-700)] grid place-items-center">
+              <span className="hidden sm:grid w-11 h-11 shrink-0 rounded-full bg-[var(--moon-50)] text-[var(--sky-700)] place-items-center">
                 <c.icon
                   className="w-5 h-5"
                   strokeWidth={1.75}

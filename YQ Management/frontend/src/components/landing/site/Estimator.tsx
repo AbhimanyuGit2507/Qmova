@@ -113,9 +113,15 @@ function Result({ spec, inputs, currency }: { spec: EstimatorSpec; inputs: Input
   }
 }
 
+/** Example amounts are written in rand; this keeps them believable in other currencies. */
+export function exampleAmount(rand: number, currency: string): number {
+  if (currency === "ZAR") return rand;
+  return Math.max(1, Math.round(currency === "INR" ? rand * 2 : rand / 10));
+}
+
 /**
- * A calculator that only uses the visitor's own numbers. It starts empty;
- * "Use example numbers" fills clearly labelled examples.
+ * A calculator for the visitor's own numbers. It opens with clearly labelled
+ * examples, so the result can be read before anything is typed.
  */
 export default function Estimator({
   spec,
@@ -130,25 +136,31 @@ export default function Estimator({
   hideTitle?: boolean;
 }) {
   const id = useId();
-  const initial = useMemo(
+  const empty = useMemo(
     () => Object.fromEntries(spec.fields.map((f) => [f.key, f.slider ? String(f.example) : ""])),
     [spec],
   );
-  const [values, setValues] = useState<Record<string, string>>(initial);
-  const [usingExamples, setUsingExamples] = useState(false);
+  const examples = useMemo(
+    () =>
+      Object.fromEntries(
+        spec.fields.map((f) => [f.key, String(f.money ? exampleAmount(f.example, currency) : f.example)]),
+      ),
+    [spec, currency],
+  );
+  // null until the visitor types, so the examples follow the chosen currency.
+  const [typed, setTyped] = useState<Record<string, string> | null>(null);
+  const values = typed ?? examples;
+  const usingExamples = spec.fields.every((f) => f.slider || values[f.key] === examples[f.key]);
+  const change = (key: string, value: string) => setTyped({ ...values, [key]: value });
   const firstInput = useRef<HTMLInputElement>(null);
 
   const inputs: Inputs = Object.fromEntries(
     spec.fields.map((f) => [f.key, values[f.key] === "" ? null : Number(values[f.key])]),
   );
 
-  const fillExamples = () => {
-    setValues(Object.fromEntries(spec.fields.map((f) => [f.key, String(f.example)])));
-    setUsingExamples(true);
-  };
+  const fillExamples = () => setTyped(null);
   const clear = () => {
-    setValues(initial);
-    setUsingExamples(false);
+    setTyped(empty);
     firstInput.current?.focus();
   };
 
@@ -160,9 +172,9 @@ export default function Estimator({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {usingExamples ? (
           <>
-            <span className="text-[13px] font-semibold text-[var(--qi-accent-ink)]">Showing example numbers.</span>
+            <span className="text-[13px] font-semibold text-[var(--qi-accent-ink)]">Example numbers. Change them to yours.</span>
             <button type="button" onClick={clear} className="qh-link text-[13.5px] min-h-11">
-              Clear and use mine
+              Clear them
             </button>
           </>
         ) : (
@@ -189,7 +201,7 @@ export default function Estimator({
                   max={f.max}
                   step={f.step ?? 1}
                   value={values[f.key]}
-                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                  onChange={(e) => change(f.key, e.target.value)}
                   className="qi-range mt-1"
                 />
               ) : (
@@ -204,11 +216,8 @@ export default function Estimator({
                     max={f.max}
                     step={f.step ?? 1}
                     value={values[f.key]}
-                    placeholder={`e.g. ${f.example}`}
-                    onChange={(e) => {
-                      setUsingExamples(false);
-                      setValues((v) => ({ ...v, [f.key]: e.target.value }));
-                    }}
+                    placeholder={`e.g. ${examples[f.key]}`}
+                    onChange={(e) => change(f.key, e.target.value)}
                     className="qi-field"
                   />
                   {f.unit && <span className="shrink-0 text-[13.5px] text-[var(--ink-soft)]">{f.unit}</span>}

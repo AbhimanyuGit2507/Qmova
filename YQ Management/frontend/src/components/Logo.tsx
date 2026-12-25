@@ -1,6 +1,6 @@
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
+import { Wordmark } from '@/components/brand/Wordmark';
 
 interface LogoProps {
   className?: string;
@@ -10,38 +10,19 @@ interface LogoProps {
   forceTheme?: 'light' | 'dark';
 }
 
-export const Logo: React.FC<LogoProps> = ({ 
-  className = '', 
-  width = 151, 
-  height = 24,
-  href = '/',
-  forceTheme
-}) => {
-  const aspectHeight = Math.round((width * 127) / 800);
-  const resolvedHeight = height || aspectHeight;
+const INK = {
+  light: 'text-[#0B0F14]',
+  dark: 'text-white',
+  auto: 'text-[#0B0F14] dark:text-white',
+};
+
+/** The logo inside the product: brand blue, with letters that follow the theme. */
+export const Logo: React.FC<LogoProps> = ({ className = '', width = 151, height = 24, href = '/', forceTheme }) => {
+  const resolvedHeight = height || Math.round((width * 124) / 800);
   const content = (
-    <div className={`relative flex items-center ${className}`} style={{ height: resolvedHeight }}>
-      {/* Light Mode Logo */}
-      <Image
-        src="/qmova-light-logo.webp"
-        alt="Qmova Logo"
-        width={Math.round((resolvedHeight * 800) / 127)}
-        height={resolvedHeight}
-        style={{ objectFit: 'contain', height: resolvedHeight, width: 'auto' }}
-        className={forceTheme === 'light' ? 'block' : forceTheme === 'dark' ? 'hidden' : 'block dark:hidden'}
-        priority
-      />
-      {/* Dark Mode Logo */}
-      <Image
-        src="/qmova-dark-logo.webp"
-        alt="Qmova Logo"
-        width={Math.round((resolvedHeight * 800) / 127)}
-        height={resolvedHeight}
-        style={{ objectFit: 'contain', height: resolvedHeight, width: 'auto' }}
-        className={forceTheme === 'dark' ? 'block' : forceTheme === 'light' ? 'hidden' : 'hidden dark:block'}
-        priority
-      />
-    </div>
+    <span className={`relative flex items-center ${INK[forceTheme ?? 'auto']} ${className}`} style={{ height: resolvedHeight }}>
+      <Wordmark height={resolvedHeight} />
+    </span>
   );
 
   if (href) {

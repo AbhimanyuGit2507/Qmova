@@ -5,7 +5,7 @@ const PLACES = {
   nurse: { name: "Nurse", x: 262, y: 168, h: 38, labelY: 136 },
   heart: { name: "Heart clinic", x: 532, y: 92, h: 26, labelY: 64 },
   xray: { name: "X-ray", x: 650, y: 310, h: 26, labelY: 350 },
-  lab: { name: "Blood lab", x: 790, y: 264, h: 38, labelY: 228 },
+  lab: { name: "Blood lab", x: 790, y: 264, h: 38, labelX: 822, labelY: 291 },
   pharmacy: { name: "Pharmacy", x: 962, y: 174, h: 50, labelY: 132 },
 } as const;
 
@@ -50,7 +50,7 @@ const ROUTES: { id: string; patient: string; color: string; d: string; stops: { 
     id: "xray",
     patient: "X-ray",
     color: "#1F5FBF",
-    d: "M0 198H300L412 310H900L1012 198H1160",
+    d: "M0 198H300L412 310H950L1062 198H1160",
     stops: [
       { at: "reg", says: "You're X-054. 2 ahead, about 12 minutes." },
       { at: "xray", says: "Follow the blue line to X-ray, room B." },
@@ -101,7 +101,7 @@ export default function HospitalScene() {
           return (
             <g key={k} opacity={on ? 1 : 0.55}>
               <rect x={p.x - 13} y={p.y - p.h / 2} width="26" height={p.h} rx="13" fill="#FFFFFF" stroke="#1B2733" strokeWidth={on ? 5 : 3} />
-              <text x={p.x} y={p.labelY} textAnchor="middle" fontSize="21" fontWeight={on ? 700 : 500} fill="#1B2733">
+              <text x={"labelX" in p ? p.labelX : p.x} y={p.labelY} textAnchor={"labelX" in p ? "start" : "middle"} fontSize="21" fontWeight={on ? 700 : 500} fill="#1B2733">
                 {p.name}
               </text>
             </g>
