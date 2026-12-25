@@ -1,11 +1,13 @@
 import { getCountries, getCountryCallingCode } from 'react-phone-number-input/input';
 
-const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+// Missing before Chrome 81 and Safari 14.1, where the country code is shown instead.
+const regionNames =
+  typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
 
 export const countryCodes = getCountries().map(country => {
   let name: string = country;
   try {
-    name = regionNames.of(country) || country;
+    name = regionNames?.of(country) || country;
   } catch {
     // Ignore invalid region codes
   }

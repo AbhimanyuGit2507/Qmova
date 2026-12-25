@@ -23,3 +23,17 @@ test('old screens: :where() is taken away', () => {
   assert.equal(withoutWhere(':where(.a > :not(:last-child))'), '.a > :not(:last-child)');
   assert.equal(withoutWhere('.x:where(.a, .b) p'), '.x:-webkit-any(.a, .b) p');
 });
+
+test('old screens: the country list works without Intl.DisplayNames', async () => {
+  const kept = Intl.DisplayNames;
+  // @ts-expect-error -- as in Chrome before version 81
+  delete Intl.DisplayNames;
+  try {
+    const { countryCodes } = await import('../../src/lib/country-codes');
+    const home = countryCodes.find((c) => c.country === 'ZA');
+    assert.equal(home?.code, '+27');
+    assert.equal(home?.name, 'ZA');
+  } finally {
+    Intl.DisplayNames = kept;
+  }
+});
