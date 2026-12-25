@@ -52,7 +52,7 @@ export class BranchRollupController {
       await this.subscriptionService.requireFeature(
         req.user.tenantId,
         'crossBranchAnalytics',
-        'Cross-Branch Analytics',
+        'Comparing branches',
       );
     }
     return this.rollup.getRollup(req.user, {

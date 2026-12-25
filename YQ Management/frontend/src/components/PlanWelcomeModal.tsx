@@ -35,14 +35,14 @@ const FEATURE_DISPLAY: Record<
   { icon: React.ComponentType<{ className?: string }>; label: string }
 > = {
   whatsappNotifications: { icon: MessageSquare, label: 'WhatsApp Notifications' },
-  whatsappChat: { icon: MessageSquare, label: 'WhatsApp Live Chat' },
-  whatsappChatbot: { icon: Zap, label: 'AI WhatsApp Chatbot' },
-  customBranding: { icon: Palette, label: 'Custom Branding' },
+  whatsappChat: { icon: MessageSquare, label: 'WhatsApp inbox for your team' },
+  whatsappChatbot: { icon: Zap, label: 'WhatsApp assistant that takes bookings' },
+  customBranding: { icon: Palette, label: 'Your logo and colours' },
   multiLocation: { icon: MapPin, label: 'Multi-Location Hub' },
   advancedAnalytics: { icon: BarChart3, label: 'Advanced Analytics' },
   appointmentsModule: { icon: Calendar, label: 'Appointments & Booking' },
   apiAccess: { icon: Webhook, label: 'API & Webhooks' },
-  textToSpeech: { icon: Globe, label: 'TV Text-to-Speech' },
+  textToSpeech: { icon: Globe, label: 'Spoken calls on the TV' },
 };
 
 /**

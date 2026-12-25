@@ -38,31 +38,31 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Core Platform
   {
     id: 'walkInQr',
-    label: 'Walk-in QR Check-In',
+    label: 'Walk-ins join by QR code',
     description: 'Self-service QR code queue check-in at entrances and kiosks.',
     category: 'Core Platform',
   },
   {
     id: 'onlinePortal',
-    label: 'Online Booking Portal',
+    label: 'Online booking page',
     description: 'Public branded booking and virtual queue portal for customers.',
     category: 'Core Platform',
   },
   {
     id: 'checkout',
-    label: 'Checkout & Payments',
+    label: 'Deposits and payments',
     description: 'Collect deposits, fees, and service payments during booking or counter checkout.',
     category: 'Core Platform',
   },
   {
     id: 'tvDisplay',
-    label: 'Live Queue TV Display',
+    label: 'Waiting-room TV screen',
     description: 'Real-time lobby waiting-room screen with live ticket callouts.',
     category: 'Core Platform',
   },
   {
     id: 'emailTracking',
-    label: 'Email Notifications',
+    label: 'Email confirmations and reminders',
     description: 'Automated booking confirmations, reminders, and email delivery tracking.',
     category: 'Core Platform',
   },
@@ -70,19 +70,19 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Messaging & AI
   {
     id: 'whatsappChat',
-    label: 'WhatsApp Live Chat',
+    label: 'WhatsApp inbox for your team',
     description: 'Two-way WhatsApp inbox and real-time staff-to-customer messaging.',
     category: 'Messaging & AI',
   },
   {
     id: 'whatsappChatbot',
-    label: 'AI WhatsApp Chatbot',
+    label: 'WhatsApp assistant that takes bookings',
     description: 'Automated AI assistant handling WhatsApp bookings and queue status inquiries.',
     category: 'Messaging & AI',
   },
   {
     id: 'textToSpeech',
-    label: 'TV Voice Callouts (TTS)',
+    label: 'Spoken calls on the TV',
     description: 'Automated text-to-speech announcements when calling tickets on TV displays.',
     category: 'Messaging & AI',
   },
@@ -90,19 +90,19 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Branding & Experience
   {
     id: 'customBranding',
-    label: 'Custom Workspace Branding',
+    label: 'Your logo and colours',
     description: 'Custom logo, brand colors, UI portal templates, and white-label badge removal.',
     category: 'Branding & Experience',
   },
   {
     id: 'whiteLabeling',
-    label: 'Full White-Labeling',
+    label: 'No Qmova branding anywhere',
     description: 'Remove platform branding across customer portals, emails, and displays.',
     category: 'Branding & Experience',
   },
   {
     id: 'customDomain',
-    label: 'Custom Email & Domain',
+    label: 'Your own web and email address',
     description: 'Send notifications from your own verified domain (DKIM/SPF) and custom host.',
     category: 'Branding & Experience',
   },
@@ -116,25 +116,25 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Analytics & Integrations
   {
     id: 'reviewAuditing',
-    label: 'Reviews & Recovery Alerts',
+    label: 'Review requests and low-rating alerts',
     description: 'Ask for feedback after a visit, link to your Google page, and alert a manager after a poor rating or a long wait.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'crossBranchAnalytics',
-    label: 'Cross-Branch Analytics',
+    label: 'Compare your branches',
     description: 'Compare wait times, throughput, and SLA performance across all locations.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'crmWebhooks',
-    label: 'CRM & Event Webhooks',
+    label: 'Updates sent to your other software',
     description: 'Outbound webhooks for visit, queue, and appointment lifecycle events.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'apiAccess',
-    label: 'Read-Only API Access',
+    label: 'Read-only API',
     description: 'API keys to read your visits from your own software.',
     category: 'Analytics & Integrations',
   },
@@ -314,7 +314,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
   {
     name: 'Basic (Small Business)',
     description:
-      'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
+      'One barber, one doctor or a small takeaway.',
     type: 'BASIC',
     price: 69900,
     annualPrice: 699000,
@@ -352,7 +352,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
   {
     name: 'Growth (Busy Venue)',
     description:
-      'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
+      'A busy clinic, salon, restaurant or workshop.',
     type: 'GROWTH',
     price: 139900,
     annualPrice: 1399000,
@@ -390,7 +390,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
   {
     name: 'Plus (Multi-Branch)',
     description:
-      'Regional chains, franchise groups with 2-3 outlets, medical groups.',
+      'Two or three branches, or a group practice.',
     type: 'PLUS',
     price: 249900,
     annualPrice: 2499000,
@@ -428,7 +428,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
   {
     name: 'Enterprise (Network)',
     description:
-      'Hospital networks, government centers, national franchises.',
+      'Hospitals, government offices and national chains.',
     type: 'ENTERPRISE',
     price: 499900,
     annualPrice: 4999000,

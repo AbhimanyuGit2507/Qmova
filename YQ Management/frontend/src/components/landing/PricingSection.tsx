@@ -15,6 +15,7 @@ import {
   fetchPublicPlans,
   formatLandingAmount,
   mapCountryToCurrency,
+  planAudience,
   planTier,
   publicTiers,
   resolveFallbackPlansForCurrency,
@@ -392,7 +393,7 @@ export default function PricingSection({
                 <p
                   className={`mt-3 text-[14px] leading-[1.5] ${isRecommended ? "text-[var(--sky-300)]" : "text-[var(--ink-soft)]"}`}
                 >
-                  {plan.description}
+                  {planAudience(plan)}
                 </p>
 
                 <ul

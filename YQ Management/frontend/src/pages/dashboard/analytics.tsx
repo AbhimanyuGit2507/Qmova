@@ -425,7 +425,7 @@ export default function Analytics() {
           {(!activeLocationId || activeLocationId === 'all') && (
             <FeatureGuard
               featureKey="crossBranchAnalytics"
-              featureName="Cross-Branch Analytics"
+              featureName="Compare your branches"
               description="Compare waiting times and visits of all your branches, on the Plus and Enterprise plans."
               fallback={
                 <div className="flex justify-end">

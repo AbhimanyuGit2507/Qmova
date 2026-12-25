@@ -564,7 +564,7 @@ export default function InboxPage() {
 
       <FeatureGuard
         featureKey="whatsappChat"
-        featureName="WhatsApp Live Chat"
+        featureName="WhatsApp inbox for your team"
         description="Two-way WhatsApp inbox and real-time customer messaging are available on Growth, Plus, and Enterprise plans."
       >
       <div className="w-full flex-1 min-h-0 h-full flex overflow-hidden bg-canvas">
