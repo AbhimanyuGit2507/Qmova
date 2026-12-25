@@ -23,7 +23,7 @@ describe('what the plans promise', () => {
 
   it('describes the API as read-only', () => {
     const api = PLAN_FEATURE_CATALOG.find((f) => f.id === 'apiAccess');
-    expect(api?.label).toBe('Read-Only API Access');
+    expect(api?.label).toBe('Read-only API');
   });
 
   it("puts Basic's real limits in plain words", () => {

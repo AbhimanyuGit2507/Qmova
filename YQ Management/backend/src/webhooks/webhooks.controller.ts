@@ -42,7 +42,7 @@ export class WebhooksController {
       await this.subscriptionService.requireFeature(
         req.user.tenantId,
         'crmWebhooks',
-        'CRM & Event Webhooks',
+        'Sending updates to other software',
       );
     }
     return this.webhooksService.createWebhook(req.user.tenantId, body);

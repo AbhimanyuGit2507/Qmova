@@ -63,8 +63,8 @@ const retail: IndustryPack = {
   },
   kinds: {
     photo: "/media/industries/retail/scene-2.webp",
-    alt: "A service desk with plants and two red chairs",
-    objectPosition: "70% 50%",
+    alt: "A small shop with shirts on rails and shoes on the shelves",
+    objectPosition: "50% 50%",
     title: "Shops where people wait for a person",
     lede: "If customers need someone's time, and not only the till, this is for you.",
     items: [

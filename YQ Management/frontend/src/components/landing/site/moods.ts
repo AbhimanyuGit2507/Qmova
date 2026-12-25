@@ -48,6 +48,17 @@ export const MOODS = {
   retail: { ground: "#DDD3F7", ink: "#2B1A57", accentInk: "#5B36C9", tint: "#F4F1FC", stage: "#33206B" },
 } satisfies Record<string, Mood>;
 
+/**
+ * The logo in the page's own colours. On a dark or strong hero its accent is the
+ * colour of the button; on a pale one it is the page's accent.
+ */
+export function moodLogo(m: Mood) {
+  return {
+    hero: { ink: m.heroInk ?? m.ink, accent: m.cta?.fill ?? (m.dark ? "#F5A623" : m.accentInk) },
+    scrolled: { ink: m.ink, accent: m.accentInk },
+  };
+}
+
 export interface Face {
   family: string;
   weight?: number;

@@ -1798,8 +1798,6 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 /* The header sits on the trade's colour until the page is scrolled. */
-.qmova-landing:has(.iv-page) .qh-nav-clear a[href="/"] svg,
-.qmova-landing:has(.iv-page) .qh-nav-clear a[href="/"] img { filter: brightness(0) invert(1); }
 .qmova-landing:has(.iv-page[data-industry="repair-shops"]) header .qm-btn-primary {
   background: #1D1B16;
   color: #FFFFFF;

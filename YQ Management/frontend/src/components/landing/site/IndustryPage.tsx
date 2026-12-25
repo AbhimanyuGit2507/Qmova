@@ -20,7 +20,7 @@ import { Picture } from "./Pictures";
 import Estimator, { Benchmarks, CurrencySwitch, useVisitorCurrency } from "./Estimator";
 import { ObjectionList } from "./Blocks";
 import { unbroken } from "./scenes/parts";
-import { moodStyle, type Face, type Mood } from "./moods";
+import { moodLogo, moodStyle, type Face, type Mood } from "./moods";
 
 export interface IndustryPageProps {
   pack: IndustryPack;
@@ -461,6 +461,7 @@ export default function IndustryPage({ pack, plans, mood, face, scene, sceneAt =
     <SiteShell
       clearNav={mood.dark}
       navGround={mood.dark ? undefined : mood.ground}
+      logo={moodLogo(mood)}
       title={pack.seo.title}
       description={pack.seo.description}
       keywords={pack.seo.keywords}

@@ -62,7 +62,7 @@ const banks: IndustryPack = {
   },
   kinds: {
     photo: "/media/industries/banks/scene-2.webp",
-    alt: "Two people in suits going through a document",
+    alt: "A customer signing a form at a desk",
     objectPosition: "40% 50%",
     title: "Any place with numbered counters",
     lede: "The same idea works wherever people wait for a person who can sign something.",

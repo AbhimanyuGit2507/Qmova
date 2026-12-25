@@ -43,6 +43,49 @@ export function withoutWhere(selector) {
   return out;
 }
 
+/** `clamp(small, fluid, large)` came in 2019. Gives back the value with only `small` (0) or `large` (2) in its place. */
+export function withoutClamp(value, which) {
+  let out = value;
+  for (let at = out.indexOf('clamp('); at !== -1; at = out.indexOf('clamp(')) {
+    const parts = [''];
+    let depth = 1;
+    let end = at + 6;
+    for (; depth > 0 && end < out.length; end += 1) {
+      const c = out[end];
+      if (c === '(') depth += 1;
+      else if (c === ')') depth -= 1;
+      if (depth === 0) continue;
+      if (c === ',' && depth === 1) parts.push('');
+      else parts[parts.length - 1] += c;
+    }
+    out = out.slice(0, at) + parts[which].trim() + out.slice(end);
+  }
+  return out;
+}
+
+/** The small size, the large one from 1024px, and the fluid one for browsers that know it. */
+function openClamps(root) {
+  const rules = new Set();
+  root.walkDecls((decl) => {
+    if (decl.value.includes('clamp(') && decl.parent.type === 'rule') rules.add(decl.parent);
+  });
+  rules.forEach((rule) => {
+    const fluid = rule.nodes.filter((n) => n.type === 'decl' && n.value.includes('clamp('));
+    const copy = (name, params, valueOf) => {
+      const only = rule.clone({ nodes: [] });
+      fluid.forEach((d) => only.append(d.clone({ value: valueOf(d.value) })));
+      return postcss.atRule({ name, params, nodes: [only] });
+    };
+    rule.after([
+      copy('media', '(min-width: 1024px)', (v) => withoutClamp(v, 2)),
+      copy('supports', '(width: clamp(1px, 2px, 3px))', (v) => v),
+    ]);
+    fluid.forEach((d) => {
+      d.value = withoutClamp(d.value, 0);
+    });
+  });
+}
+
 export function flatten(css) {
   const root = postcss.parse(css);
 
@@ -93,6 +136,7 @@ export function flatten(css) {
       decl.cloneBefore({ prop: 'transform', value: `rotate(${decl.value})` });
     }
   });
+  openClamps(root);
 
   return transform({
     filename: 'old.css',

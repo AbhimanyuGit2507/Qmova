@@ -68,6 +68,21 @@ export function getApiBaseUrl(): string {
 
 export const planTier = (plan: Pick<BackendPublicPlan, 'name' | 'type'>) => resolvePlanTier(plan.name, plan.type);
 
+/** Descriptions older databases were seeded with. Edited ones are left alone. */
+const FIRST_DESCRIPTIONS = new Set([
+  'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
+  'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
+  'Regional chains, franchise groups with 2-3 outlets, medical groups.',
+  'Hospital networks, government centers, national franchises.',
+]);
+
+/** Who a plan is for, in plain words. */
+export function planAudience(plan: Pick<BackendPublicPlan, 'name' | 'type' | 'description'>): string {
+  if (!FIRST_DESCRIPTIONS.has(plan.description)) return plan.description;
+  const tier = planTier(plan);
+  return DEFAULT_PLAN_CATALOG.find((p) => parseSignupPlan(p.type) === tier)?.description ?? plan.description;
+}
+
 /** The same catalog the backend seeds, enriched with IN/US/EU regional prices. */
 export const FALLBACK_PLANS: BackendPublicPlan[] = DEFAULT_PLAN_CATALOG.map((p) => {
   const tier = parseSignupPlan(p.type);

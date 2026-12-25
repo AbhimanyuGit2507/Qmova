@@ -22,36 +22,41 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { Wordmark } from "@/components/brand/Wordmark";
 import {
   QMOVALANDING_INDUSTRY_ASSETS,
   type IndustryAsset,
 } from "@/config/qmova-landing-assets";
 
+/** Logo colours of one page, so the logo matches its palette. */
+export interface LogoColors {
+  ink: string;
+  accent: string;
+}
+
+/** On dark the accent is the button's marigold; on light its deeper shade. */
+const LOGO_TONES = {
+  dark: { ink: "#FFFFFF", accent: "#F5A623" },
+  light: { ink: "#0A1E2B", accent: "#C97F06" },
+} satisfies Record<string, LogoColors>;
+
 /** The Qmova logo, linking home: shared across header, footer and sign-in pages. */
 export function QmovaWordmark({
   size = 34,
   tone = "light",
+  colors,
 }: {
   size?: number;
   tone?: "light" | "dark";
+  colors?: LogoColors;
 }) {
-  const height = Math.round(size * 0.62);
   return (
     <Link
       href="/"
-      className="inline-flex items-center rounded-md"
+      className="inline-flex items-center min-h-11 rounded-md"
       aria-label="Qmova home"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={
-          tone === "dark" ? "/qmova-dark-logo.webp" : "/qmova-light-logo.webp"
-        }
-        alt="Qmova"
-        width={Math.round((height * 800) / 127)}
-        height={height}
-        style={{ height, width: "auto" }}
-      />
+      <Wordmark height={Math.round(size * 0.62)} {...(colors ?? LOGO_TONES[tone])} />
     </Link>
   );
 }
@@ -92,7 +97,16 @@ const NAV_LINKS = [
  * Site header. With `clear`, it floats over the hero film in white until the
  * visitor scrolls, then turns into the same light bar every other page has.
  */
-export default function Navbar({ clear = false, ground }: { clear?: boolean; ground?: string }) {
+export default function Navbar({
+  clear = false,
+  ground,
+  logo,
+}: {
+  clear?: boolean;
+  ground?: string;
+  /** The page's own logo colours, on its hero and on the scrolled (light) header. */
+  logo?: { hero: LogoColors; scrolled: LogoColors };
+}) {
   const { user, loading } = useAuth();
   const { pathname } = useRouter();
   const [scrolled, setScrolled] = useState(false);
@@ -167,7 +181,11 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
         style={ground && !scrolled && !mobileOpen ? { background: ground } : undefined}
       >
         <div className="qm-container flex items-center justify-between gap-6">
-          <QmovaWordmark size={32} tone={onFilm ? "dark" : "light"} />
+          <QmovaWordmark
+            size={32}
+            tone={onFilm ? "dark" : "light"}
+            colors={scrolled || mobileOpen ? logo?.scrolled : logo?.hero}
+          />
 
           <nav
             className="hidden min-[900px]:flex items-center gap-1"
