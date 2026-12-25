@@ -220,7 +220,8 @@ export default function PaymentsSettings() {
         </SectionCardBody>
       </SectionCard>
 
-      {connected && <PlatformFeeCard currency={status.currency} />}
+      {/* Only Stripe takes the fee out of a payment; Paystack payments have none. */}
+      {stripe.connected && inUse === 'stripe' && <PlatformFeeCard currency={status.currency} />}
 
       <Notice tone="info" icon={<Store />} title="Paying at the desk">
         Your team records cash, card machine or EFT payments on the visit. When a service must be paid is set per service,

@@ -62,6 +62,18 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
 
+  // Smart TVs and older tablets run browsers from years ago: see scripts/old-screens.
+  webpack(config, { dev, isServer }) {
+    if (!dev && !isServer) {
+      config.module.rules.push({
+        test: /\.(js|mjs|cjs|jsx|ts|tsx)$/,
+        enforce: 'post',
+        use: [path.resolve(__dirname, 'scripts/old-screens/loader.cjs')],
+      });
+    }
+    return config;
+  },
+
   experimental: {
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },

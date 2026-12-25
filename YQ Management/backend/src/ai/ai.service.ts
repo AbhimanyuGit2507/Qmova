@@ -32,7 +32,7 @@ export class AiService {
         : 'https://openrouter.ai/api/v1/chat/completions';
     const model =
       provider === 'groq'
-        ? process.env.GROQ_MODEL || 'llama-3.3-70b-versatile'
+        ? process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
         : process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite';
     try {
       const controller = new AbortController();

@@ -45,3 +45,4 @@ next-env.d.ts
 /public/workbox-*
 /public/worker-*
 /public/swe-worker-*
+/public/old-screens.js

@@ -136,6 +136,7 @@ export class CopilotController {
       tenantId,
       userId,
       draftId,
+      copilotCaller(req.user),
     );
     this.copilotService.invalidateTenantContext(tenantId);
     return res;
@@ -146,7 +147,12 @@ export class CopilotController {
     this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
+    const res = await this.draftsService.undoDraft(
+      tenantId,
+      userId,
+      draftId,
+      copilotCaller(req.user),
+    );
     this.copilotService.invalidateTenantContext(tenantId);
     return res;
   }
@@ -156,7 +162,12 @@ export class CopilotController {
     this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
+    const res = await this.draftsService.undoDraft(
+      tenantId,
+      userId,
+      draftId,
+      copilotCaller(req.user),
+    );
     this.copilotService.invalidateTenantContext(tenantId);
     return res;
   }

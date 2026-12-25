@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { flatten, withoutWhere } from '../../scripts/old-screens/styles.mjs';
+
+test('old screens: layers are opened and what stood outside them wins', () => {
+  const css = flatten('.a{color:red}@layer base{.a{color:blue}}@layer utilities{.a{color:green}}');
+  assert.ok(!css.includes('@layer'));
+  assert.ok(css.lastIndexOf('red') > css.lastIndexOf('green'));
+});
+
+test('old screens: sideways padding and full-screen height have a plain version', () => {
+  const css = flatten('.a{padding-inline:calc(var(--s)*4);inset:calc(var(--s)*1);min-height:100dvh}');
+  assert.match(css, /padding-left:calc\(var\(--s\) ?\* ?4\);padding-right:/);
+  assert.match(css, /top:calc.*right:calc.*bottom:calc.*left:calc/);
+  assert.match(css, /min-height:100vh/);
+});
+
+test('old screens: moving an item also works without the newer properties', () => {
+  assert.match(flatten('.a{translate:var(--x) var(--y)}'), /transform:translate\(var\(--x\), ?var\(--y\)\)/);
+});
+
+test('old screens: :where() is taken away', () => {
+  assert.equal(withoutWhere(':where(.a > :not(:last-child))'), '.a > :not(:last-child)');
+  assert.equal(withoutWhere('.x:where(.a, .b) p'), '.x:-webkit-any(.a, .b) p');
+});

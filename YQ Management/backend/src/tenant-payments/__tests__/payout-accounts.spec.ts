@@ -17,7 +17,7 @@ function setUp(account: Record<string, unknown> | null, paid: object = {}) {
         write({ data: row ? update : create }),
     },
     bookingPayment: {
-      create: async ({ data }: any) => ({ id: 'p1', ...data }),
+      create: jest.fn(async ({ data }: any) => ({ id: 'p1', ...data })),
       updateMany: jest.fn(),
     },
     visit: {
@@ -35,7 +35,7 @@ function setUp(account: Record<string, unknown> | null, paid: object = {}) {
       subaccountCode: 'ACCT_bank',
       accountName: 'Sunrise',
     }),
-    initializeTransaction: jest.fn(),
+    initializeTransaction: jest.fn(async () => ({})),
   };
   const service = new TenantPaymentsService(
     prisma as any,
@@ -43,7 +43,7 @@ function setUp(account: Record<string, unknown> | null, paid: object = {}) {
     {} as any,
     {} as any,
     paystack as any,
-    { feeFor: async () => ({ fee: 0, net: 0 }) } as any,
+    { feeFor: async () => ({ fee: 250, net: 4750 }) } as any,
     {} as any,
     {} as any,
   );
@@ -54,7 +54,8 @@ function setUp(account: Record<string, unknown> | null, paid: object = {}) {
     })),
   };
   (service as any).stripe = { paymentIntents: intents };
-  return { service, intents, account: () => row };
+  const recorded = () => prisma.bookingPayment.create.mock.calls[0][0].data;
+  return { service, intents, recorded, account: () => row };
 }
 
 const bank = {
@@ -140,5 +141,37 @@ describe('the money a price is in', () => {
     await expect(
       service.createPaymentIntent('t1', 5000, { visitId: 'v1' }),
     ).rejects.toThrow('in rand only');
+  });
+});
+
+describe('the Qmova fee', () => {
+  beforeAll(() => (process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test'));
+  const rand = {
+    service: { name: 'Check-up', basePrice: 5000, priceCurrency: 'ZAR' },
+  };
+
+  it('is not recorded on a Paystack payment, where none is taken', async () => {
+    const { service, recorded } = setUp(
+      { provider: 'paystack', accountStatus: 'ENABLED', ...PAYSTACK },
+      rand,
+    );
+    await service.createPaymentIntent('t1', 5000, { visitId: 'v1' });
+    expect(recorded()).toMatchObject({
+      platformFeeAmount: 0,
+      tenantNetAmount: 5000,
+    });
+  });
+
+  it('is taken and recorded on a Stripe payment', async () => {
+    const { service, intents, recorded } = setUp(
+      { provider: 'stripe', accountStatus: 'ENABLED', ...STRIPE },
+      rand,
+    );
+    await service.createPaymentIntent('t1', 5000, { visitId: 'v1' });
+    expect(intents.create.mock.calls[0][0].application_fee_amount).toBe(250);
+    expect(recorded()).toMatchObject({
+      platformFeeAmount: 250,
+      tenantNetAmount: 4750,
+    });
   });
 });

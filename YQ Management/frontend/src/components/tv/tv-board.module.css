@@ -289,6 +289,42 @@
   }
 }
 
+/* A TV from before 2022 cannot measure the panel, and one from before 2020
+   cannot pick the smaller of two sizes. Both get a fixed size that fits. */
+@supports not (width: 1cqw) {
+  .callText {
+    --c: calc(var(--u) * var(--fit));
+  }
+  .callNumber {
+    font-size: calc(var(--c) * var(--number));
+  }
+  /* An upright panel is narrower for its letters. */
+  @media (max-aspect-ratio: 1/1) {
+    .callNumber {
+      font-size: calc(var(--c) * var(--number) * 0.82);
+    }
+  }
+}
+@supports not (width: min(1px, 1vw)) {
+  .board {
+    --u: 1vw;
+  }
+  .tools {
+    gap: calc(var(--u) * 0.8);
+  }
+  .tool {
+    min-width: 44px;
+    min-height: calc(var(--u) * 3.6);
+    font-size: calc(var(--u) * 1.4);
+  }
+  .sectionTitle {
+    border-bottom: 1px solid var(--tv-line);
+  }
+  .alsoCalled {
+    border-top: 1px solid;
+  }
+}
+
 /* An upright screen: one column, the list takes the height that is left. */
 @media (max-aspect-ratio: 1/1) {
   .board {

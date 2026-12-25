@@ -3,11 +3,13 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { setAtPath } from '@yq/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DEFAULT_PAYMENT_TIMING } from '../../visit/payment-gate';
+import { CopilotCaller, whyCopilotWriteRefused } from '../copilot-access';
 
 export type DraftEntityType =
   | 'service'
@@ -94,6 +96,86 @@ export class DraftsService {
         status: 'PENDING',
       },
     });
+  }
+
+  /**
+   * Checks a change against the person's own rights on the normal pages.
+   * `change` is a tool's arguments, or the stored patch of a draft.
+   */
+  async whyRefused(
+    tenantId: string,
+    caller: CopilotCaller,
+    toolName: string,
+    change: Record<string, any>,
+    entityId?: string | null,
+  ): Promise<string | null> {
+    const branches: Array<string | null> = [];
+    const settings: string[] = [];
+    if (toolName === 'stage_settings_patch') {
+      for (const c of change.changes ?? change.items ?? []) {
+        settings.push(String(c.key));
+        branches.push(c.locationId ?? null);
+      }
+    } else if (toolName === 'stage_location_update') {
+      branches.push(change.locationId ?? entityId ?? null);
+    } else if (toolName === 'stage_resource_update') {
+      if (change.action === 'create' || change.patch?.locationId) {
+        branches.push(change.patch?.locationId ?? null);
+      }
+      if (change.resourceId) {
+        const resource = await this.prisma.resource.findFirst({
+          where: { id: change.resourceId, tenantId },
+          select: { locationId: true },
+        });
+        branches.push(resource?.locationId ?? null);
+      }
+    } else if (toolName === 'stage_whatsapp_template_update') {
+      branches.push(null);
+    } else {
+      const flow =
+        !change.serviceId && change.flowId
+          ? await this.prisma.serviceFlow.findFirst({
+              where: { id: change.flowId, tenantId },
+              select: { serviceId: true },
+            })
+          : null;
+      const ids: string[] =
+        change.serviceIds ??
+        [change.serviceId ?? flow?.serviceId ?? entityId].filter(Boolean);
+      const services = await this.prisma.service.findMany({
+        where: { id: { in: ids }, tenantId },
+        select: { locationId: true },
+      });
+      branches.push(...services.map((s) => s.locationId));
+      if (services.length < ids.length || ids.length === 0) branches.push(null);
+    }
+    return whyCopilotWriteRefused(caller, toolName, {
+      settings,
+      branches,
+      removes: change.action === 'delete',
+    });
+  }
+
+  private async assertMayChange(
+    tenantId: string,
+    caller: CopilotCaller,
+    draft: {
+      toolName: string;
+      proposedPatch: unknown;
+      entityId: string | null;
+    },
+  ) {
+    const refused = await this.whyRefused(
+      tenantId,
+      caller,
+      draft.toolName,
+      (draft.proposedPatch ?? {}) as Record<string, any>,
+      draft.entityId,
+    );
+    if (refused) {
+      const reason = refused.replace('Permission denied: ', '');
+      throw new ForbiddenException(reason[0].toUpperCase() + reason.slice(1));
+    }
   }
 
   async getDraft(tenantId: string, draftId: string) {
@@ -188,7 +270,12 @@ export class DraftsService {
     }
   }
 
-  async confirmDraft(tenantId: string, userId: string, draftId: string) {
+  async confirmDraft(
+    tenantId: string,
+    userId: string,
+    draftId: string,
+    caller: CopilotCaller,
+  ) {
     const draft = await this.getDraft(tenantId, draftId);
 
     if (draft.status !== 'PENDING') {
@@ -196,11 +283,26 @@ export class DraftsService {
         `Draft is already ${draft.status.toLowerCase()}`,
       );
     }
+    if (Date.now() - draft.createdAt.getTime() > DRAFT_TTL_MS) {
+      throw new BadRequestException(
+        'This suggestion is more than a day old. Ask the assistant again, so it starts from the current values.',
+      );
+    }
+    await this.assertMayChange(tenantId, caller, draft);
 
     const { entityType, entityId, proposedPatch, toolName } = draft;
     let invalidateQueryKeys: string[] = [];
 
     await this.prisma.$transaction(async (tx) => {
+      // Claimed first: two clicks at once must not raise a price twice.
+      const claimed = await tx.copilotActionDraft.updateMany({
+        where: { id: draftId, tenantId, status: 'PENDING' },
+        data: { status: 'APPLIED', appliedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        throw new BadRequestException('This suggestion was already handled.');
+      }
+
       if (
         entityType === 'settings_batch' ||
         toolName === 'stage_settings_patch'
@@ -527,11 +629,6 @@ export class DraftsService {
         invalidateQueryKeys = ['resources'];
       }
 
-      await tx.copilotActionDraft.update({
-        where: { id: draftId },
-        data: { status: 'APPLIED', appliedAt: new Date() },
-      });
-
       await tx.auditLog?.create?.({
         data: {
           tenantId,
@@ -562,8 +659,14 @@ export class DraftsService {
     };
   }
 
-  async undoDraft(tenantId: string, userId: string, draftId: string) {
+  async undoDraft(
+    tenantId: string,
+    userId: string,
+    draftId: string,
+    caller: CopilotCaller,
+  ) {
     const draft = await this.getDraft(tenantId, draftId);
+    await this.assertMayChange(tenantId, caller, draft);
 
     if (draft.status !== 'APPLIED') {
       throw new BadRequestException('Only APPLIED drafts can be undone');

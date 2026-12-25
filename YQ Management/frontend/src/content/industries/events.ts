@@ -102,7 +102,7 @@ const events: IndustryPack = {
   questions: [
     { q: "What if the venue Wi-Fi is bad?", a: "Scanning needs a connection, so plan on mobile data from the phones doing the scanning and test it at the venue beforehand." },
     { q: "Can temporary staff learn it on the day?", a: "Yes. Scanning is one screen: point the camera and read the result." },
-    { q: "Do you charge per ticket?", a: "There is no commission per ticket. Online card payments carry a small platform fee plus the card processor's fee. Each plan has a daily limit on visits, so check it against your guest count." },
+    { q: "Do you charge per ticket?", a: "There is no commission per ticket. Card payments through Stripe carry a small platform fee plus Stripe's own fee. Each plan has a daily limit on visits, so check it against your guest count." },
     { q: "Can one code cover a whole table?", a: "Yes. A booking can include accompanying guests, and meal and drink allowances grow with the party." },
     { q: "What if a guest shares a screenshot of the code?", a: "The first scan counts. The next person to show the same code is told it was already used, and your staff see when." },
     { q: "Can I use it for one event only?", a: "Yes. Plans are monthly, and the trial lets you test the whole flow with your own team first." },

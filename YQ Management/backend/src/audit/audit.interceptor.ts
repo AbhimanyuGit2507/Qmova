@@ -43,7 +43,10 @@ export class AuditInterceptor implements NestInterceptor {
     // Skip auth and audit/log endpoints to avoid noise and loops
     if (
       request.url.startsWith('/auth') ||
-      request.url.startsWith('/audit/log')
+      request.url.startsWith('/audit/log') ||
+      // Conversations with the assistant are private; what it changes is
+      // logged when somebody approves it.
+      request.url.startsWith('/copilot/chat')
     ) {
       return next.handle();
     }

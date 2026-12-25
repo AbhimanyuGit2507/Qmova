@@ -1,8 +1,23 @@
 import { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DraftsService } from '../drafts/drafts.service';
+import { checkHours } from '../../service/service-hours';
+import { isTimeZone } from 'class-validator';
 
 // ── ZOD SCHEMAS FOR TOOLS ──────────────────────────────────────────────────
+// The limits match the DTOs of the normal pages.
+
+/** An amount in whole currency units, for example 150 for R150. */
+const money = z.number().min(0).max(10_000_000);
+
+/** An amount as the person reads it, for example "R 150,00". */
+const sayMoney = (minor: number | null, currency?: string | null) =>
+  minor
+    ? new Intl.NumberFormat('en-ZA', {
+        style: 'currency',
+        currency: currency || 'ZAR',
+      }).format(minor / 100)
+    : 'Free';
 
 export const GetLocationDetailsSchema = z.object({
   locationId: z
@@ -19,13 +34,15 @@ export const StageServiceUpdateSchema = z.object({
   serviceId: z.string().describe('ID of the service to update'),
   patch: z
     .object({
-      name: z.string().optional(),
-      description: z.string().optional(),
-      basePrice: z
-        .number()
+      name: z.string().trim().min(1).max(200).optional(),
+      description: z.string().max(5000).optional(),
+      basePrice: money
         .optional()
         .describe('Base price in standard currency units (e.g. 150)'),
-      priceCurrency: z.string().optional(),
+      priceCurrency: z
+        .string()
+        .regex(/^[A-Z]{3}$/)
+        .optional(),
       paymentMode: z
         .enum([
           'NONE',
@@ -40,18 +57,24 @@ export const StageServiceUpdateSchema = z.object({
       allowOfflinePayment: z.boolean().optional(),
       expectedDuration: z
         .number()
+        .int()
+        .min(1)
+        .max(1440)
         .optional()
         .describe('Estimated service duration in minutes'),
-      bufferDuration: z.number().optional(),
-      concurrentSlots: z.number().optional(),
+      bufferDuration: z.number().int().min(0).max(1440).optional(),
+      concurrentSlots: z.number().int().min(1).max(500).optional(),
       maxOverdueMinutes: z
         .number()
+        .int()
+        .min(0)
+        .max(10_080)
         .optional()
         .describe('Overdue threshold SLA limit in minutes'),
       allowAppointments: z.boolean().optional(),
       allowProviderSelection: z.boolean().optional(),
       requireManualCheckIn: z.boolean().optional(),
-      appointmentGranularityMins: z.number().optional(),
+      appointmentGranularityMins: z.number().int().min(1).max(1440).optional(),
       useLocationHours: z.boolean().optional(),
       slaPolicyId: z.string().nullable().optional(),
     })
@@ -85,16 +108,40 @@ export const StageCatalogBatchMutationSchema = z.object({
         description: z.string().optional(),
       }),
     )
+    .min(1)
+    .max(200)
+    .refine(
+      (ops) =>
+        ops.every(
+          (op) =>
+            op.action.startsWith('price_adjust') ||
+            op.price === undefined ||
+            money.safeParse(op.price).success,
+        ),
+      'A price must be 0 or more',
+    )
+    .refine(
+      (ops) => ops.every((op) => op.action !== 'add' || op.name?.trim()),
+      'A new item needs a name',
+    )
     .describe('List of item catalog mutations to apply'),
   changeSummary: z.string().describe('Summary of the catalog modifications'),
 });
 
 export const StageBulkPricingAdjustmentSchema = z.object({
-  serviceIds: z.array(z.string()).describe('List of service IDs to adjust'),
+  serviceIds: z
+    .array(z.string())
+    .min(1)
+    .max(500)
+    .describe('List of service IDs to adjust'),
   adjustmentType: z
     .enum(['percent', 'flat'])
     .describe('Percent (e.g. 10 for +10%) or flat amount'),
-  value: z.number().describe('Value to adjust by (+10, -5, etc.)'),
+  value: z
+    .number()
+    .min(-1_000_000)
+    .max(1_000_000)
+    .describe('Value to adjust by (+10, -5, etc.)'),
   applyTo: z.enum(['base_price', 'catalog_items', 'both']).default('both'),
   changeSummary: z.string().describe('Summary of the pricing adjustment'),
 });
@@ -102,10 +149,13 @@ export const StageBulkPricingAdjustmentSchema = z.object({
 export const StageLocationUpdateSchema = z.object({
   locationId: z.string().describe('Location ID to update'),
   patch: z.object({
-    name: z.string().optional(),
-    address: z.string().optional(),
-    city: z.string().optional(),
-    timezone: z.string().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+    address: z.string().max(500).optional(),
+    city: z.string().max(200).optional(),
+    timezone: z
+      .string()
+      .refine(isTimeZone, 'Use a time zone name such as Africa/Johannesburg')
+      .optional(),
     checkinRadiusMeters: z.number().min(0).max(50000).optional(),
     businessHours: z.any().optional(),
     exceptionDates: z.any().optional(),
@@ -194,6 +244,9 @@ export const StageResourceUpdateSchema = z.object({
     .default({}),
   changeSummary: z.string().describe('Summary of resource update'),
 });
+
+const NOTHING_TO_CHANGE =
+  'None of the given fields can be changed here, so nothing was prepared. Tell the user, and point them to the matching page.';
 
 // ── TOOL EXECUTORS ─────────────────────────────────────────────────────────
 
@@ -319,8 +372,11 @@ export class OperationsTools {
           diffSummary.push({
             field: 'basePrice',
             humanLabel: 'Base Service Price',
-            before: current.basePrice ? `R${current.basePrice / 100}` : 'Free',
-            after: cents ? `R${cents / 100}` : 'Free',
+            before: sayMoney(current.basePrice, current.priceCurrency),
+            after: sayMoney(
+              cents,
+              args.patch.priceCurrency ?? current.priceCurrency,
+            ),
           });
         } else {
           beforeSnapshot[key] = (current as any)[key];
@@ -333,6 +389,14 @@ export class OperationsTools {
           });
         }
       }
+    }
+
+    if (diffSummary.length === 0) return { error: NOTHING_TO_CHANGE };
+    if (args.patch.slaPolicyId) {
+      const owned = await this.prisma.slaPolicy.count({
+        where: { id: args.patch.slaPolicyId, tenantId },
+      });
+      if (!owned) return { error: 'That waiting-time rule does not exist.' };
     }
 
     // Impact analysis: check active visits today & upcoming appointments (tenant-scoped)
@@ -472,6 +536,8 @@ export class OperationsTools {
       return { error: `Location ${args.locationId} not found` };
     }
 
+    checkHours(args.patch.businessHours);
+
     const beforeSnapshot: any = {};
     const diffSummary: any[] = [];
 
@@ -486,6 +552,7 @@ export class OperationsTools {
         });
       }
     }
+    if (diffSummary.length === 0) return { error: NOTHING_TO_CHANGE };
 
     const draft = await this.draftsService.createDraft({
       tenantId,

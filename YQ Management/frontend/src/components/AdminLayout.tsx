@@ -996,6 +996,7 @@ export default function AdminLayout({
                   teamChatOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
                 title="Staff & Manager Team Chat"
+                aria-label="Team Chat"
               >
                 <MessageSquare className="size-3.5 text-primary" strokeWidth={1.75} />
                 <span className="hidden md:inline">Team Chat</span>
@@ -1018,6 +1019,7 @@ export default function AdminLayout({
                   toggleCopilot();
                 }}
                 aria-expanded={isCopilotOpen}
+                aria-label="Copilot"
                 className={cn(
                   isCopilotOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
