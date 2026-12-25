@@ -1,8 +1,7 @@
 import type { EstimatorField } from "./types";
 
 /**
- * Fee wording, pending the owner's decision (D1 in
- * docs/PUBLIC_SITE_AUDIT_AND_REWORK_PLAN.md). Kept in one place so it can be
+ * Fee wording, pending the owner's decision. Kept in one place so it can be
  * changed once. It states no percentage until the owner confirms one.
  */
 export const FEE_ANSWER =

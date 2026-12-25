@@ -58,7 +58,5 @@ Hosted on Ubuntu VPS with Docker Compose (`docker-compose.production.yml`) + Cad
 
 - [Pitch & Product Blueprint](docs/QMOVA_PITCH_AND_PRODUCT_BLUEPRINT.md)
 - [VC Pitch Package](docs/pitch/QMOVA_VC_PITCH_PACKAGE.md)
-- [Public Pages Theme Audit & Plan](docs/PUBLIC_PAGES_THEME_AUDIT_AND_PLAN.md)
-- [Onboarding Audit & 10/10 Upgrade Plan](docs/ONBOARDING_AUDIT_AND_PLAN.md)
 - [Production Operations](docs/production.md)
 
