@@ -49,11 +49,7 @@ Husky + lint-staged run each package's lint on commit.
 
 ## Reference docs
 
-- Audit baseline (commit 9b4c2144, 2026-12-14): @docs/qmova-full-audit/audit-data.md — schema/RBAC/Journey/Settings findings. Re-verify against code before fixing; some items are already fixed (e.g. the ZAR <R8 OTP bypass).
-- Customer UI scorecard + Wave 1–4 plan: @docs/CUSTOMER_UI_AUDIT_AND_UPGRADE_PLAN.md (frontend waves done; backend security recs tracked in Workstream A).
-- docs/qmova-full-audit/ is untracked; the 50 MB PDF must stay out of git.
-
-`docs/production.md` (VPS, Docker, Caddy, deploy), `docs/PRODUCT_SPEC.md`, `docs/billing-architecture.md`. The many top-level audit, report and `scratch/` files are historical notes, not sources of truth.
+`docs/production.md` (VPS, Docker, Caddy, deploy), `docs/PRODUCT_SPEC.md`, `docs/billing-architecture.md`. Old audit reports were removed; they are in git history. `scratch/` files are not sources of truth.
 
 ## Autonomy Rule
 - Execute end-to-end without pausing to ask for permission or presenting A/B choices.

@@ -1,0 +1,2 @@
+# Installed packages are never committed.
+node_modules/
