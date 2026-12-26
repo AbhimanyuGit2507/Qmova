@@ -158,6 +158,25 @@ type Tx = Pick<
   'visit' | 'appointment' | 'blockOff' | '$executeRaw'
 >;
 
+/** Takes a row lock; one that cannot be had in time reads as "busy". */
+async function hold(lock: () => Promise<unknown>): Promise<void> {
+  try {
+    await lock();
+  } catch (e: any) {
+    if (
+      e?.code === '55P03' ||
+      e?.meta?.code === '55P03' ||
+      /lock timeout|55P03/i.test(String(e?.message))
+    ) {
+      throw new ServiceUnavailableException({
+        code: 'BOOKING_BUSY',
+        message: 'Booking is busy right now. Please try again.',
+      });
+    }
+    throw e;
+  }
+}
+
 /**
  * Locks the service row for the rest of the transaction and throws if the
  * slot [start, start + total) is already at capacity. Call inside the same
@@ -185,21 +204,10 @@ export async function claimSlot(
   // Never wait on the service row forever: a stuck holder must surface as a
   // clean 503 (BOOKING_BUSY), not a hung request that drains the pool.
   await tx.$executeRaw`SET LOCAL lock_timeout = '8s'`;
-  try {
-    await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
-  } catch (e: any) {
-    if (
-      e?.code === '55P03' ||
-      e?.meta?.code === '55P03' ||
-      /lock timeout|55P03/i.test(String(e?.message))
-    ) {
-      throw new ServiceUnavailableException({
-        code: 'BOOKING_BUSY',
-        message: 'Booking is busy right now. Please try again.',
-      });
-    }
-    throw e;
-  }
+  await hold(
+    () =>
+      tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`,
+  );
 
   const bufferMs = (service.bufferDuration || 0) * MIN;
   const end = new Date(
@@ -236,6 +244,12 @@ export async function claimSlot(
 
   // If a specific practitioner/staff was selected, verify they are free too
   if (opts.staffId) {
+    // Another service locks its own row, not ours: hold the person as well.
+    const { staffId } = opts;
+    await hold(
+      () =>
+        tx.$executeRaw`SELECT 1 FROM "Staff" WHERE id = ${staffId} FOR NO KEY UPDATE`,
+    );
     const busy = await takenTimes(
       tx,
       { staffId: opts.staffId },

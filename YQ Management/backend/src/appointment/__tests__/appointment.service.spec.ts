@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppointmentService } from '../appointment.service';
 import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RealtimeBus } from '../../events/realtime.bus';
 import { DomainEvents } from '../../events/domain-events';
@@ -33,9 +33,20 @@ describe('AppointmentService', () => {
       findUnique: jest
         .fn()
         .mockResolvedValue({ id: 's1', name: 'Consult', concurrentSlots: 1 }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
-    staff: { findFirst: owned() },
-    resource: { findFirst: owned() },
+    staff: {
+      findFirst: owned(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    resource: {
+      findFirst: owned(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    blockOff: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     visit: {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
@@ -81,6 +92,115 @@ describe('AppointmentService', () => {
   afterEach(() => {
     bus.removeAllListeners();
     jest.clearAllMocks();
+  });
+
+  describe('schedule view', () => {
+    const view = (user: object, start?: string, end?: string) =>
+      service.getScheduleView(
+        { tenantId: 't1', role: 'MANAGER', ...user },
+        '2026-12-26',
+        start,
+        end,
+      );
+    const read = (model: string) =>
+      mockPrismaService[model].findMany.mock.calls.at(-1)[0].where;
+
+    it('keeps to the branches and services of the person looking', async () => {
+      await view({ allowedLocationIds: ['b1'], allowedServiceIds: ['s1'] });
+      for (const model of ['appointment', 'visit', 'blockOff'])
+        expect(read(model).locationId).toEqual({ in: ['b1'] });
+      expect(read('appointment').serviceId).toEqual({ in: ['s1'] });
+      expect(read('visit').serviceId).toEqual({ in: ['s1'] });
+    });
+
+    it('shows an owner everything', async () => {
+      await view({ role: 'OWNER' });
+      for (const model of ['appointment', 'visit', 'blockOff'])
+        expect(read(model).locationId).toBeUndefined();
+    });
+
+    it('brings the people and spaces the calendar has columns for', async () => {
+      mockPrismaService.staff.findMany.mockResolvedValueOnce([{ id: 'p1' }]);
+      mockPrismaService.resource.findMany.mockResolvedValueOnce([{ id: 'r1' }]);
+      const res = await view({ role: 'OWNER' });
+      expect(res.staff).toEqual([{ id: 'p1' }]);
+      expect(res.resources).toEqual([{ id: 'r1' }]);
+      const asked = mockPrismaService.staff.findMany.mock.calls.at(-1)[0];
+      expect(Object.keys(asked.select).sort()).toEqual(
+        ['color', 'id', 'locationId', 'name', 'services', 'title'].sort(),
+      );
+    });
+
+    it('refuses a span that is not a date range or is too long', async () => {
+      await expect(view({}, 'nonsense', 'x')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        view({}, '2026-01-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('times and people', () => {
+    const booking = (x: object = {}) =>
+      ({
+        tenantId: 't1',
+        locationId: 'l1',
+        serviceId: 's1',
+        staffId: 'p1',
+        scheduledStart: new Date('2027-01-05T10:00:00Z'),
+        scheduledEnd: new Date('2027-01-05T10:30:00Z'),
+        ...x,
+      }) as any;
+    beforeEach(() => {
+      mockPrismaService.tenant.findUnique.mockResolvedValue({});
+      mockPrismaService.appointment.findFirst.mockResolvedValue(null);
+      mockPrismaService.appointment.create.mockResolvedValue({ id: 'a' });
+    });
+
+    it('refuses a booking that ends before it starts', async () => {
+      await expect(
+        service.create(
+          booking({ scheduledEnd: new Date('2027-01-05T09:00:00Z') }),
+        ),
+      ).rejects.toThrow('The end time must be after the start time.');
+      expect(mockPrismaService.appointment.create).not.toHaveBeenCalled();
+    });
+
+    it('a declined request does not keep the provider busy', async () => {
+      await service.create(booking());
+      const { status } =
+        mockPrismaService.appointment.findFirst.mock.calls.at(-1)[0].where;
+      expect(status.notIn).toContain('REJECTED');
+    });
+
+    it('holds the provider while booking, so two services cannot take them at once', async () => {
+      await service.create(booking());
+      const locked = mockPrismaService.$executeRaw.mock.calls.map((c: any) =>
+        c[0].join('?'),
+      );
+      expect(locked.some((q: string) => q.includes('"Staff"'))).toBe(true);
+    });
+
+    it('tells every open calendar when a booking moves', async () => {
+      const before = { ...booking(), id: 'a', status: 'CONFIRMED' };
+      mockPrismaService.appointment.findFirst
+        .mockResolvedValueOnce(before)
+        .mockResolvedValue(null);
+      mockPrismaService.appointment.update.mockResolvedValue({
+        ...before,
+        scheduledStart: new Date('2027-01-05T12:00:00Z'),
+      });
+      await service.update('a', 't1', {
+        scheduledStart: new Date('2027-01-05T12:00:00Z'),
+        scheduledEnd: new Date('2027-01-05T12:30:00Z'),
+      });
+      expect(realtime.broadcastTenantUpdate).toHaveBeenCalledWith(
+        't1',
+        'APPOINTMENT_UPDATED',
+        { appointmentId: 'a', locationId: 'l1' },
+      );
+    });
   });
 
   describe('create', () => {

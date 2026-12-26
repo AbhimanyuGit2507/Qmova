@@ -1,3 +1,4 @@
+import { OmitType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -289,7 +290,14 @@ export class CreateSeriesDto extends RecurrenceDto {
 }
 
 /** Same shape as creating, without writing anything. */
-export class PreviewSeriesDto extends CreateSeriesDto {}
+export class PreviewSeriesDto extends OmitType(CreateSeriesDto, [
+  'customerId',
+]) {
+  /** Dates can be looked at before anyone is saved. */
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+}
 
 export class CancelSeriesRestDto {
   /** Cancel this appointment and every later one in the series. */

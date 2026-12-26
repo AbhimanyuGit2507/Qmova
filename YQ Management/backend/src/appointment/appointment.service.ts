@@ -10,7 +10,10 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTenantOwns } from '../common/tenant-ownership';
-import { claimSlot } from '../booking/slot-capacity';
+import {
+  APPOINTMENT_STATUSES_FREEING_SLOT,
+  claimSlot,
+} from '../booking/slot-capacity';
 import { findOrCreatePerson } from '../customer/same-person';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
@@ -20,7 +23,10 @@ import { VisitSource } from '@prisma/client';
 import { BOOKING_TX } from '../common/tx-options';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { BookingVisitService, UPCOMING_VISIT } from './booking-visit.service';
-import { scopeWhere } from '../membership/branch-scope.util';
+import {
+  type BranchScopedUser,
+  scopeWhere,
+} from '../membership/branch-scope.util';
 import {
   AppointmentClosedEvent,
   AppointmentCreatedEvent,
@@ -33,6 +39,14 @@ import {
 /** Bookings that are going ahead. */
 const goingAhead = (status: string) =>
   ['SCHEDULED', 'CONFIRMED'].includes(status);
+
+/** The longest stretch a calendar asks for at once: a month with its edges. */
+const LONGEST_VIEW_DAYS = 62;
+
+function assertEndsAfterStart(start: Date | string, end: Date | string) {
+  if (new Date(end).getTime() <= new Date(start).getTime())
+    throw new BadRequestException('The end time must be after the start time.');
+}
 
 /** An online booking is not on the schedule until it is paid for. */
 const NOT_AWAITING_PAYMENT = {
@@ -63,12 +77,14 @@ export class AppointmentService {
     const scheduledStart = new Date(createAppointmentDto.scheduledStart);
     const scheduledEnd = new Date(createAppointmentDto.scheduledEnd);
 
+    assertEndsAfterStart(scheduledStart, scheduledEnd);
+
     // Basic Availability Engine Check (Prevent double booking for same staff at same time)
     if (createAppointmentDto.staffId) {
       const conflict = await this.prisma.appointment.findFirst({
         where: {
           staffId: createAppointmentDto.staffId,
-          status: { notIn: ['CANCELLED', 'NO_SHOW', 'MISSED'] },
+          status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
           OR: [
             {
               scheduledStart: { lt: scheduledEnd },
@@ -161,6 +177,7 @@ export class AppointmentService {
         await claimSlot(tx, service, scheduledStart, {
           end: scheduledEnd,
           locationId: appointmentData.locationId,
+          staffId: appointmentData.staffId,
         });
       }
       const created = await tx.appointment.create({
@@ -199,6 +216,8 @@ export class AppointmentService {
         locationId: appointment.locationId,
         serviceName: appointment.service?.name,
         scheduledStart: appointment.scheduledStart,
+        // The later dates of a series: calendars redraw, nobody is told again.
+        quiet: !!opts.suppressNotification,
       },
     );
 
@@ -374,12 +393,20 @@ export class AppointmentService {
       updateAppointmentDto.scheduledEnd || existing.scheduledEnd;
     const status = updateAppointmentDto.status || existing.status;
 
-    if (staffId && !['CANCELLED', 'NO_SHOW', 'MISSED'].includes(status)) {
+    if (
+      updateAppointmentDto.scheduledStart ||
+      updateAppointmentDto.scheduledEnd
+    )
+      assertEndsAfterStart(scheduledStart, scheduledEnd);
+
+    const freesSlot = (s: string) =>
+      (APPOINTMENT_STATUSES_FREEING_SLOT as readonly string[]).includes(s);
+    if (staffId && !freesSlot(status)) {
       const conflict = await this.prisma.appointment.findFirst({
         where: {
           id: { not: id },
           staffId: staffId,
-          status: { notIn: ['CANCELLED', 'NO_SHOW', 'MISSED'] },
+          status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
           OR: [
             {
               scheduledStart: { lt: scheduledEnd },
@@ -471,6 +498,7 @@ export class AppointmentService {
               end: new Date(changes.scheduledEnd ?? existing.scheduledEnd),
               excludeAppointmentId: id,
               locationId: existing.locationId,
+              staffId,
             },
           );
         }
@@ -611,6 +639,11 @@ export class AppointmentService {
       );
     }
 
+    this.realtime.broadcastTenantUpdate(tenantId, 'APPOINTMENT_UPDATED', {
+      appointmentId: id,
+      locationId: updated.locationId,
+    });
+
     // The calendar listener decides between push and removal from the final status.
     this.events.emit(
       DomainEvents.AppointmentUpdated,
@@ -640,6 +673,11 @@ export class AppointmentService {
       where: { id },
     });
 
+    this.realtime.broadcastTenantUpdate(tenantId, 'APPOINTMENT_UPDATED', {
+      appointmentId: id,
+      locationId: appointment.locationId,
+    });
+
     this.events.emit(
       DomainEvents.AppointmentDeleted,
       new AppointmentDeletedEvent(
@@ -655,11 +693,12 @@ export class AppointmentService {
   }
 
   /**
-   * Unified schedule view for the timeline calendar.
-   * Returns appointments, walk-in visits, avg durations, and gap analysis for a given date.
+   * Everything the calendar draws for a day, a week or a month: bookings,
+   * visits, blocked times, and the people and spaces that get a column. Only
+   * for the branches and services the person looking may see.
    */
   async getScheduleView(
-    tenantId: string,
+    user: BranchScopedUser & { tenantId: string },
     date: string,
     start?: string,
     end?: string,
@@ -669,12 +708,34 @@ export class AppointmentService {
       ? new Date(start)
       : new Date(`${date}T00:00:00.000Z`);
     const dayEnd = end ? new Date(end) : new Date(`${date}T23:59:59.999Z`);
+    const days = (dayEnd.getTime() - dayStart.getTime()) / 86_400_000;
+    if (!(days >= 0 && days <= LONGEST_VIEW_DAYS))
+      throw new BadRequestException('Choose a shorter range of dates.');
+
+    const { tenantId } = user;
+    const branch = scopeWhere(user, {
+      tenantId,
+      ...(locationId ? { locationId } : {}),
+    });
+    const limited = ['STAFF', 'MANAGER'].includes(user.role ?? '')
+      ? user.allowedServiceIds
+      : undefined;
+    const seen = {
+      ...branch,
+      ...(limited?.length ? { serviceId: { in: limited } } : {}),
+    };
+    // Someone, or a space, without a branch belongs to all of them.
+    const here = {
+      tenantId,
+      ...(branch.locationId
+        ? { OR: [{ locationId: branch.locationId }, { locationId: null }] }
+        : {}),
+    };
 
     // Fetch all appointments for the day
     const appointments = await this.prisma.appointment.findMany({
       where: {
-        tenantId,
-        ...(locationId ? { locationId } : {}),
+        ...seen,
         scheduledStart: { gte: dayStart, lte: dayEnd },
         ...NOT_AWAITING_PAYMENT,
       },
@@ -693,8 +754,7 @@ export class AppointmentService {
     // Fetch all visits for the day (walkins + scheduled appointments)
     const visits = await this.prisma.visit.findMany({
       where: {
-        tenantId,
-        ...(locationId ? { locationId } : {}),
+        ...seen,
         currentState: { notIn: ['NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT'] },
         OR: [
           { scheduledTime: { gte: dayStart, lte: dayEnd } },
@@ -724,12 +784,31 @@ export class AppointmentService {
     // Fetch block-offs (scheduled breaks and downtime) for the day
     const blockOffs = await this.prisma.blockOff.findMany({
       where: {
-        tenantId,
-        ...(locationId ? { locationId } : {}),
+        ...branch,
         startTime: { lte: dayEnd },
         endTime: { gte: dayStart },
       },
     });
+
+    const [staff, resources] = await Promise.all([
+      this.prisma.staff.findMany({
+        where: { ...here, status: 'ACTIVE' },
+        select: {
+          id: true,
+          name: true,
+          title: true,
+          color: true,
+          locationId: true,
+          services: { select: { id: true } },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.resource.findMany({
+        where: here,
+        select: { id: true, name: true, type: true, locationId: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
     // Build per-service gap and idle analysis
     const serviceStats = services.map((svc) => {
@@ -779,6 +858,8 @@ export class AppointmentService {
       services,
       serviceStats,
       blockOffs,
+      staff,
+      resources,
     };
   }
 

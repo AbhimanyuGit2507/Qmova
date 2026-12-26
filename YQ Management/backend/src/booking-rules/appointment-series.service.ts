@@ -33,6 +33,11 @@ export interface SeriesInput {
   notes?: string;
 }
 
+/** Looking at the dates needs no customer yet. */
+export type SeriesDates = Omit<SeriesInput, 'customerId'> & {
+  customerId?: string;
+};
+
 /** Appointment statuses that can still be cancelled as part of a series. */
 const CANCELLABLE_STATUSES = [
   'SCHEDULED',
@@ -71,7 +76,7 @@ export class AppointmentSeriesService {
   ) {}
 
   /** Validates the request and expands it into concrete start/end times. */
-  private async plan(tenantId: string, input: SeriesInput) {
+  private async plan(tenantId: string, input: SeriesDates) {
     const [service, location] = await Promise.all([
       this.prisma.service.findFirst({
         where: { id: input.serviceId, tenantId },
@@ -150,7 +155,7 @@ export class AppointmentSeriesService {
   }
 
   /** What a series would look like, and which dates look taken. Writes nothing. */
-  async preview(tenantId: string, input: SeriesInput) {
+  async preview(tenantId: string, input: SeriesDates) {
     const plan = await this.plan(tenantId, input);
     const occurrences = [];
     for (const o of plan.occurrences) {

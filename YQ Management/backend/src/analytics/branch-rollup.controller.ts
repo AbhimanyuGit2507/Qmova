@@ -48,7 +48,12 @@ export class BranchRollupController {
     @Query('endDate') endDate?: string,
     @Query('locationIds') locationIds?: string,
   ) {
-    if (this.subscriptionService && req.user?.tenantId) {
+    // The page opens this for a super admin on any plan, so answer it too.
+    if (
+      this.subscriptionService &&
+      req.user?.tenantId &&
+      req.user.role !== Role.SUPER_ADMIN
+    ) {
       await this.subscriptionService.requireFeature(
         req.user.tenantId,
         'crossBranchAnalytics',
