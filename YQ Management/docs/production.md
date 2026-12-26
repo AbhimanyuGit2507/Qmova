@@ -113,7 +113,14 @@ ssh -L 8080:$IP:8080 root@SERVER
 | site or API down, certificate expiring | `.github/workflows/uptime.yml`, every 30 minutes, opens a GitHub issue |
 | delayed updates, failed jobs, late or failed backups | the backend, every 5 minutes, to `ALERT_EMAIL` and `ALERT_WEBHOOK_URL` |
 | numbers for a dashboard | `GET /health/metrics` with `Authorization: Bearer $METRICS_TOKEN` |
+| masked logs and failed outbox events, read-only | `GET /health/logs` and `GET /health/outbox` with `Authorization: Bearer $DIAGNOSTICS_TOKEN` |
 | code errors | Sentry, when `SENTRY_DSN` is set |
+
+`/health/logs` takes `level` (default `warn`), `since`, `context`, `contains` and
+`limit`, and shows one backend since its last deploy (`server` says which; ask again
+for the other). Contact details, tokens and full ids are masked, but a name in a
+message is not recognised, so treat the token like a password. To switch it off,
+remove it from `.env` and run `scripts/rolling-deploy.sh restart`.
 
 GitHub may delay its checks. For minute-by-minute checks point an external monitor
 at `https://api.<domain>/health/ready` and the site.

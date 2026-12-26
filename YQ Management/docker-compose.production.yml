@@ -136,6 +136,8 @@ x-backend: &backend-base
     - LEGACY_ENCRYPTION_SECRETS=${LEGACY_ENCRYPTION_SECRETS:-}
     # Monitoring: /health/metrics needs the token; alerts go to these places.
     - METRICS_TOKEN=${METRICS_TOKEN:-}
+    # /health/logs and /health/outbox for support; closed while this is empty.
+    - DIAGNOSTICS_TOKEN=${DIAGNOSTICS_TOKEN:-}
     - ALERT_EMAIL=${ALERT_EMAIL:-}
     - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-}
     - OPS_STATUS_DIR=/ops-status
