@@ -393,7 +393,12 @@ export class WhatsappEvolutionClient {
         url: webhookUrl,
         byEvents: false,
         base64: true,
-        events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'MESSAGES_UPDATE'],
+        events: [
+          'MESSAGES_UPSERT',
+          'CONNECTION_UPDATE',
+          'MESSAGES_UPDATE',
+          'QRCODE_UPDATED',
+        ],
       },
     });
 

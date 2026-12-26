@@ -56,11 +56,12 @@ export function useWhatsapp() {
 
   const connectMutation = useMutation({
     mutationFn: () =>
-      fetchApi<WhatsappStatus>('/whatsapp/connect', {
-        method: 'POST',
-        body: JSON.stringify({ forceRefresh: true }),
-      }),
-    onSuccess: refresh,
+      fetchApi<WhatsappStatus>('/whatsapp/connect', { method: 'POST' }),
+    onSuccess: (link) => {
+      // Show the code at once; the status keeps it up to date from here.
+      qc.setQueryData<WhatsappStatus>(STATUS_KEY, (old) => ({ ...old, state: link?.state, qr: link?.qr }));
+      refresh();
+    },
   });
 
   const disconnectMutation = useMutation({
