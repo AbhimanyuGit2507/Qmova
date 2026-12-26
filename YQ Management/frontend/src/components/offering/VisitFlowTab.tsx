@@ -1,14 +1,16 @@
 import * as React from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowDown, ArrowUp, Bell, BookOpen, Clock, GitBranch, List, MapPin, Pencil, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useBusinessType } from '@/hooks/useIndustry';
+import { recommendStages, type StageCatalogIndustry } from '@/lib/recommended-stages';
 import { Badge, Button } from '@/components/ui';
 import { FlowBuilder } from '@/components/settings/FlowBuilder';
 import { StageInspector } from '@/components/journeys/StageInspector';
 import { EdgeInspector, type EdgeForm } from '@/components/journeys/EdgeInspector';
-import { ApplyTemplateDialog, type BlueprintIndustry, type StageTemplate } from '@/components/journeys/JourneyDialogs';
+import { ApplyTemplateDialog, type StageTemplate } from '@/components/journeys/JourneyDialogs';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
   STAGE_TYPE_OPTIONS,
@@ -94,11 +96,12 @@ export function VisitFlowTab({
     queryFn: async () => (await fetchApi('/service-flows/templates/list')) ?? [],
     enabled: templateOpen,
   });
-  const { data: catalog = [] } = useQuery<BlueprintIndustry[]>({
+  const catalogQuery = useQuery<StageCatalogIndustry[]>({
     queryKey: ['business-catalog'],
     queryFn: async () => (await fetchApi('/onboarding/business-catalog')) ?? [],
     enabled: templateOpen,
   });
+  const catalog = catalogQuery.data ?? [];
 
   const editingStep = editing && editing !== 'new' ? steps.find((s) => s.id === editing) ?? null : null;
   const errors = attempted ? validateStageDraft(stage).errors : {};
@@ -482,11 +485,18 @@ export function VisitFlowTab({
 
       <ApplyTemplateDialog
         open={templateOpen}
-        loading={templatesQuery.isLoading}
+        loading={templatesQuery.isLoading || catalogQuery.isLoading}
         catalog={catalog}
         templates={templatesQuery.data ?? []}
-        suggestedKey={
-          catalog.flatMap((i) => i.subTypes).find((s) => s.key === businessType)?.flowTemplateKey
+        recommended={recommendStages({ businessType, serviceName, catalog, templates: templatesQuery.data ?? [] })}
+        hint={
+          <>
+            Want a recommendation?{' '}
+            <Link href="/dashboard/settings/workspace" className="font-semibold text-primary underline">
+              Set your business type
+            </Link>{' '}
+            and the best match shows here first.
+          </>
         }
         replaces={middle.length > 0}
         applying={applyingTemplate}
