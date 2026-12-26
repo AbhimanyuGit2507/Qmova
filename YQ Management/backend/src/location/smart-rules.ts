@@ -72,17 +72,23 @@ export const TOO_LATE_TODAY =
 export interface Ahead {
   waiting: number;
   wait: number;
+  /** How many of the team can help them. */
+  team: number;
 }
 
 type Pace = { expectedDuration: number; concurrentSlots: number };
 
 /**
  * The shortest the wait is likely to be. The line itself only knows who is
- * being helped now; the service knows how many it can help at once. Turning
- * people away must go by the better of the two.
+ * being helped now, which is nobody when the doors open; the team and the
+ * service know how many can be helped at once. Turning people away must go by
+ * the best of these.
  */
-export function shortestWait(service: Pace, { waiting, wait }: Ahead): number {
-  const atOnce = Math.max(1, service.concurrentSlots || 1);
+export function shortestWait(
+  service: Pace,
+  { waiting, wait, team }: Ahead,
+): number {
+  const atOnce = Math.max(1, team, service.concurrentSlots || 1);
   const minutes = Math.max(1, service.expectedDuration || 15);
   return Math.min(wait, Math.ceil(waiting / atOnce) * minutes);
 }

@@ -20,7 +20,11 @@ describe('Smart Rule: stop walk-ins when the wait runs past closing', () => {
     },
   });
   /** People waiting, half an hour each. */
-  const line = (waiting: number) => ({ waiting, wait: waiting * 30 });
+  const line = (waiting: number) => ({
+    waiting,
+    wait: waiting * 30,
+    team: 1,
+  });
   const off = { stopWalkInsPastClosing: false };
 
   beforeAll(() => {
@@ -58,7 +62,10 @@ describe('Smart Rule: stop walk-ins when the wait runs past closing', () => {
         visitSteps: [],
       }));
     const findMany = jest.fn();
-    intake.prisma = { visit: { findMany } };
+    intake.prisma = {
+      visit: { findMany },
+      staff: { findMany: () => Promise.resolve([]) },
+    };
     findMany.mockResolvedValueOnce(waiting(2)).mockResolvedValueOnce([]);
     await expect(
       intake.assertWalkInBeforeClose(service(null), 'q1'),

@@ -79,9 +79,11 @@ describe('smart rules', () => {
   it('goes by the better of the two guesses at the wait', () => {
     const pace = { expectedDuration: 20, concurrentSlots: 2 };
     // Two at once: 6 people are 3 rounds of 20 minutes.
-    expect(shortestWait(pace, { waiting: 6, wait: 120 })).toBe(60);
+    expect(shortestWait(pace, { waiting: 6, wait: 120, team: 1 })).toBe(60);
     // Today goes faster than planned.
-    expect(shortestWait(pace, { waiting: 6, wait: 35 })).toBe(35);
-    expect(shortestWait(pace, { waiting: 0, wait: 0 })).toBe(0);
+    expect(shortestWait(pace, { waiting: 6, wait: 35, team: 1 })).toBe(35);
+    expect(shortestWait(pace, { waiting: 0, wait: 0, team: 1 })).toBe(0);
+    // Three people on the team can each take one.
+    expect(shortestWait(pace, { waiting: 6, wait: 120, team: 3 })).toBe(40);
   });
 });

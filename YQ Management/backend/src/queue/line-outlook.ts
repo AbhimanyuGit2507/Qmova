@@ -62,7 +62,11 @@ export async function lineOutlooks(
     const late = longest
       ? line.waiting.filter((v) => {
           const { waitingAhead, waitMinutes } = placeIn(line, v);
-          const ahead = { waiting: waitingAhead, wait: waitMinutes };
+          const ahead = {
+            waiting: waitingAhead,
+            wait: waitMinutes,
+            team: line.team,
+          };
           return services.every(
             (s) => shortestWait(s.service, ahead) >= s.today!.left,
           );

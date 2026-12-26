@@ -24,7 +24,7 @@ const queue = (more: object = {}) => ({
   services: [service],
   ...more,
 });
-const db = (waiting: number) => {
+const db = (waiting: number, team = 1) => {
   const people = Array.from({ length: waiting }, (_, i) => ({
     id: `v${i}`,
     queueId: 'q1',
@@ -39,6 +39,13 @@ const db = (waiting: number) => {
       findMany: jest.fn(({ where }: any) =>
         Promise.resolve(where.currentState === 'COMPLETED' ? [] : people),
       ),
+    },
+    staff: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue(
+          Array.from({ length: team }, () => ({ skills: [], services: [] })),
+        ),
     },
   } as any;
 };
@@ -64,6 +71,15 @@ describe('what the team is told about a line', () => {
       '6 waiting, about 1 hr 30 min. You close at 17:00, so the last 2 may not be helped today.',
     );
     expect(line.stopped).toBe(true);
+  });
+
+  it('counts the whole team, also before anybody is being helped', async () => {
+    // Three people: 6 waiting are two rounds of 15 minutes.
+    const [line] = await lineOutlooks(db(6, 3), [queue()], now);
+    expect(line).toMatchObject({ late: 0, warning: null, stopped: false });
+    expect((await lineOutlooks(db(12, 3), [queue()], now))[0].stopped).toBe(
+      true,
+    );
   });
 
   it('warns the same when the branch lets customers keep joining', async () => {

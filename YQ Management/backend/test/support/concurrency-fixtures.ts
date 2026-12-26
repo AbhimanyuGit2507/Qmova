@@ -56,6 +56,8 @@ export async function seedConcurrencyTenant(
       tenantId,
       name: 'Main',
       timezone: 'UTC',
+      // Fifty people at once must fit at any hour of the day.
+      smartRules: { stopWalkInsPastClosing: false },
       businessHours: Object.fromEntries(
         ALL_DAYS.map((d) => [d, { start: '00:00', end: '23:59' }]),
       ),
