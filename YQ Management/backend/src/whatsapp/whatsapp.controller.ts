@@ -87,17 +87,14 @@ export class WhatsappController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-integrations')
   @Post('connect')
-  async connect(
-    @Req() req: AuthenticatedRequest,
-    @Body() body?: { forceRefresh?: boolean },
-  ) {
+  async connect(@Req() req: AuthenticatedRequest) {
     const targetId =
       req.user.tenantId ||
       (req.user as any).tenantId ||
       (req.user as any).userId;
 
     await this.checkWhatsappFeature(req.user.tenantId);
-    return this.whatsappService.connect(targetId, body?.forceRefresh);
+    return this.whatsappService.connect(targetId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)

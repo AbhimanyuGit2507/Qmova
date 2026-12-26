@@ -154,6 +154,22 @@ export class WhatsappService implements OnModuleInit {
     await this.connection.syncAllInstances();
   }
 
+  /** Puts the code to scan on the owner's screen, or takes it off. */
+  private async showQr(instanceName: string, qr: string | null) {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { whatsappInstanceId: instanceName },
+      select: { id: true },
+    });
+    if (!tenant) return;
+    if (qr) await this.connection.saveQr(tenant.id, qr);
+    else await this.connection.clearQr(tenant.id);
+    this.realtime.broadcastTenantUpdate(
+      tenant.id,
+      'whatsapp_connection_update',
+      { instanceName, state: 'connecting', qr },
+    );
+  }
+
   async handleWebhook(instanceName: string, payload: any) {
     this.logger.debug(
       `Webhook received for ${instanceName}: event=${payload?.event}`,
@@ -176,59 +192,16 @@ export class WhatsappService implements OnModuleInit {
     }
 
     try {
-      if (payload?.event === 'connection.update' && payload?.data) {
-        // Save rotated QR code to Redis if present
-        if (payload.data.qr || payload.data.base64) {
-          try {
-            const tenant = await this.prisma.tenant.findFirst({
-              where: { whatsappInstanceId: instanceName },
-            });
-            if (tenant) {
-              const connectRaw = {
-                base64: payload.data.base64,
-                code: payload.data.qr,
-              };
-              await this.redisService.client.set(
-                `whatsapp:debug:${tenant.id}:connectRaw`,
-                JSON.stringify(connectRaw),
-                'EX',
-                300,
-              );
+      if (payload?.event === 'qrcode.updated') {
+        const qr = this.evo.extractQr(payload.data?.qrcode);
+        if (qr) await this.showQr(instanceName, qr);
+        return { success: true };
+      }
 
-              // Broadcast the QR update instantly to the frontend via WebSockets
-              const qr = payload.data.base64 || payload.data.qr;
-              const qrType = payload.data.base64 ? 'base64' : 'text';
-              this.realtime.broadcastTenantUpdate(
-                tenant.id,
-                'whatsapp_connection_update',
-                {
-                  instanceName,
-                  state: 'connecting',
-                  qr,
-                  qrType,
-                },
-              );
-            }
-          } catch (e) {}
-        } else if (payload.data.state === 'connecting') {
-          // It's connecting, but there's no QR code. This usually means the QR was scanned
-          // and it's currently syncing. Broadcast qr: null to clear the UI QR code instantly.
-          try {
-            const tenant = await this.prisma.tenant.findFirst({
-              where: { whatsappInstanceId: instanceName },
-            });
-            if (tenant) {
-              this.realtime.broadcastTenantUpdate(
-                tenant.id,
-                'whatsapp_connection_update',
-                {
-                  instanceName,
-                  state: 'connecting',
-                  qr: null,
-                },
-              );
-            }
-          } catch (e) {}
+      if (payload?.event === 'connection.update' && payload?.data) {
+        if (payload.data.state === 'connecting') {
+          // Scanned, or starting over: the code on the screen is used up.
+          await this.showQr(instanceName, null);
         }
 
         const state = payload.data.state;
@@ -266,15 +239,21 @@ export class WhatsappService implements OnModuleInit {
               );
             }
 
-            // Delete the instance in Evolution to free up RAM since the user logged out permanently
+            // Delete the instance in Evolution to free up RAM since the user logged out permanently.
+            // This message can arrive late: by then the owner may already be linking a phone again.
             try {
-              await this.evo.fetchEvo(
-                `/instance/delete/${instanceName}`,
-                'DELETE',
+              const now = await this.evo.fetchEvo(
+                `/instance/connectionState/${instanceName}`,
               );
-              this.logger.log(
-                `Instance ${instanceName} deleted from Evolution API due to hard logout.`,
-              );
+              if (!now.error && this.evo.extractState(now.data) === 'close') {
+                await this.evo.fetchEvo(
+                  `/instance/delete/${instanceName}`,
+                  'DELETE',
+                );
+                this.logger.log(
+                  `Instance ${instanceName} deleted from Evolution API due to hard logout.`,
+                );
+              }
             } catch (e) {
               this.logger.warn(
                 `Failed to delete instance ${instanceName} after hard logout: ${e}`,

@@ -40,11 +40,7 @@ test.describe('WhatsApp Settings E2E Flow', () => {
 
     // 4. Open the WhatsApp settings tab and link by QR
     await page.goto('/dashboard/settings/integrations');
-    await expect(page.getByText('Your number could be banned')).toBeVisible();
     await page.getByRole('button', { name: 'Show QR code' }).click();
-    // Nothing is linked until the ban risk is accepted.
-    await expect(page.getByAltText('WhatsApp QR code')).toBeHidden();
-    await page.getByRole('button', { name: 'I accept the risk, show the code' }).click();
     await expect(page.getByAltText('WhatsApp QR code')).toBeVisible();
 
     // 5. Simulate the phone scanning the code

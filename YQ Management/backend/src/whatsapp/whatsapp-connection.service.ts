@@ -201,7 +201,11 @@ export class WhatsappConnectionService {
     }
   }
 
-  async connect(tenantId: string, forceRefresh = false) {
+  /**
+   * Starts linking a phone and returns the code to scan. Asking again shows the
+   * code that is already waiting; a link that has none is replaced.
+   */
+  async connect(tenantId: string) {
     const tenant = await this.evo.resolveTenant(tenantId);
     if (!tenant)
       throw new HttpException('Tenant not found', HttpStatus.NOT_FOUND);
@@ -214,214 +218,104 @@ export class WhatsappConnectionService {
         data: { whatsappInstanceId: instanceName },
       });
     }
-
-    this.logger.log(
-      `WhatsApp connect requested for tenant ${tenant.id} -> instance ${instanceName}. forceRefresh=${forceRefresh}`,
-    );
     await this.evo.logTenantEvent(tenant.id, 'CONNECT_REQUESTED', {
       instanceName,
-      forceRefresh,
     });
 
-    // Step 1: Check if instance exists in Evolution API
-    let stateRes = await this.evo.fetchEvo(
+    const found = await this.evo.fetchEvo(
       `/instance/connectionState/${instanceName}`,
-      'GET',
     );
-
-    // If user explicitly requested a refresh, we delete the existing instance
-    // to guarantee Evolution API generates a completely fresh session and QR.
-    if (forceRefresh && !stateRes.error) {
-      this.logger.log(
-        `Force refresh requested. Deleting existing instance ${instanceName} to obtain fresh QR.`,
+    const missing = found.status === 404 || found.status === 400;
+    let link =
+      found.error && missing ? null : await this.readLink(instanceName);
+    if (!link) {
+      if (!missing) await this.removeInstance(instanceName);
+      link = await this.createLink(instanceName);
+    }
+    if (!link) {
+      this.logger.error(`No QR code from the gateway for ${instanceName}`);
+      await this.evo.logTenantEvent(tenant.id, 'QR_MISSING', { instanceName });
+      throw new HttpException(
+        'The QR code could not be created. Please try again in a minute.',
+        HttpStatus.SERVICE_UNAVAILABLE,
       );
-      await this.evo.fetchEvo(`/instance/delete/${instanceName}`, 'DELETE');
-      stateRes = {
-        error: { message: 'deleted', raw: '' },
-        status: 404,
-        data: null,
-      };
     }
 
-    const needsCreation =
-      stateRes.error && (stateRes.status === 404 || stateRes.status === 400);
+    // Tells us about new codes and about the phone being linked.
+    await this.evo.setWebhook(instanceName).catch((e: Error) => {
+      this.logger.warn(`setWebhook failed for ${instanceName}: ${e.message}`);
+    });
+    if (link.qr) {
+      await this.saveQr(tenant.id, link.qr);
+      await this.evo.logTenantEvent(tenant.id, 'QR_READY');
+    } else {
+      await this.setPhoneConnected(instanceName, true);
+    }
+    return { instanceName, ...link };
+  }
 
-    if (needsCreation) {
-      this.logger.log(
-        `Instance ${instanceName} not found, creating new instance for tenant ${tenant.id}.`,
-      );
-      await this.evo.logTenantEvent(tenant.id, 'INSTANCE_CREATION_STARTED', {
-        instanceName,
-      });
+  /** The link as the gateway has it: open, or waiting with a code to scan. */
+  private async readLink(
+    instanceName: string,
+  ): Promise<{ state: InstanceState; qr?: string } | null> {
+    const { data, error } = await this.evo.fetchEvo(
+      `/instance/connect/${instanceName}`,
+    );
+    if (error) return null;
+    if (this.evo.extractState(data) === 'open') return { state: 'open' };
+    const qr = this.evo.extractQr(data);
+    return qr ? { state: 'connecting', qr } : null;
+  }
 
-      let createResult = await this.evo.fetchEvo('/instance/create', 'POST', {
+  private async createLink(instanceName: string) {
+    let created: FetchEvoResult | undefined;
+    // The gateway frees the name of a deleted link a moment later (403).
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (attempt) await this.evo.sleep(500);
+      created = await this.evo.fetchEvo('/instance/create', 'POST', {
         instanceName,
         qrcode: true,
         integration: 'WHATSAPP-BAILEYS',
         syncFullHistory: false,
         readMessages: false,
       });
-
-      if (createResult.error) {
-        if (
-          createResult.status === 403 ||
-          createResult.status === 409 ||
-          createResult.status === 400
-        ) {
-          this.logger.warn(
-            `Instance ${instanceName} already exists or is reserved, attempting connect instead.`,
-          );
-          await this.evo.logTenantEvent(
-            tenant.id,
-            'INSTANCE_CREATION_CONFLICT',
-            {
-              error: createResult.error.message,
-            },
-          );
-          createResult = await this.evo.fetchEvo(
-            `/instance/connect/${instanceName}`,
-            'GET',
-          );
-        } else {
-          await this.evo.logTenantEvent(tenant.id, 'INSTANCE_CREATION_FAILED', {
-            error: createResult.error.message,
-          });
-          throw new HttpException(
-            createResult.error.message,
-            createResult.status === 401
-              ? HttpStatus.BAD_GATEWAY
-              : HttpStatus.BAD_REQUEST,
-          );
-        }
-      }
-
-      await this.evo.logTenantEvent(tenant.id, 'INSTANCE_CREATED', {
-        instanceName,
-      });
-      // Attempt to ensure webhook is set after creation so Evolution sends events
-      try {
-        await this.evo.setWebhook(instanceName);
-      } catch (e) {
-        this.logger.warn(
-          `setWebhook after creation failed for ${instanceName}: ${e instanceof Error ? e.message : e}`,
-        );
-      }
+      if (created.status !== 403) break;
     }
-    // Step 2: Request fresh connect (this forces Evolution to generate a new QR if not open)
-    let connectRes: FetchEvoResult = {
-      status: 0,
-      data: null,
-      error: { message: 'no response', raw: '' },
-    };
-    const maxAttempts = 3;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      connectRes = await this.evo.fetchEvo(
-        `/instance/connect/${instanceName}`,
-        'GET',
-      );
-      if (!connectRes.error) break;
-      this.logger.warn(
-        `Connect attempt ${attempt} failed for ${instanceName}: ${connectRes.error.message}`,
-      );
-      if (attempt < maxAttempts) await this.evo.sleep(500);
+    if (created?.error) return null;
+    const qr = this.evo.extractQr(created?.data?.qrcode);
+    if (qr) return { state: 'connecting' as InstanceState, qr };
+    // WhatsApp was slow: the code follows shortly.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const link = await this.readLink(instanceName);
+      if (link) return link;
+      await this.evo.sleep(1000);
     }
+    return null;
+  }
 
-    if (connectRes.error) {
-      await this.evo.logTenantEvent(tenant.id, 'CONNECT_FAILED', {
-        error: connectRes.error.message,
-      });
-      throw new HttpException(connectRes.error.message, HttpStatus.BAD_GATEWAY);
+  /** Deletes a link and waits until the gateway has let go of it. */
+  private async removeInstance(instanceName: string) {
+    await this.evo.fetchEvo(`/instance/delete/${instanceName}`, 'DELETE');
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const { status } = await this.evo.fetchEvo(
+        `/instance/connectionState/${instanceName}`,
+      );
+      if (status === 404) return;
+      await this.evo.sleep(300);
     }
+  }
 
-    // Log the raw connect response for debugging
-    this.logger.log(
-      `[DEBUG] Raw connect response for ${instanceName}: ${JSON.stringify(connectRes.data)}`,
-    );
+  private qrKey(tenantId: string) {
+    return `whatsapp:qr:${tenantId}`;
+  }
 
-    // Persist raw connect response to Redis for short-term debugging (1 hour)
-    try {
-      // Keep cached connectRaw short-lived to avoid stale QR rendering on frontend
-      await this.redisService.client.set(
-        `whatsapp:debug:${tenant.id}:connectRaw`,
-        JSON.stringify(connectRes.data),
-        'EX',
-        300,
-      );
-    } catch (e) {
-      this.logger.warn(
-        `Failed to persist raw connect response for ${instanceName}: ${e instanceof Error ? e.message : e}`,
-      );
-    }
+  /** WhatsApp replaces a code after 20 to 45 seconds; an older one is no use. */
+  async saveQr(tenantId: string, qr: string) {
+    await this.redisService.client.set(this.qrKey(tenantId), qr, 'EX', 60);
+  }
 
-    // Ensure webhook is set just in case (always try, even if creation path attempted earlier)
-    try {
-      await this.evo.setWebhook(instanceName);
-    } catch (e) {
-      this.logger.warn(
-        `setWebhook failed for ${instanceName}: ${e instanceof Error ? e.message : e}`,
-      );
-    }
-
-    const qr = this.evo.extractQr(connectRes.data);
-    const state = this.evo.extractState(connectRes.data);
-
-    if (qr) await this.evo.logTenantEvent(tenant.id, 'QR_GENERATED');
-    this.logger.log(
-      `WhatsApp connect result for ${instanceName}: state=${state}, qr=${qr ? 'present' : 'missing'}`,
-    );
-
-    // Log the actual QR type so we can debug rendering issues
-    if (qr) {
-      const isBase64Image = qr.startsWith('data:image');
-      this.logger.log(
-        `QR type for ${instanceName}: ${isBase64Image ? 'base64 image' : 'raw text string (length: ' + qr.length + ')'}`,
-      );
-      await this.evo.logTenantEvent(tenant.id, 'QR_READY', {
-        type: isBase64Image ? 'base64' : 'text',
-        length: qr.length,
-      });
-    } else {
-      this.logger.warn(
-        `No QR found in connect response for ${instanceName}. Raw data: ${JSON.stringify(connectRes.data)}`,
-      );
-      await this.evo.logTenantEvent(tenant.id, 'QR_MISSING', {
-        rawData: JSON.stringify(connectRes.data).substring(0, 200),
-      });
-
-      // AUTO-RECOVERY FIX: If the instance didn't return a QR code and is not 'open', it's likely stuck in a broken state
-      // (e.g. "conflict"). We should delete it from Evolution API so it can be cleanly recreated next time.
-      if (state !== 'open') {
-        this.logger.warn(
-          `Instance ${instanceName} is broken (no QR and state is ${state}). Deleting from Evolution API for auto-recovery.`,
-        );
-        await this.evo.logTenantEvent(
-          tenant.id,
-          'INSTANCE_BROKEN_AUTO_DELETED',
-          {
-            instanceName,
-          },
-        );
-        await this.evo.fetchEvo(`/instance/delete/${instanceName}`, 'DELETE');
-
-        try {
-          await this.redisService.client.del(
-            `whatsapp:debug:${tenant.id}:connectRaw`,
-          );
-        } catch (e) {}
-      }
-    }
-
-    return {
-      instanceName,
-      state: state === 'open' ? 'open' : 'connecting',
-      qr: qr || undefined,
-      // Signal to frontend whether QR is a base64 image or a raw text string
-      qrType: qr
-        ? qr.startsWith('data:image')
-          ? 'base64'
-          : 'text'
-        : undefined,
-    };
+  async clearQr(tenantId: string) {
+    await this.redisService.client.del(this.qrKey(tenantId));
   }
 
   async generatePairingCode(tenantId: string, phoneNumber: string) {
@@ -690,7 +584,10 @@ export class WhatsappConnectionService {
     const isConnected = state === 'open';
 
     // DO NOT fetch /instance/connect here! Polling it breaks QR rotation in Baileys.
-    // The QR code is handled via /whatsapp/connect and cached via webhooks in Redis.
+    // connect() and the gateway's webhooks save the current code instead.
+    const qr = isConnected
+      ? null
+      : await this.redisService.client.get(this.qrKey(tenant.id));
 
     if (isConnected !== tenant.whatsappConnected)
       await this.setPhoneConnected(instanceName, isConnected);
@@ -713,6 +610,7 @@ export class WhatsappConnectionService {
       state: finalState,
       whatsappConnected: isConnected,
       connectedNumber,
+      qr: qr || undefined,
     };
   }
 

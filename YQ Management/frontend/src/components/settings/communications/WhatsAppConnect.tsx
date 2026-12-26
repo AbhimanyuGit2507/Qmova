@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertTriangle, MessageSquare, QrCode, Send } from 'lucide-react';
+import { MessageSquare, QrCode, Send } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
 import { useWhatsapp } from '../../../hooks/useWhatsapp';
 import { OfficialWhatsApp, type OfficialHealth } from './OfficialWhatsApp';
@@ -35,7 +35,7 @@ const errorText = (err: unknown, fallback: string) =>
 export default function WhatsAppConnect() {
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState<Choice | null>(null);
-  const [confirming, setConfirming] = useState<'qr' | 'disconnect' | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [testPhone, setTestPhone] = useState('');
 
   const { data: tenant, isLoading } = useQuery({
@@ -87,13 +87,12 @@ export default function WhatsAppConnect() {
   });
 
   const connectByQr = () => {
-    setConfirming(null);
     connectMutation.mutate(undefined, {
       onError: (err) => toast.error(errorText(err, 'The QR code could not be created.')),
     });
   };
   const disconnect = () => {
-    setConfirming(null);
+    setConfirming(false);
     disconnectMutation.mutate(undefined, {
       onSuccess: () => toast.success('WhatsApp is disconnected.'),
       onError: (err) => toast.error(errorText(err, 'WhatsApp could not be disconnected.')),
@@ -141,13 +140,14 @@ export default function WhatsAppConnect() {
             >
               <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-on-surface">
                 QR code scan
-                <Badge size="sm" tone="warning">
-                  {phoneActive ? 'In use · Unofficial' : 'Unofficial'}
-                </Badge>
+                {phoneActive && (
+                  <Badge size="sm" tone="success">
+                    In use
+                  </Badge>
+                )}
               </span>
               <span className="mt-1 block text-sm text-on-surface-variant">
-                Links a phone you already use. WhatsApp does not allow this for business sending and
-                can ban the number.
+                Links a phone you already use. Scan a code and you are connected.
               </span>
             </ChoiceCard>
           </div>
@@ -176,15 +176,9 @@ export default function WhatsAppConnect() {
             </>
           ) : (
             <div className="space-y-4">
-              <Notice tone="warning" icon={<AlertTriangle />} title="Your number could be banned">
-                This is not an official WhatsApp connection. WhatsApp can block the number for good,
-                without warning, and you would lose its chats. Do not use a number you cannot afford
-                to lose.
-              </Notice>
-
               {officialActive ? (
                 <p className="text-sm text-on-surface-variant">
-                  You are using the official connection, which is the safer choice.
+                  You are using the official connection.
                   {tenant?.whatsappInstanceId
                     ? ' You can go back to the phone you linked before.'
                     : ' Disconnect it first if you want to link a phone instead.'}
@@ -200,7 +194,7 @@ export default function WhatsAppConnect() {
                   type="button"
                   variant="outline"
                   loading={connectMutation.isPending}
-                  onClick={() => setConfirming('qr')}
+                  onClick={connectByQr}
                 >
                   <QrCode className="size-4" />
                   {status?.qr ? 'Get a new QR code' : 'Show QR code'}
@@ -247,7 +241,7 @@ export default function WhatsAppConnect() {
                 variant="destructive-soft"
                 size="sm"
                 loading={disconnectMutation.isPending}
-                onClick={() => setConfirming('disconnect')}
+                onClick={() => setConfirming(true)}
               >
                 Disconnect WhatsApp
               </Button>
@@ -279,28 +273,18 @@ export default function WhatsAppConnect() {
 
       {health?.configured && <WhatsAppUsage />}
 
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <DialogTitle>
-          {confirming === 'disconnect' ? 'Disconnect WhatsApp?' : 'Link this phone anyway?'}
-        </DialogTitle>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogTitle>Disconnect WhatsApp?</DialogTitle>
         <DialogDescription className="mt-2 text-sm">
-          {confirming === 'disconnect'
-            ? 'Customers will stop getting WhatsApp messages from you until you connect again.'
-            : 'WhatsApp can ban this number at any time because the connection is unofficial. We cannot get a banned number back. Official WhatsApp Business is the approved way to send from your own number.'}
+          Customers will stop getting WhatsApp messages from you until you connect again.
         </DialogDescription>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setConfirming(null)}>
+          <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
-          {confirming === 'disconnect' ? (
-            <Button type="button" variant="destructive" onClick={disconnect}>
-              Disconnect
-            </Button>
-          ) : (
-            <Button type="button" variant="destructive" onClick={connectByQr}>
-              I accept the risk, show the code
-            </Button>
-          )}
+          <Button type="button" variant="destructive" onClick={disconnect}>
+            Disconnect
+          </Button>
         </div>
       </Dialog>
     </div>
