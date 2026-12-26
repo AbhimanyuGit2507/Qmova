@@ -2,6 +2,7 @@ import React from "react";
 import type { GetServerSideProps } from "next";
 import SiteShell from "@/components/landing/SiteShell";
 import Hero from "@/components/landing/home/Hero";
+import Explainer from "@/components/landing/home/Explainer";
 import ProductTabs from "@/components/landing/home/ProductTabs";
 import {
   Faq,
@@ -43,6 +44,7 @@ export default function LandingPage({ initialPlans }: LandingPageProps) {
       offers={initialPlans}
     >
       <Hero />
+      <Explainer />
       <ProductTabs />
       <Industries />
       <Why />

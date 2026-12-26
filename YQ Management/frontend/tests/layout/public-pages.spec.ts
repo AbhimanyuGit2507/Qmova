@@ -74,3 +74,36 @@ test('the home headline and buttons sit inside the first screen', async ({ page 
     }
   }
 });
+
+for (const [name, width, height] of [['wide', 1440, 900], ['phone', 390, 844]] as const) {
+  test(`the ${name} explainer film waits to be seen, fits the screen and can be paused`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('qmova_cookie_consent', '{"essential":true}'));
+    await page.setViewportSize({ width, height });
+    await page.goto('/', { waitUntil: 'load' });
+    const film = page.locator('#see-how-it-works video');
+    await page.waitForTimeout(800);
+    expect(await film.evaluate((v: HTMLVideoElement) => v.currentSrc)).toBe('');
+    await film.evaluate((v) => v.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeGreaterThan(0.3);
+    expect(await film.evaluate((v: HTMLVideoElement) => v.currentSrc)).toContain(`explainer-${name}.`);
+    // The film fills its frame exactly, so no words are cropped.
+    const gap = await film.evaluate((v: HTMLVideoElement) => Math.abs(v.videoWidth / v.videoHeight - v.clientWidth / v.clientHeight));
+    expect(gap).toBeLessThan(0.01);
+    await page.getByRole('button', { name: 'Pause film', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Play film', exact: true })).toBeVisible();
+    expect(await film.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  });
+}
+
+test('visitors who ask for less motion choose whether the explainer film plays', async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(() => localStorage.setItem('qmova_cookie_consent', '{"essential":true}'));
+  await page.goto('/', { waitUntil: 'load' });
+  const film = page.locator('#see-how-it-works video');
+  await film.evaluate((v) => v.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(800);
+  expect(await film.evaluate((v: HTMLVideoElement) => v.currentSrc)).toBe('');
+  await page.getByRole('button', { name: 'Play film', exact: true }).click();
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeGreaterThan(0.3);
+  await page.close();
+});

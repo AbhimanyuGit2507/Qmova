@@ -18,15 +18,29 @@ export function starField(count: number, seedStart = 11): string {
   }).join(",");
 }
 
+/** Which copy of a film a screen gets: `${film}-${small}` under `below` px, else `${film}-${large}`. */
+export interface FilmCut {
+  below: number;
+  small: string;
+  large: string;
+  /** How much of the film must be on screen before it plays. */
+  visible: number;
+}
+
+const BACKGROUND_CUT: FilmCut = { below: 900, small: "720", large: "1080", visible: 0.05 };
+
 /**
- * A silent background film. `film` is a path prefix: the hook loads
- * `${film}-1080.webm` / `.mp4` (or `-720` under 900 px wide). The film only
- * loads for visitors who want motion and are not saving data; everyone else
- * keeps the poster. It pauses off screen and when the visitor pauses it.
+ * A silent film. `film` is a path prefix: the hook loads `.webm` / `.mp4` of
+ * the copy that fits the screen, once the film comes into view. It only
+ * loads by itself for visitors who want motion and are not saving data;
+ * everyone else keeps the poster, and `toggle` plays it on request. It pauses
+ * off screen and when the visitor pauses it. `cut` must keep its identity
+ * between renders.
  */
-export function useBackgroundFilm(film: string | undefined) {
+export function useBackgroundFilm(film: string | undefined, cut: FilmCut = BACKGROUND_CUT) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pausedByVisitor = useRef(false);
+  const load = useRef<() => void>(() => {});
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
 
@@ -35,20 +49,26 @@ export function useBackgroundFilm(film: string | undefined) {
     if (!video || !film) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (reduceMotion || saveData) return;
+    pausedByVisitor.current = reduceMotion || !!saveData;
 
-    const size = window.innerWidth < 900 ? "720" : "1080";
+    const size = window.innerWidth < cut.below ? cut.small : cut.large;
     const sources: Array<[string, string]> = [
       [`${film}-${size}.webm`, 'video/webm; codecs="av01.0.08M.08"'],
       [`${film}-${size}.mp4`, "video/mp4"],
     ];
-    for (const [src, type] of sources) {
-      const el = document.createElement("source");
-      el.src = src;
-      el.type = type;
-      video.appendChild(el);
-    }
-    video.load();
+    let loaded = false;
+    load.current = () => {
+      if (loaded) return;
+      loaded = true;
+      for (const [src, type] of sources) {
+        const el = document.createElement("source");
+        el.src = src;
+        el.type = type;
+        video.appendChild(el);
+      }
+      video.preload = "auto";
+      video.load();
+    };
 
     const onPlay = () => {
       setStarted(true);
@@ -59,10 +79,14 @@ export function useBackgroundFilm(film: string | undefined) {
     video.addEventListener("pause", onPause);
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && !pausedByVisitor.current) video.play().catch(() => {});
-        else video.pause();
+        if (!entry.isIntersecting || pausedByVisitor.current) {
+          video.pause();
+          return;
+        }
+        load.current(); // from the first glimpse, so it is ready once enough shows
+        if (entry.intersectionRatio >= cut.visible) video.play().catch(() => {});
       },
-      { threshold: 0.05 },
+      { threshold: [0, cut.visible] },
     );
     observer.observe(video);
     return () => {
@@ -71,13 +95,14 @@ export function useBackgroundFilm(film: string | undefined) {
       video.removeEventListener("pause", onPause);
       video.querySelectorAll("source").forEach((el) => el.remove());
     };
-  }, [film]);
+  }, [film, cut]);
 
   const toggle = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
       pausedByVisitor.current = false;
+      load.current();
       video.play().catch(() => {});
     } else {
       pausedByVisitor.current = true;
@@ -92,16 +117,18 @@ export function FilmToggle({
   playing,
   onToggle,
   className = "",
+  name = "background film",
 }: {
   playing: boolean;
   onToggle: () => void;
   className?: string;
+  name?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label={playing ? "Pause background film" : "Play background film"}
+      aria-label={`${playing ? "Pause" : "Play"} ${name}`}
       className={`absolute grid place-items-center w-11 h-11 rounded-full border border-white/30 bg-[rgba(14,23,51,0.45)] text-white/85 backdrop-blur-md hover:bg-[rgba(14,23,51,0.7)] hover:text-white transition-colors cursor-pointer ${className}`}
     >
       {playing ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
