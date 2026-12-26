@@ -196,8 +196,7 @@ export default function Login() {
           )}
 
           <h1
-            className="text-[36px] leading-[1.08] tracking-[-0.02em] text-[var(--ink)] mb-1.5"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[29px] leading-[1.12] text-[var(--ink)] mb-1.5"
           >
             Welcome back
           </h1>

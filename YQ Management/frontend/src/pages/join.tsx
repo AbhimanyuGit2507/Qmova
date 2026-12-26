@@ -105,8 +105,7 @@ export default function JoinPage() {
             <Check className="h-8 w-8" />
           </div>
           <h1
-            className="mb-3 text-4xl text-[var(--ink)]"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face mb-3 text-[29px] text-[var(--ink)]"
           >
             Welcome to {workspaceName}!
           </h1>
@@ -130,8 +129,7 @@ export default function JoinPage() {
               Team Invitation
             </p>
             <h1
-              className="mb-2 text-4xl sm:text-[42px] leading-[1.08] text-[var(--ink)]"
-              style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+              className="title-face mb-2 text-[29px] sm:text-[34px] leading-[1.12] text-[var(--ink)]"
             >
               Join your workspace
             </h1>
@@ -194,8 +192,7 @@ export default function JoinPage() {
             Team Invitation
           </p>
           <h1
-            className="mb-2 text-4xl sm:text-[42px] leading-[1.08] text-[var(--ink)]"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face mb-2 text-[29px] sm:text-[34px] leading-[1.12] text-[var(--ink)]"
           >
             Join your workspace
           </h1>

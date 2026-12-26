@@ -17,8 +17,7 @@ export default function AboutPage() {
             Our mission
           </p>
           <h1
-            className="text-5xl sm:text-6xl lg:text-[68px] leading-[1.04] tracking-[-0.02em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[38px] sm:text-5xl lg:text-[54px] leading-[1.12] text-white"
           >
             Waiting should come with an answer.
           </h1>
@@ -50,8 +49,7 @@ export default function AboutPage() {
       <section className="qi-ground-paper py-16 sm:py-24 px-6 border-t border-[var(--moon-200)]">
         <div className="qm-container max-w-6xl">
           <h2
-            className="text-3xl sm:text-4xl text-center text-[var(--ink)] mb-14"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-2xl sm:text-[29px] text-center text-[var(--ink)] mb-14"
           >
             What guides us
           </h2>

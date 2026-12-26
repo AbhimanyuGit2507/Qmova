@@ -111,10 +111,9 @@ export default function ChangelogPage() {
             Product updates
           </span>
           <h1
-            className="text-5xl sm:text-6xl leading-[1.05] tracking-[-0.02em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[38px] sm:text-5xl leading-[1.12] text-white"
           >
-            Product <span className="italic text-[var(--signal-400)]">changelog.</span>
+            Product <span className="text-[var(--signal-400)]">changelog.</span>
           </h1>
           <p className="mt-5 text-[16.5px] text-white/75 max-w-2xl leading-[1.65]">
             What has changed in queues, bookings, journeys, WhatsApp and payments.
@@ -178,8 +177,7 @@ export default function ChangelogPage() {
                   </div>
 
                   <h2
-                    className="text-2xl sm:text-[28px] leading-[1.2] text-[var(--ink)] mb-2"
-                    style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                    className="title-face text-xl sm:text-[22px] leading-[1.2] text-[var(--ink)] mb-2"
                   >
                     {release.title}
                   </h2>
@@ -207,8 +205,7 @@ export default function ChangelogPage() {
           <div className="mt-16 p-8 sm:p-10 rounded-3xl qi-ground-night qi-grain border border-white/10 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
             <div className="relative z-10">
               <h2
-                className="text-2xl sm:text-3xl text-white mb-1"
-                style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                className="title-face text-xl sm:text-2xl text-white mb-1"
               >
                 Missing something you need?
               </h2>

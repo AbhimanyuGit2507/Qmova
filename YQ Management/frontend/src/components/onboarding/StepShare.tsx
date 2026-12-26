@@ -214,8 +214,7 @@ export function StepShare({
           <PartyPopper className="size-3.5" aria-hidden /> Live on your 14-day free trial
         </span>
         <h1
-          className="mt-1 text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
-          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+          className="title-face mt-1 text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
         >
           {businessName || 'Your workspace'} is ready
         </h1>

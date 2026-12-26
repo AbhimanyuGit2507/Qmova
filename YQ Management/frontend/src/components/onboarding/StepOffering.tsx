@@ -62,8 +62,7 @@ export function StepOffering({
           Step 3 of 5
         </p>
         <h1
-          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
-          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+          className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
         >
           Add your first service
         </h1>

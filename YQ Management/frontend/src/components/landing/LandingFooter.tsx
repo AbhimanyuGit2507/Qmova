@@ -72,7 +72,7 @@ export default function LandingFooter() {
         <div className="qm-container">
           <div className="grid grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr] gap-x-8 gap-y-11 mb-14">
             <div className="col-span-2 lg:col-span-1">
-              <QmovaWordmark size={34} tone="dark" />
+              <QmovaWordmark size={30} tone="dark" />
               <p className="mt-5 max-w-[30ch] leading-[1.6]">
                 Walk-ins, bookings, journeys, WhatsApp and payments in one calm
                 system.

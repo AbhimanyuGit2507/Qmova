@@ -196,8 +196,7 @@ export default function Register() {
           )}
 
           <h1
-            className="text-[34px] leading-[1.08] tracking-[-0.02em] text-[var(--ink)] mb-1.5"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[27px] leading-[1.12] text-[var(--ink)] mb-1.5"
           >
             {step === 'details' ? 'Create your account' : 'Verify your email'}
           </h1>

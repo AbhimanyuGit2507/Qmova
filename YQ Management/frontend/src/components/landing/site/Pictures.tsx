@@ -372,7 +372,7 @@ export function QrPicture({ demo }: { demo: Demo }) {
     <div className="flex items-end justify-center gap-0">
       <div className="qh-ui w-[220px] p-6 text-center !rounded-[10px] rotate-[-2deg]">
         <p className="text-[11px] text-[var(--ink-mute)]">{demo.business}</p>
-        <p className="qh-display text-[26px] leading-[1.05] mt-2">Scan to join the line</p>
+        <p className="qh-display text-[21px] leading-[1.12] mt-2">Scan to join the line</p>
         <div className="mx-auto mt-4 w-[120px] h-[120px] rounded-xl bg-[var(--night-900)] grid place-items-center">
           <QrCode className="w-20 h-20 text-white" strokeWidth={1.25} aria-hidden="true" />
         </div>

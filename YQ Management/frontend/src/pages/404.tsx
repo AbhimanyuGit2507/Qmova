@@ -15,10 +15,9 @@ export default function Custom404() {
             Error 404
           </p>
           <h1
-            className="text-6xl sm:text-8xl leading-none tracking-[-0.03em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-5xl sm:text-[77px] leading-none text-white"
           >
-            Page not <span className="italic text-[var(--signal-400)]">found.</span>
+            Page not <span className="text-[var(--signal-400)]">found.</span>
           </h1>
           <p className="mt-5 max-w-md text-[16px] leading-relaxed text-white/70">
             The link you followed may have moved or expired. Let&apos;s get you back to a working page.

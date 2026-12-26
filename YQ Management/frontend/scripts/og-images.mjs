@@ -17,7 +17,7 @@ function draw(general) {
   const css = page ? getComputedStyle(page) : null;
   const v = (n) => css?.getPropertyValue(n).trim();
   const title = general ? 'Queues and bookings, without the crowd at the desk' : document.querySelector('h1').textContent;
-  const face = general ? getComputedStyle(document.documentElement).getPropertyValue('--font-geist') : v('--iv-face');
+  const face = general ? getComputedStyle(document.documentElement).getPropertyValue('--font-jakarta') : v('--iv-face');
   const ground = general ? '#0E1733' : v('--iv-ground');
   const ink = general ? '#FFFFFF' : v('--iv-hero-ink');
   const photo = general ? '/media/industries/clinics/scene-1.webp' : [...document.querySelectorAll('.iv-page > section img')][0].getAttribute('src');
@@ -43,7 +43,7 @@ function draw(general) {
     w.style.whiteSpace = 'nowrap';
     h.append(w, ' ');
   }
-  h.style.cssText = `font-family:${face};font-weight:${general ? 600 : v('--iv-weight')};font-size:${Math.round(70 * scale)}px;line-height:1.05;letter-spacing:-0.02em;word-spacing:0;text-wrap:balance;margin:0`;
+  h.style.cssText = `font-family:${face};font-weight:${general ? 700 : v('--iv-weight')};font-size:${Math.round(70 * scale)}px;line-height:1.05;letter-spacing:${general ? -0.035 : -0.02}em;word-spacing:0;text-wrap:balance;margin:0`;
   const foot = document.createElement('p');
   foot.textContent = location.pathname.startsWith('/for/') ? 'Try it free for 14 days' : 'Queue and appointment software';
   foot.style.cssText = 'font-size:26px;font-weight:600;margin:0';

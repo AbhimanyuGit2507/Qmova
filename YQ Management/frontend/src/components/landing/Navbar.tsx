@@ -41,7 +41,7 @@ const LOGO_TONES = {
 
 /** The Qmova logo, linking home: shared across header, footer and sign-in pages. */
 export function QmovaWordmark({
-  size = 34,
+  size = 30,
   tone = "light",
   colors,
 }: {
@@ -181,7 +181,7 @@ export default function Navbar({
       >
         <div className="qm-container flex items-center justify-between gap-6">
           <QmovaWordmark
-            size={32}
+            size={28}
             tone={onFilm ? "dark" : "light"}
             colors={scrolled || mobileOpen ? logo?.scrolled : logo?.hero}
           />
@@ -343,7 +343,7 @@ export default function Navbar({
             >
               <div className="shrink-0 h-[72px] px-6 flex items-center justify-between border-b border-white/10">
                 <div onClick={() => setMobileOpen(false)}>
-                  <QmovaWordmark size={30} tone="dark" />
+                  <QmovaWordmark size={28} tone="dark" />
                 </div>
                 <button
                   type="button"
@@ -370,7 +370,7 @@ export default function Navbar({
                             : "text-white hover:text-[#FFE083]"
                         }`}
                       >
-                        <span className="qh-display text-[32px] leading-[1.08]">
+                        <span className="qh-display text-[26px] leading-[1.12]">
                           {l.label}
                         </span>
                         <ArrowUpRight

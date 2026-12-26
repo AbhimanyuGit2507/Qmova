@@ -95,7 +95,8 @@ export default function Hero() {
             } as React.CSSProperties
           }
         >
-          14 days free. No card needed. Nothing to install.
+          14 days free. No card needed.
+          <span className="max-sm:hidden"> Nothing to install.</span>
         </p>
       </div>
 

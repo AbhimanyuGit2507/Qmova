@@ -22,7 +22,7 @@ interface AuthSplitShellProps {
 
 /**
  * Shared split-screen auth shell aligned with Qmova's navy and signal yellow
- * landing design system (Instrument Serif display, Plus Jakarta Sans body).
+ * landing design system (Plus Jakarta Sans, bold for headings).
  */
 export default function AuthSplitShell({
   title,
@@ -92,12 +92,11 @@ export default function AuthSplitShell({
             {eyebrow}
           </p>
           <h2
-            className="text-4xl xl:text-[52px] leading-[1.06] tracking-[-0.02em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[29px] xl:text-[42px] leading-[1.12] text-white"
           >
             {headline}{' '}
             {accentWord && (
-              <span className="italic text-[var(--signal-400)]">{accentWord}</span>
+              <span className="text-[var(--signal-400)]">{accentWord}</span>
             )}
           </h2>
           <p className="mt-5 text-[16px] leading-[1.65] text-white/75 max-w-[44ch]">

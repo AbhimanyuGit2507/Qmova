@@ -67,7 +67,7 @@ export function Industries() {
                     />
                   </span>
                   <span className="flex-1 flex flex-col p-5">
-                    <span className="qh-display block text-[26px] leading-[1.08] tracking-[-0.01em]">
+                    <span className="qh-display block text-[21px] leading-[1.12]">
                       {ind.title}
                     </span>
                     <span className="block mt-2 text-[15px] leading-[1.5] max-w-[34ch]">
@@ -124,7 +124,7 @@ export function Why() {
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-9">
           {REASONS.map((r) => (
             <li key={r.title} className="pt-5 border-t border-[var(--moon-200)]">
-              <h3 className="qh-display text-[24px] leading-[1.15] text-[var(--ink)]">
+              <h3 className="qh-display text-[19px] leading-[1.15] text-[var(--ink)]">
                 {r.title}
               </h3>
               <p className="mt-2.5 text-[16px] leading-[1.6] text-[var(--ink-soft)]">
@@ -389,7 +389,7 @@ export function GettingStarted() {
           {STEPS.map((s, i) => (
             <li key={s.title} className="border-t border-white/18 pt-6">
               <span
-                className="qh-display block text-[64px] leading-none text-[var(--signal-400)]"
+                className="qh-display block text-[51px] leading-none text-[var(--signal-400)]"
                 aria-hidden="true"
               >
                 {i + 1}
@@ -501,7 +501,7 @@ export function FinalCta() {
       />
       <div className="qm-container">
         <div className="pt-[clamp(84px,10vw,150px)] pb-[clamp(240px,31vw,460px)]">
-          <h2 className="qh-display text-[clamp(40px,5.6vw,84px)] leading-none mx-auto max-w-[14ch]">
+          <h2 className="qh-display text-[clamp(32px,4.5vw,66px)] leading-[1.06] mx-auto max-w-[14ch]">
             Let the line take care of itself.
           </h2>
           <p className="mt-5 mx-auto max-w-[44ch] text-[clamp(16px,1.25vw,19px)] leading-[1.55] text-white/85">

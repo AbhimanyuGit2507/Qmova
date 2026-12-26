@@ -136,7 +136,7 @@ export function FinalCta({
         aria-hidden="true"
       />
       <div className="qm-container text-center py-[clamp(96px,12vw,180px)]">
-        <h2 className="qi-display text-[clamp(40px,5.6vw,84px)] leading-none mx-auto max-w-[15ch]">{title}</h2>
+        <h2 className="qi-display text-[clamp(32px,4.5vw,66px)] leading-[1.06] mx-auto max-w-[15ch]">{title}</h2>
         <p className="mt-5 mx-auto max-w-[46ch] text-[clamp(16px,1.25vw,19px)] leading-[1.55] text-white/85">{body}</p>
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link href={primary.href} className="qm-btn qm-btn-primary qh-btn-lg w-full sm:w-auto">
@@ -165,7 +165,7 @@ export function ProofStrip({ items }: { items: ProofStatSpec[] }) {
               key={item.label}
               className="flex items-baseline gap-3.5 md:border-l first:md:border-l-0 md:border-white/10 first:md:pl-0 md:pl-7"
             >
-              <span className="qi-display text-[26px] md:text-[28px] leading-none qi-accent whitespace-nowrap tabular-nums shrink-0">
+              <span className="qi-display text-[21px] md:text-[23px] leading-none qi-accent whitespace-nowrap tabular-nums shrink-0">
                 {item.stat}
               </span>
               <span className="text-[13px] leading-[1.45] text-white/70">
@@ -209,7 +209,7 @@ function DeskCard({ desk, accent, icon }: { desk: DeskViewSpec; accent?: boolean
           {desk.badge}
         </span>
       </div>
-      <h3 className={`qi-display text-[32px] sm:text-[36px] leading-[1.08] mt-3 ${accent ? "text-white" : "text-[var(--ink)]"}`}>
+      <h3 className={`qi-display text-[26px] sm:text-[29px] leading-[1.12] mt-3 ${accent ? "text-white" : "text-[var(--ink)]"}`}>
         {desk.title}
       </h3>
       <ul className="mt-4 flex flex-wrap gap-2" aria-label="Built for">
