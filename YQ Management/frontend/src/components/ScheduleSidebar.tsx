@@ -3,6 +3,10 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { format } from 'date-fns';
+import { capacityUsed } from '@/lib/schedule-stats';
+import { bookedText } from '@/lib/booking-time';
+import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '@/lib/api';
 import { useLocation } from './LocationContext';
 import { Badge, Button, Tabs } from '@/components/ui';
@@ -72,6 +76,7 @@ export function ScheduleSidebar({
     locations,
     activeLocationId,
     currentDate.getDay(),
+    format(currentDate, 'yyyy-MM-dd'),
   );
   const openMinutesToday =
     workingRanges && workingRanges.length > 0
@@ -208,7 +213,7 @@ export function ScheduleSidebar({
                     <CapacityBar
                       key={svc.id}
                       label={svc.name}
-                      used={svcAppointments.length}
+                      used={capacityUsed(svcAppointments)}
                       total={totalSlots}
                       href={`/dashboard/services/${encodeURIComponent(svc.id)}?tab=availability`}
                     />
@@ -239,12 +244,7 @@ export function ScheduleSidebar({
                       </p>
                       <p className="text-xs text-on-surface-variant flex items-center gap-1 mt-0.5 font-mono">
                         <Clock className="size-3" />
-                        {new Date(offer.slotStart).toLocaleString([], {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {bookedText(offer.slotStart, locationZone(locations, offer.locationId, activeLocationId))}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">

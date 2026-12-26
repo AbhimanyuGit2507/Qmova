@@ -27,11 +27,12 @@ export interface AgendaGroup {
 interface AgendaListProps {
   groups: AgendaGroup[];
   onSelect: (raw: AnyFixMe) => void;
+  highlightId?: string | null;
   className?: string;
 }
 
 /** Phone-sized fallback for the time grid: a plain chronological list. */
-export function AgendaList({ groups, onSelect, className }: AgendaListProps) {
+export function AgendaList({ groups, onSelect, highlightId, className }: AgendaListProps) {
   const total = groups.reduce((n, g) => n + g.entries.length, 0);
   if (total === 0) {
     return (
@@ -73,12 +74,14 @@ export function AgendaList({ groups, onSelect, className }: AgendaListProps) {
                   <li key={e.id}>
                     <button
                       type="button"
+                      data-booking={e.id}
                       onClick={() => onSelect(e.raw)}
                       className={cn(
                         'flex w-full items-center gap-3 rounded-xl border border-l-4 px-3 py-2.5 text-left transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                         colors.bg,
                         colors.border,
                         colors.accent,
+                        highlightId === e.id && 'ring-2 ring-primary',
                       )}
                     >
                       <span className="w-28 shrink-0 text-xs font-medium tabular-nums text-on-surface-variant">{time}</span>

@@ -50,7 +50,7 @@ export class AppointmentController {
   ) {
     const targetDate = date || new Date().toISOString().split('T')[0];
     return this.appointmentService.getScheduleView(
-      req.user.tenantId,
+      req.user,
       targetDate,
       start,
       end,

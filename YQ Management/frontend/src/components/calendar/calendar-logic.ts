@@ -174,6 +174,14 @@ export function workingRangesForDay(businessHours: unknown, weekday: number): Ar
   return openRanges(week, weekday).map((r) => [r.from, Math.min(r.to, 24 * 60)]);
 }
 
+/** Holidays and other closed days, as yyyy-MM-dd. */
+export function closedDatesOf(saved: unknown): string[] {
+  if (!Array.isArray(saved)) return [];
+  return saved.flatMap((d: string | { date?: string } | null) =>
+    typeof d === 'string' ? [d] : d?.date ? [d.date] : [],
+  );
+}
+
 /** The complement of working ranges inside [0, 1440): the shaded "closed" spans. */
 export function closedRanges(working: Array<[number, number]> | null): Array<[number, number]> {
   if (working === null) return [];
@@ -266,21 +274,25 @@ function mergeIntervals(ranges: Array<[number, number]>): Array<[number, number]
  * or the union of all branches when viewing "All Locations".
  */
 export function mergeWorkingRangesForLocations(
-  locations: ReadonlyArray<{ id?: string; businessHours?: unknown }>,
+  locations: ReadonlyArray<{ id?: string; businessHours?: unknown; exceptionDates?: unknown }>,
   activeLocationId: string | null | undefined,
   weekday: number,
+  /** yyyy-MM-dd, to close the branch on its holidays. */
+  date?: string,
 ): Array<[number, number]> | null {
   if (!locations || locations.length === 0) return null;
+  const onDay = (loc: { businessHours?: unknown; exceptionDates?: unknown }) =>
+    date && closedDatesOf(loc.exceptionDates).includes(date) ? [] : workingRangesForDay(loc.businessHours, weekday);
 
   if (activeLocationId && activeLocationId !== 'all') {
     const loc = locations.find((l) => l.id === activeLocationId);
-    return loc ? workingRangesForDay(loc.businessHours, weekday) : null;
+    return loc ? onDay(loc) : null;
   }
 
   let hasConfigured = false;
   const combined: Array<[number, number]> = [];
   for (const loc of locations) {
-    const ranges = workingRangesForDay(loc.businessHours, weekday);
+    const ranges = onDay(loc);
     if (ranges !== null) {
       hasConfigured = true;
       combined.push(...ranges);

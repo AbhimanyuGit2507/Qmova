@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { format } from 'date-fns';
-import { Button, Dialog, DialogDescription, DialogTitle, Field, Input, Select, SelectItem } from '@/components/ui';
+import { Button, Dialog, DialogDescription, DialogTitle, Field, Input } from '@/components/ui';
 
 export interface BlockOffDraft {
   start: Date;
@@ -72,12 +72,6 @@ function BlockOffForm({ draft, submitting, onCancel, onSubmit }: Omit<BlockOffDi
             placeholder="Lunch break, maintenance, time off"
             maxLength={120}
           />
-        </Field>
-
-        <Field label="Repeat">
-          <Select value="none" onValueChange={() => undefined}>
-            <SelectItem value="none">Does not repeat</SelectItem>
-          </Select>
         </Field>
 
         <div className="flex justify-end gap-2 pt-1">

@@ -7,6 +7,8 @@ import { fetchApi } from '@/lib/api';
 import { getCalendarColors } from '@/lib/visit-status';
 import { useNow } from '@/lib/use-now';
 import { fromBranchWall, locationZone, toBranchWall } from '@/lib/branch-time';
+import { isBooking } from '@/lib/schedule-stats';
+import { bookedText } from '@/lib/booking-time';
 import { cn } from '@/lib/utils';
 import { Select, SelectItem } from '@/components/ui';
 import {
@@ -113,8 +115,10 @@ export interface CalendarV2Props {
   activeLocationId: string | null;
   selectedId?: string | null;
   onSelect: (apt: AnyFixMe) => void;
-  /** Click on an empty slot: start the create flow at this time. */
-  onCreateAt: (start: Date) => void;
+  /** Click on an empty slot: start the create flow at this time, for this column's person or space. */
+  onCreateAt: (start: Date, column: { staffId?: string | null; resourceId?: string | null }) => void;
+  /** A booking to bring into view and point out, such as one just made. */
+  highlightId?: string | null;
   isLoading?: boolean;
   /** Stretch calendar grid to fill a viewport-locked flex parent instead of capping at 100vh-18rem. */
   fillHeight?: boolean;
@@ -183,6 +187,7 @@ export function CalendarV2({
   selectedId,
   onSelect,
   onCreateAt,
+  highlightId = null,
   isLoading,
   fillHeight = false,
   extraFilters,
@@ -221,6 +226,14 @@ export function CalendarV2({
   const [blockSaving, setBlockSaving] = useState(false);
   const [announce, setAnnounce] = useState('');
 
+  // A new booking must be visible, whoever the calendar was narrowed to.
+  const [pointedOut, setPointedOut] = useState(highlightId);
+  if (highlightId !== pointedOut) {
+    setPointedOut(highlightId);
+    if (highlightId) setProviderFilter('ALL');
+  }
+
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const suppressClick = useRef(false);
@@ -462,7 +475,12 @@ export function CalendarV2({
     () =>
       lanes.map((l) => {
         const dayStart = l.date.getTime();
-        const working = mergeWorkingRangesForLocations(locations, activeLocationId, l.date.getDay());
+        const working = mergeWorkingRangesForLocations(
+          locations,
+          activeLocationId,
+          l.date.getDay(),
+          format(l.date, 'yyyy-MM-dd'),
+        );
         return { dayStart, working, closed: closedRanges(working) };
       }),
     [lanes, locations, activeLocationId],
@@ -537,6 +555,19 @@ export function CalendarV2({
     el.scrollTop = Math.max(0, yOf(target));
   }, [firstScrollKey, lanes, items, dayInfo, startHour, endHour, yOf, calendarZone]);
 
+  // Bring a booking that was just made into view, once it has loaded.
+  const broughtInto = useRef<string | null>(null);
+  const highlightShown = !!highlightId && items.some((i) => i.id === highlightId);
+  useEffect(() => {
+    if (!highlightId) broughtInto.current = null;
+    if (!highlightShown || broughtInto.current === highlightId) return;
+    broughtInto.current = highlightId;
+    // The list (phone) and the grid are both in the page; only one is drawn.
+    const cards = rootRef.current?.querySelectorAll<HTMLElement>('[data-booking]') ?? [];
+    const card = Array.from(cards).find((c) => c.dataset.booking === highlightId && c.offsetParent);
+    card?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }, [highlightId, highlightShown]);
+
   // ---- Move logic ----------------------------------------------------------
   const latest = useRef({ lanes, laneItems, startHour, snap, items, allItems, blocks, dayInfo });
   useEffect(() => {
@@ -594,7 +625,7 @@ export function CalendarV2({
           queryClient.invalidateQueries({ queryKey: ['schedule-view'] }),
         ]);
         clearOverride();
-        toast.success(`${item.name} moved to ${format(cand.start, 'EEE h:mm a')}`);
+        toast.success(`${item.name} moved to ${bookedText(new Date(cand.start))}`);
         setAnnounce(`Moved ${item.name} to ${format(cand.start, 'h:mm a')}`);
       } catch (err) {
         clearOverride();
@@ -851,7 +882,7 @@ export function CalendarV2({
           toast.info(c.message);
           return;
         }
-        onCreateAt(new Date(startMs));
+        onCreateAt(new Date(startMs), lane.patch);
         return;
       }
       const lo = Math.min(anchor, current);
@@ -949,7 +980,7 @@ export function CalendarV2({
   const minWidth = GUTTER_PX + lanes.length * (view === 'week' ? 112 : 168);
 
   return (
-    <div className={cn(fillHeight ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-3', className)}>
+    <div ref={rootRef} className={cn(fillHeight ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-3', className)}>
       {/* Controls */}
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {extraFilters}
@@ -1009,7 +1040,7 @@ export function CalendarV2({
           >
             {(
               [
-                { id: 'operating', label: 'Op. Hours' },
+                { id: 'operating', label: 'Open hours' },
                 { id: '24h', label: '24h' },
               ] as { id: TimelineHoursMode; label: string }[]
             ).map((opt) => (
@@ -1029,8 +1060,8 @@ export function CalendarV2({
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Snap to" className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5">
-            <span className="px-2 text-xs font-medium text-on-surface-variant">Snap</span>
+          <div role="group" aria-label="Move bookings in steps of" className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5">
+            <span className="px-2 text-xs font-medium text-on-surface-variant">Step</span>
             {SNAP_OPTIONS.map((s) => (
                   <button
                     key={s}
@@ -1062,7 +1093,7 @@ export function CalendarV2({
       </div>
 
       {/* Mobile agenda */}
-      <AgendaList groups={agendaGroups} onSelect={onSelect} className="md:hidden" />
+      <AgendaList groups={agendaGroups} onSelect={onSelect} highlightId={highlightId} className="md:hidden" />
 
       {/* Time grid */}
       <div
@@ -1104,7 +1135,7 @@ export function CalendarV2({
                       </p>
                       <p className="truncate text-xs text-on-surface-variant">
                         {l.sub ? `${l.sub} · ` : ''}
-                        {laneItems[idx].length} booked
+                        {laneItems[idx].filter((i) => isBooking(i.status)).length} booked
                       </p>
                     </div>
                   </div>
@@ -1261,6 +1292,7 @@ export function CalendarV2({
                         <div
                           key={item.id}
                           data-cal-card="true"
+                          data-booking={item.id}
                           role="button"
                           tabIndex={0}
                           aria-label={label}
@@ -1284,7 +1316,7 @@ export function CalendarV2({
                             movable(item) && 'cursor-grab touch-none active:cursor-grabbing',
                             isDragging && 'opacity-40',
                             saving && 'opacity-70',
-                            selectedId === item.id && 'ring-2 ring-primary',
+                            (selectedId === item.id || highlightId === item.id) && 'ring-2 ring-primary',
                             conflictMsg && 'border-danger ring-2 ring-danger',
                           )}
                           style={{

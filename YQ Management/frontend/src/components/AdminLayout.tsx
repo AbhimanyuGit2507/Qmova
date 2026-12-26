@@ -35,6 +35,7 @@ import { DashboardTour } from './DashboardTour';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
 import { formatDateTime } from './visit-sheet/helpers';
+import { bookingHref, bookingToastId, wasBookedHere } from '@/lib/booked-here';
 import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '../lib/api';
 import { useUI } from './UIContext';
@@ -166,12 +167,23 @@ export default function AdminLayout({
     // Other branches have their own team.
     const isOurs = (data: AnyFixMe) => !data?.locationId || locations.some((l) => l.id === data.locationId);
 
+    // Open calendars redraw by themselves when a booking is made or moved elsewhere.
+    const refreshBookings = (data: AnyFixMe) => {
+      if (!isOurs(data)) return;
+      void queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    };
+
     const handleAppointment = (data: AnyFixMe) => {
       if (!isOurs(data)) return;
+      refreshBookings(data);
+      if (data.quiet || wasBookedHere(data.appointmentId)) return;
       const zone = locationZone(locations, data.locationId, null);
       toast.success('New booking', {
         description: [data.serviceName, formatDateTime(data.scheduledStart, zone)].filter(Boolean).join(', '),
         duration: 8000,
+        id: bookingToastId(data.appointmentId),
+        action: { label: 'Show', onClick: () => router.push(bookingHref(data, zone)) },
       });
     };
 
@@ -198,14 +210,16 @@ export default function AdminLayout({
     };
 
     socket.on('APPOINTMENT_CREATED', handleAppointment);
+    socket.on('APPOINTMENT_UPDATED', refreshBookings);
     socket.on('WAIT_TOO_LONG', handleLongWait);
     socket.on('INTERNAL_MESSAGE', handleInternalMessage);
     return () => {
       socket.off('APPOINTMENT_CREATED', handleAppointment);
+      socket.off('APPOINTMENT_UPDATED', refreshBookings);
       socket.off('WAIT_TOO_LONG', handleLongWait);
       socket.off('INTERNAL_MESSAGE', handleInternalMessage);
     };
-  }, [socket, user?.tenantId, user, queryClient, teamChatOpen, locations]);
+  }, [socket, user?.tenantId, user, queryClient, teamChatOpen, locations, router]);
 
   const { data: unreadTeamData } = useQuery<{ count: number }>({
     queryKey: ['internal-messages', 'unread-count'],
