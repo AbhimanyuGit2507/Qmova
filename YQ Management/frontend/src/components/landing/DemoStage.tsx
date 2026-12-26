@@ -89,7 +89,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
         }}
         className="mt-5 grid gap-4"
       >
-        <p className="qh-display text-[30px] leading-[1.05]">Join the line</p>
+        <p className="qh-display text-[24px] leading-[1.12]">Join the line</p>
         <label className="grid gap-1.5 text-[14px] font-semibold">
           Your name
           <input className="qa-input !h-12 px-4 font-normal" value={name} maxLength={40} autoComplete="off" onChange={(e) => setName(e.target.value)} />
@@ -131,7 +131,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
   } else if (me.status === "done") {
     body = (
       <div className="mt-5">
-        <p className="qh-display text-[30px] leading-[1.05]">How was your visit?</p>
+        <p className="qh-display text-[24px] leading-[1.12]">How was your visit?</p>
         <div role="group" aria-label="Rate your visit from 1 to 5" className="mt-5 grid grid-cols-5 gap-1">
           {[1, 2, 3, 4, 5].map((n) => (
             <button

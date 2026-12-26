@@ -208,7 +208,7 @@ function MessageOrder() {
     <ol className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {steps.map((s, n) => (
         <li key={s.name} className="relative rounded-[18px] border border-white/12 bg-white/[0.04] p-5">
-          <span className="qi-display text-[36px] leading-none text-[var(--signal-400)]" aria-hidden="true">
+          <span className="qi-display text-[29px] leading-none text-[var(--signal-400)]" aria-hidden="true">
             {n + 1}
           </span>
           <s.icon className="absolute right-5 top-6 w-5 h-5 text-[var(--sky-300)]" strokeWidth={1.75} aria-hidden="true" />
@@ -329,7 +329,7 @@ export default function FeaturesPage() {
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-500)]" aria-hidden="true" />
                 Platform features
               </p>
-              <h1 id="page-title" className="qh-display text-[clamp(42px,5vw,70px)] leading-[1.03] tracking-[-0.025em] qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
+              <h1 id="page-title" className="qh-display text-[clamp(34px,4vw,56px)] leading-[1.12] qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
                 The whole visit, not just the queue.
               </h1>
               <p className="mt-5 max-w-[54ch] text-[clamp(16px,1.25vw,19px)] leading-[1.58] text-[#D3DBF0] qh-rise" style={{ "--i": 1 } as React.CSSProperties}>

@@ -61,8 +61,7 @@ export default function BlogListing({ blogs }: { blogs: Blog[] }) {
                       {blog.publishedAt ? format(new Date(blog.publishedAt), 'd MMMM yyyy') : 'Recent'}
                     </p>
                     <h2
-                      className="text-2xl leading-[1.2] text-[var(--ink)] mb-2.5 group-hover:text-[#14245C] transition-colors"
-                      style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                      className="title-face text-xl leading-[1.2] text-[var(--ink)] mb-2.5 group-hover:text-[#14245C] transition-colors"
                     >
                       {blog.title}
                     </h2>

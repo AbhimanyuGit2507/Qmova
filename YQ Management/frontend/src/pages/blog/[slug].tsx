@@ -38,7 +38,7 @@ export default function BlogPostPage({ blog }: { blog: Post }) {
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               All posts
             </Link>
-            <h1 className="qh-display mt-4 text-[clamp(2.3rem,5vw,3.6rem)] leading-[1.08] text-white">{blog.title}</h1>
+            <h1 className="qh-display mt-4 text-[clamp(1.84rem,4vw,2.88rem)] leading-[1.12] text-white">{blog.title}</h1>
             {blog.excerpt && <p className="mt-5 text-[18px] leading-[1.6] text-white/80">{blog.excerpt}</p>}
             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 text-[14.5px] text-white/80">
               <span>

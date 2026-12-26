@@ -83,10 +83,9 @@ export default function SupportHelpCenterPage() {
             Help Center
           </p>
           <h1
-            className="text-5xl sm:text-6xl lg:text-[64px] leading-[1.05] tracking-[-0.02em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[38px] sm:text-5xl lg:text-[51px] leading-[1.12] text-white"
           >
-            How can we <span className="italic text-[var(--signal-400)]">help you?</span>
+            How can we <span className="text-[var(--signal-400)]">help you?</span>
           </h1>
           <p className="mt-5 text-[16.5px] leading-[1.65] text-white/75 max-w-2xl mx-auto">
             Search our knowledge base or browse categories below to find the answers you need.
@@ -135,8 +134,7 @@ export default function SupportHelpCenterPage() {
 
           <div className="mb-20 max-w-3xl mx-auto">
             <h2
-              className="text-3xl sm:text-4xl text-[var(--ink)] mb-8 text-center"
-              style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+              className="title-face text-2xl sm:text-[29px] text-[var(--ink)] mb-8 text-center"
             >
               Frequently asked questions
             </h2>
@@ -165,8 +163,7 @@ export default function SupportHelpCenterPage() {
                 <MessageSquare className="w-5 h-5" aria-hidden />
               </div>
               <h2
-                className="text-3xl sm:text-4xl text-white mb-4"
-                style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                className="title-face text-2xl sm:text-[29px] text-white mb-4"
               >
                 Still need a hand?
               </h2>

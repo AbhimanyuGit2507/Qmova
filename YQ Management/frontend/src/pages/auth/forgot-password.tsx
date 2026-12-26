@@ -100,8 +100,7 @@ export default function ForgotPassword() {
       subline="Verify your email with a one-time code, set a fresh password, and return straight to your Service Desk."
     >
       <h1
-        className="text-[34px] leading-[1.08] tracking-[-0.02em] text-[var(--ink)] mb-1.5"
-        style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+        className="title-face text-[27px] leading-[1.12] text-[var(--ink)] mb-1.5"
       >
         Reset password
       </h1>

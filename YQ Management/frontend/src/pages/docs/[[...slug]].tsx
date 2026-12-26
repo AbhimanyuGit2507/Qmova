@@ -39,8 +39,7 @@ export default function DocPage({ doc, source, sections, prevNext }: DocPageProp
       
       <div className="mb-8 pb-6 border-b border-[var(--moon-200)]">
         <h1
-          className="text-4xl sm:text-5xl tracking-[-0.02em] text-[var(--ink)] mb-3 leading-[1.08]"
-          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+          className="title-face text-[29px] sm:text-[38px] text-[var(--ink)] mb-3 leading-[1.12]"
         >
           {doc.title}
         </h1>

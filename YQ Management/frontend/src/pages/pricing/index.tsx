@@ -50,8 +50,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
         <div className="qm-container max-w-[760px]">
           <h2
             id="pricing-faq"
-            className="text-3xl sm:text-4xl text-[var(--ink)] mb-7 text-center"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-2xl sm:text-[29px] text-[var(--ink)] mb-7 text-center"
           >
             Pricing questions
           </h2>

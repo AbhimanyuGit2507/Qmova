@@ -534,8 +534,7 @@ export default function Onboarding() {
                     Welcome to Qmova
                   </p>
                   <h1
-                    className="text-4xl sm:text-[44px] leading-[1.05] tracking-[-0.02em] text-[#0E1733]"
-                    style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                    className="title-face text-[29px] sm:text-[35px] leading-[1.12] text-[#0E1733]"
                   >
                     How are you getting started?
                   </h1>
@@ -689,8 +688,7 @@ export default function Onboarding() {
                     Team Invitation
                   </p>
                   <h1
-                    className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
-                    style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                    className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
                   >
                     Confirm and join
                   </h1>

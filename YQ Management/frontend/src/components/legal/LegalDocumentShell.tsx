@@ -45,8 +45,7 @@ export default function LegalDocumentShell({
             <span>{eyebrow}</span>
           </div>
           <h1
-            className="text-4xl sm:text-5xl lg:text-[56px] leading-[1.06] tracking-[-0.02em] text-white"
-            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+            className="title-face text-[29px] sm:text-[38px] lg:text-[45px] leading-[1.12] text-white"
           >
             {title}
           </h1>

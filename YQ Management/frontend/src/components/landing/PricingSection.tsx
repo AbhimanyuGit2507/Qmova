@@ -370,7 +370,7 @@ export default function PricingSection({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6 }}
                       transition={{ duration: 0.16 }}
-                      className="qh-display text-[54px] leading-none tabular-nums"
+                      className="qh-display text-[43px] leading-none tabular-nums"
                     >
                       {formattedPrice}
                     </motion.span>
