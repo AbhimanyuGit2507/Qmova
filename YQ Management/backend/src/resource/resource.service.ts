@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  branchToSave,
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
+import {
   assertTenantOwns,
   assertTenantOwnsAll,
 } from '../common/tenant-ownership';
@@ -11,8 +16,13 @@ import { UpdateResourceDto } from './dto/update-resource.dto';
 export class ResourceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(tenantId: string, createResourceDto: CreateResourceDto) {
+  async create(
+    user: BranchScopedUser & { tenantId: string },
+    createResourceDto: CreateResourceDto,
+  ) {
+    const { tenantId } = user;
     const { serviceIds, ...rest } = createResourceDto;
+    rest.locationId = branchToSave(user, rest.locationId);
     await this.assertOwn(tenantId, rest.locationId, serviceIds);
     return this.prisma.resource.create({
       data: {
@@ -36,11 +46,19 @@ export class ResourceService {
     await assertTenantOwnsAll(this.prisma, tenantId, { serviceIds });
   }
 
-  async findAll(tenantId: string, locationId?: string) {
+  async findAll(
+    user: BranchScopedUser & { tenantId: string },
+    locationId?: string,
+  ) {
+    const { locationId: here } = scopeWhere(
+      user,
+      locationId ? { locationId } : {},
+    );
     return this.prisma.resource.findMany({
       where: {
-        tenantId,
-        ...(locationId && { locationId }),
+        tenantId: user.tenantId,
+        // One without a branch is shared by all of them.
+        ...(here && { OR: [{ locationId: here }, { locationId: null }] }),
       },
       include: { services: true },
       orderBy: { name: 'asc' },
@@ -60,11 +78,14 @@ export class ResourceService {
 
   async update(
     id: string,
-    tenantId: string,
+    user: BranchScopedUser & { tenantId: string },
     updateResourceDto: UpdateResourceDto,
   ) {
-    await this.findOne(id, tenantId); // verify exists
+    const { tenantId } = user;
+    const current = await this.findOne(id, tenantId);
     const { serviceIds, ...rest } = updateResourceDto;
+    if (rest.locationId !== undefined && rest.locationId !== current.locationId)
+      rest.locationId = branchToSave(user, rest.locationId);
     await this.assertOwn(tenantId, rest.locationId, serviceIds);
     return this.prisma.resource.update({
       where: { id },

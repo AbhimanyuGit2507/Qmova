@@ -24,6 +24,7 @@ import { actorOf } from './clinical-actor.util';
 import type { MedicalProfileInput } from './clinical-record.util';
 import { VisitClinicalService } from './visit-clinical.service';
 import { VisitService } from './visit.service';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 /** Patient-level clinical information: profile, earlier versions, who looked. */
 @Controller('clinical')
@@ -70,6 +71,7 @@ export class ClinicalController {
     return this.clinical.getAccessLog(id, req.user.tenantId);
   }
 
+  @BranchRecord('visit')
   @Get('visits/:id/clinical-history')
   async getHistory(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     if (!hasClinicalAccess(req.user, 'read')) {

@@ -4,22 +4,29 @@ import {
   holdsClinicalGrant,
   type ClinicalCaller,
 } from '../auth/clinical-access.util';
-import { assertMayManage } from '../auth/assignable-role.util';
+import { assertMayManage, mayPassOnInvite } from '../auth/assignable-role.util';
+import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import {
+  coversBranches,
   getBranchScope,
+  resolveBranchScope,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertTenantOwnsAll } from '../common/tenant-ownership';
 import { Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { RedisService } from '../redis/redis.service';
+import { RealtimeBus } from '../events/realtime.bus';
 import { EmailService } from '../email/email.service';
 import { randomBytes } from 'crypto';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -27,6 +34,11 @@ import {
   backfillMemberships,
   syncMembershipFromUser,
 } from '../membership/membership-sync.util';
+
+type TeamManager = AuthenticatedRequest['user'];
+
+const BEYOND =
+  'This person has access to other locations too. Ask an owner or admin.';
 
 const FULL_VIEW_ROLES = ['OWNER', 'ADMIN', 'SUPER_ADMIN'];
 
@@ -53,7 +65,8 @@ export function filterTeamForViewer(
   if (viewer.role === 'MANAGER') {
     // The link opens that person's desk, patient records included.
     return visible.map((r) =>
-      holdsClinicalGrant(r.allowedPages) && !hasClinicalAccess(viewer)
+      (holdsClinicalGrant(r.allowedPages) && !hasClinicalAccess(viewer)) ||
+      !coversBranches(viewer, r.location?.id ? [r.location.id] : [])
         ? { ...r, deskToken: null }
         : r,
     );
@@ -69,6 +82,7 @@ export class UsersService {
     private emailService: EmailService,
     @Inject(forwardRef(() => SubscriptionService))
     private subscriptionService: SubscriptionService,
+    @Optional() private readonly realtime?: RealtimeBus,
   ) {}
 
   async findOneByEmail(email: string) {
@@ -618,7 +632,8 @@ export class UsersService {
     };
   }
 
-  async resendInvite(tenantId: string, inviteId: string) {
+  async resendInvite(viewer: TeamManager, inviteId: string) {
+    const { tenantId } = viewer;
     const invite = await this.prisma.invitation.findUnique({
       where: { id: inviteId },
       include: { tenant: { select: { name: true } } },
@@ -627,6 +642,7 @@ export class UsersService {
     if (!invite) throw new NotFoundException('Invitation record not found.');
     if (invite.tenantId !== tenantId)
       throw new NotFoundException('Unauthorized invitation renewal.');
+    if (!mayPassOnInvite(invite, viewer)) throw new ForbiddenException(BEYOND);
 
     const code = randomBytes(6).toString('hex').toUpperCase().substring(0, 8);
     const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
@@ -647,15 +663,18 @@ export class UsersService {
     };
   }
 
-  async deleteUser(
-    tenantId: string,
-    id: string,
-    currentUserId: string,
-    actorRole: string,
-  ) {
+  async deleteUser(viewer: TeamManager, id: string) {
+    const { tenantId, userId: currentUserId, role: actorRole } = viewer;
     const targetUser = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, role: true, tenantId: true },
+      select: {
+        id: true,
+        role: true,
+        tenantId: true,
+        allowedLocationIds: true,
+        allowedServiceIds: true,
+        memberships: { where: { tenantId } },
+      },
     });
 
     if (!targetUser) {
@@ -663,6 +682,8 @@ export class UsersService {
         where: { id, tenantId },
       });
       if (targetInvite) {
+        if (!mayPassOnInvite(targetInvite, viewer))
+          throw new ForbiddenException(BEYOND);
         await this.prisma.invitation.delete({ where: { id: targetInvite.id } });
         return { success: true, message: 'Invitation removed.' };
       }
@@ -671,6 +692,9 @@ export class UsersService {
         where: { id, tenantId },
       });
       if (targetStaff) {
+        const { locationId } = targetStaff;
+        if (!coversBranches(viewer, locationId ? [locationId] : []))
+          throw new ForbiddenException(BEYOND);
         await this.prisma.staff.delete({ where: { id: targetStaff.id } });
         const tenantLayout = await this.prisma.tenant.findUnique({
           where: { id: tenantId },
@@ -699,6 +723,13 @@ export class UsersService {
       throw new BadRequestException('User does not belong to this tenant.');
     }
     assertMayManage(actorRole, targetUser.role);
+    const membership = targetUser.memberships?.[0];
+    const reach = resolveBranchScope({
+      ...targetUser,
+      membership: membership && { ...membership, status: 'ACTIVE' },
+    });
+    if (!coversBranches(viewer, reach.all ? [] : reach.locationIds))
+      throw new ForbiddenException(BEYOND);
 
     if (targetUser.id === currentUserId) {
       throw new BadRequestException(
@@ -736,6 +767,7 @@ export class UsersService {
       'EX',
       7 * 24 * 60 * 60,
     );
+    this.realtime?.accessChanged(id);
 
     return { success: true };
   }
@@ -796,13 +828,20 @@ export class UsersService {
       }
     }
 
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      locationIds: data.allowedLocationIds,
+      serviceIds: data.allowedServiceIds,
+    });
+
+    // An empty list means "everywhere", so a list that was not sent must not
+    // be read as one.
     const updatedUser = await this.prisma.user.update({
       where: { id },
       data: {
         role: newRole,
-        allowedLocationIds: data.allowedLocationIds || [],
-        allowedServiceIds: data.allowedServiceIds || [],
-        allowedPages: data.allowedPages || [],
+        allowedLocationIds: data.allowedLocationIds,
+        allowedServiceIds: data.allowedServiceIds,
+        allowedPages: data.allowedPages,
         ...(data.name !== undefined && { name: data.name }),
         ...(data.phone !== undefined && { phone: data.phone }),
         ...(data.description !== undefined && {
@@ -827,6 +866,7 @@ export class UsersService {
       { ...updatedUser, tenantId },
       currentUserId,
     );
+    this.realtime?.accessChanged(id);
 
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {
@@ -975,6 +1015,7 @@ export class UsersService {
       { ...updatedUser, tenantId },
       currentUserId,
     );
+    this.realtime?.accessChanged(id);
 
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {

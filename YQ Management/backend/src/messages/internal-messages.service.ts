@@ -5,7 +5,11 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
-import { DomainEvents, RealtimeBroadcastEvent } from '../events/domain-events';
+import {
+  DomainEvents,
+  RealtimePeopleEvent,
+  type Audience,
+} from '../events/domain-events';
 import type {
   CreateInternalMessageDto,
   InternalChannel,
@@ -218,10 +222,33 @@ export class InternalMessagesService {
 
     const formatted = this.formatMessage(created);
     this.events.emit(
-      DomainEvents.RealtimeTenant,
-      new RealtimeBroadcastEvent(user.tenantId, 'INTERNAL_MESSAGE', formatted),
+      DomainEvents.RealtimePeople,
+      new RealtimePeopleEvent(
+        user.tenantId,
+        this.audienceOf(created),
+        'INTERNAL_MESSAGE',
+        formatted,
+      ),
     );
     return formatted;
+  }
+
+  /** The people buildVisibilityWhere lets read this message. */
+  private audienceOf(m: {
+    channel: string;
+    senderId: string | null;
+    senderRole: string | null;
+    recipientId: string | null;
+  }): Audience {
+    const userIds = [m.senderId, m.recipientId];
+    if (m.channel === 'DIRECT') return { userIds };
+    const toStaff =
+      !m.recipientId && MANAGERIAL_ROLES.has(String(m.senderRole));
+    return {
+      everyone: m.channel === 'TEAM' || toStaff,
+      managers: true,
+      userIds,
+    };
   }
 
   async unreadCount(user: InternalMessageUser): Promise<{ count: number }> {

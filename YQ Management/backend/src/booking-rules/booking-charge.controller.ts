@@ -25,6 +25,7 @@ import {
   CreateChargeDto,
   ListChargesQueryDto,
 } from './dto/booking-rules.dto';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 const actor = (req: AuthenticatedRequest) =>
   req.user.userId ?? req.user.sub ?? null;
@@ -41,6 +42,7 @@ const actor = (req: AuthenticatedRequest) =>
   'service-desk',
   'people',
 )
+@BranchRecord('bookingCharge')
 export class BookingChargeController {
   constructor(private readonly charges: BookingChargeService) {}
 
@@ -49,7 +51,7 @@ export class BookingChargeController {
     @Request() req: AuthenticatedRequest,
     @Query() query: ListChargesQueryDto,
   ) {
-    return this.charges.list(req.user.tenantId, query);
+    return this.charges.list(req.user, query);
   }
 
   @Get(':id')

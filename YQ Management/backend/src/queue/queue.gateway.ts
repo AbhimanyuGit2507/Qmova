@@ -12,7 +12,18 @@ import { Server, Socket } from 'socket.io';
 import { Logger, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvents, RealtimeBroadcastEvent } from '../events/domain-events';
+import {
+  AccessChangedEvent,
+  DomainEvents,
+  RealtimeBroadcastEvent,
+  RealtimePeopleEvent,
+} from '../events/domain-events';
+import { deskScope } from '../membership/desk-scope';
+import {
+  getBranchScope,
+  resolveBranchScope,
+  type BranchScope,
+} from '../membership/branch-scope.util';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -25,6 +36,9 @@ import { PrismaService } from '../prisma/prisma.service';
  * - PRIVATE rooms (`tenant_<id>`, `queue_<id>`) receive full operational
  *   payloads and may only be joined by an authenticated principal of that
  *   tenant (or a SUPER_ADMIN).
+ * - Someone limited to some branches joins `tenant_<id>_at_<branch>` for each
+ *   of them instead of the tenant room, plus `tenant_<id>_limited`, which gets
+ *   events that name no branch, reduced to ids.
  * - PUBLIC rooms (`tenant_public_<id>`, `queue_public_<id>`) serve
  *   unauthenticated screens (TV, kiosk, public displays, customer status).
  *   They receive only an allow-list of display events, with payloads reduced
@@ -37,7 +51,29 @@ import { PrismaService } from '../prisma/prisma.service';
 interface SocketPrincipal {
   tenantId: string | null;
   role: string | null;
+  /** Account id, and the staff profile id when there is one. */
+  people: string[];
+  scope: BranchScope;
 }
+
+const MANAGERIAL_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER']);
+
+const NOBODY: SocketPrincipal = {
+  tenantId: null,
+  role: null,
+  people: [],
+  scope: getBranchScope(null),
+};
+
+/** Ids that tell a screen what to load again. Loading checks the branch. */
+const REDRAW_FIELDS = [
+  'visitId',
+  'queueId',
+  'status',
+  'messageId',
+  'state',
+  'instanceName',
+];
 
 const PUBLIC_EVENTS = new Set([
   'queue_status_changed',
@@ -110,13 +146,7 @@ export class QueueGateway
   }
 
   handleConnection(client: Socket) {
-    // Room-join messages can arrive before this lookup finishes (clients
-    // join right on 'connect'), so handlers await this promise rather than
-    // reading a principal that may not be set yet.
-    client.data.principalReady = this.resolvePrincipal(client).then((p) => {
-      client.data.principal = p;
-      return p;
-    });
+    this.logger.debug(`Client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
@@ -147,7 +177,7 @@ export class QueueGateway
   }
 
   private async resolvePrincipal(client: Socket): Promise<SocketPrincipal> {
-    const anonymous: SocketPrincipal = { tenantId: null, role: null };
+    const anonymous = NOBODY;
     const token = this.extractToken(client);
     if (!token) return anonymous;
 
@@ -163,7 +193,13 @@ export class QueueGateway
       if (payload?.isDeskToken) {
         const staff = await this.prisma.staff.findUnique({
           where: { id: payload.staffId },
-          select: { tenantId: true, deskToken: true },
+          select: {
+            tenantId: true,
+            deskToken: true,
+            userId: true,
+            email: true,
+            locationId: true,
+          },
         });
         if (
           !staff ||
@@ -172,37 +208,83 @@ export class QueueGateway
         ) {
           return anonymous;
         }
-        return { tenantId: staff.tenantId, role: 'STAFF' };
+        const scope = await deskScope(this.prisma, staff);
+        if (!scope) return anonymous;
+        return {
+          tenantId: staff.tenantId,
+          role: 'STAFF',
+          people: [payload.staffId, staff.userId].filter(Boolean),
+          scope,
+        };
       }
 
       if (!payload?.sub) return anonymous;
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
-        select: { tenantId: true, role: true },
+        select: {
+          tenantId: true,
+          role: true,
+          email: true,
+          allowedLocationIds: true,
+          allowedServiceIds: true,
+          memberships: true,
+        },
       });
       if (!user) return anonymous;
-      return { tenantId: user.tenantId ?? null, role: String(user.role) };
+      const membership = user.memberships?.find(
+        (m) => m.tenantId === user.tenantId,
+      );
+      if (membership?.status === 'SUSPENDED' && user.role !== 'SUPER_ADMIN')
+        return anonymous;
+      const people = [payload.sub];
+      let scope = resolveBranchScope({ ...user, membership });
+      if (user.role === 'STAFF' && scope.all && user.tenantId) {
+        // As at sign-in: a profile at one branch limits its account to it.
+        const staff = await this.prisma.staff.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            OR: [{ userId: payload.sub }, { email: user.email }],
+          },
+          select: { id: true, locationId: true },
+        });
+        if (staff) people.push(staff.id);
+        if (staff?.locationId)
+          scope = { ...scope, all: false, locationIds: [staff.locationId] };
+      }
+      return {
+        tenantId: user.tenantId ?? null,
+        role: String(user.role),
+        people,
+        scope,
+      };
     } catch {
       return anonymous;
     }
   }
 
-  private async principal(client: Socket): Promise<SocketPrincipal> {
-    const anonymous: SocketPrincipal = { tenantId: null, role: null };
-    if (client.data?.principal) return client.data.principal;
-    if (client.data?.principalReady) {
-      return (await client.data.principalReady) || anonymous;
-    }
-    return anonymous;
-  }
-
-  private async canAccessTenant(
+  /** Looked up on every join, so a changed or ended access counts at once. */
+  private async insider(
     client: Socket,
     tenantId: string,
+  ): Promise<SocketPrincipal | null> {
+    const p = await this.resolvePrincipal(client);
+    const inside =
+      p.role === 'SUPER_ADMIN' || (!!p.tenantId && p.tenantId === tenantId);
+    return inside ? p : null;
+  }
+
+  /** Staff of the business who work at this branch. No branch: shared. */
+  private async canAccess(
+    client: Socket,
+    record: { tenantId: string; locationId: string | null },
   ): Promise<boolean> {
-    const p = await this.principal(client);
+    const p = await this.insider(client, record.tenantId);
+    if (!p) return false;
+    const { scope } = p;
     return (
-      p.role === 'SUPER_ADMIN' || (!!p.tenantId && p.tenantId === tenantId)
+      scope.all ||
+      !record.locationId ||
+      scope.locationIds.includes(record.locationId)
     );
   }
 
@@ -220,11 +302,11 @@ export class QueueGateway
     }
     const queue = await this.prisma.queue.findUnique({
       where: { id: queueId },
-      select: { tenantId: true },
+      select: { tenantId: true, locationId: true },
     });
     if (!queue) return { event: 'error', data: 'Unknown queue' };
 
-    const room = (await this.canAccessTenant(client, queue.tenantId))
+    const room = (await this.canAccess(client, queue))
       ? `queue_${queueId}`
       : `queue_public_${queueId}`;
     client.join(room);
@@ -239,11 +321,23 @@ export class QueueGateway
     if (typeof tenantId !== 'string' || !tenantId) {
       return { event: 'error', data: 'Invalid tenant' };
     }
-    const room = (await this.canAccessTenant(client, tenantId))
-      ? `tenant_${tenantId}`
-      : `tenant_public_${tenantId}`;
-    client.join(room);
-    return { event: 'joinedRoom', data: room };
+    const p = await this.insider(client, tenantId);
+    const rooms = !p
+      ? [`tenant_public_${tenantId}`]
+      : p.scope.all
+        ? [`tenant_${tenantId}`]
+        : [
+            `tenant_${tenantId}_limited`,
+            ...p.scope.locationIds.map((id) => `tenant_${tenantId}_at_${id}`),
+          ];
+    client.join([
+      ...rooms,
+      ...(p?.people ?? []).map((id) => `person_${id}`),
+      ...(MANAGERIAL_ROLES.has(p?.role ?? '')
+        ? [`tenant_${tenantId}_managers`]
+        : []),
+    ]);
+    return { event: 'joinedRoom', data: rooms[0] };
   }
 
   /**
@@ -262,13 +356,18 @@ export class QueueGateway
 
     const visit = await this.prisma.visit.findUnique({
       where: { id: visitId },
-      select: { id: true, tenantId: true, accessToken: true },
+      select: {
+        id: true,
+        tenantId: true,
+        locationId: true,
+        accessToken: true,
+      },
     });
 
     const authorized =
       !!visit &&
       ((accessToken && visit.accessToken === accessToken) ||
-        (await this.canAccessTenant(client, visit.tenantId)));
+        (await this.canAccess(client, visit)));
 
     if (!authorized) {
       client.emit('error', { message: 'Unauthorized for this visit' });
@@ -354,12 +453,53 @@ export class QueueGateway
 
   broadcastTenantUpdate(tenantId: string, event: string, payload: any) {
     this.server.to(`tenant_${tenantId}`).emit(event, payload);
+    if (typeof payload?.locationId === 'string') {
+      this.server
+        .to(`tenant_${tenantId}_at_${payload.locationId}`)
+        .emit(event, payload);
+    } else {
+      this.server
+        .to(`tenant_${tenantId}_limited`)
+        .emit(event, this.toRedraw(payload));
+    }
     void this.emitPublic(
       `tenant_public_${tenantId}`,
       tenantId,
       event,
       payload,
     ).catch(() => undefined);
+  }
+
+  private toRedraw(payload: any): Record<string, unknown> {
+    return Object.fromEntries(
+      REDRAW_FIELDS.filter((key) => typeof payload?.[key] === 'string').map(
+        (key) => [key, payload[key]],
+      ),
+    );
+  }
+
+  /** Someone's pages, branches or role changed: their screens join again. */
+  @OnEvent(DomainEvents.AccessChanged)
+  onAccessChanged({ people }: AccessChangedEvent) {
+    if (!people.length) return;
+    this.safely(() => {
+      const theirs = people.map((id) => `person_${id}`);
+      this.server.to(theirs).emit('access_changed', {});
+      this.server.in(theirs).disconnectSockets();
+    });
+  }
+
+  @OnEvent(DomainEvents.RealtimePeople)
+  onRealtimePeople(e: RealtimePeopleEvent) {
+    const { everyone, managers, userIds = [] } = e.audience;
+    const tenant = `tenant_${e.tenantId}`;
+    const rooms = [
+      ...(everyone ? [tenant, `${tenant}_limited`] : []),
+      ...(managers ? [`${tenant}_managers`] : []),
+      ...userIds.filter(Boolean).map((id) => `person_${id}`),
+    ];
+    if (rooms.length)
+      this.safely(() => this.server.to(rooms).emit(e.event, e.payload));
   }
 
   broadcastVisitUpdate(visitId: string, event: string, payload: any) {

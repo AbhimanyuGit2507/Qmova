@@ -25,6 +25,7 @@ import {
   ListWaitlistQueryDto,
 } from './dto/booking-rules.dto';
 import { WaitlistService } from './waitlist.service';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 const actor = (req: AuthenticatedRequest) =>
   req.user.userId ?? req.user.sub ?? null;
@@ -33,6 +34,7 @@ const actor = (req: AuthenticatedRequest) =>
 @Controller('waitlist')
 @UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
 @RequirePagePermission('appointments', 'service-desk')
+@BranchRecord({ id: 'waitlistEntry', offerId: 'waitlistOffer' })
 export class WaitlistController {
   constructor(private readonly waitlist: WaitlistService) {}
 

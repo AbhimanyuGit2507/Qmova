@@ -24,8 +24,11 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
+import { branchToSave } from '../membership/branch-scope.util';
 
 @Controller('queue')
+@BranchRecord({ id: 'queue', tokenId: 'visit' })
 export class QueueController {
   constructor(private readonly queueService: QueueService) {}
 
@@ -37,6 +40,7 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Body() body: CreateQueueDto,
   ) {
+    body.locationId = branchToSave(req.user, body.locationId);
     return this.queueService.createQueue(req.user.tenantId, body);
   }
 

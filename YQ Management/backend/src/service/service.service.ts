@@ -11,7 +11,7 @@ import { tooLateToJoin } from '../location/smart-rules';
 import { whyLinesClosed } from '../queue/line-open';
 import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
-  getBranchScope,
+  scopeWhere,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { chargesCustomer } from './charges-customer';
@@ -328,18 +328,12 @@ export class ServiceService {
         : { isArchived: false, name: { not: 'Archived Services' } }),
     };
 
-    if (locationId) {
-      where.locationId = locationId;
-    }
-
-    const scope = getBranchScope(reqUser);
-    if (reqUser?.role === 'MANAGER' && !scope.all) {
-      where.locationId = {
-        in: locationId
-          ? scope.locationIds.filter((id) => id === locationId)
-          : scope.locationIds,
-      };
-    }
+    const { locationId: here } = scopeWhere(
+      reqUser ?? { role: 'OWNER' },
+      locationId ? { locationId } : {},
+    );
+    // One without a branch is offered at all of them.
+    if (here) where.OR = [{ locationId: here }, { locationId: null }];
 
     return this.prisma.extendedClient.service.findMany({
       where,

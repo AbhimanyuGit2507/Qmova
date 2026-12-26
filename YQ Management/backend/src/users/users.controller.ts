@@ -50,7 +50,7 @@ export class UsersController {
   @Post('resend-invite/:id')
   @RequirePagePermission('settings-team')
   resendInvite(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.usersService.resendInvite(req.user.tenantId, id);
+    return this.usersService.resendInvite(req.user, id);
   }
 
   @Post(':id/permissions')
@@ -123,13 +123,7 @@ export class UsersController {
   @Delete(':id')
   @RequirePagePermission('settings-team')
   async deleteUser(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    const result = await this.usersService.deleteUser(
-      req.user.tenantId,
-      id,
-      req.user.userId,
-      req.user.role,
-    );
-    return result;
+    return this.usersService.deleteUser(req.user, id);
   }
 
   @Post(':id/transfer-ownership')

@@ -15,6 +15,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CancellationPolicyService } from './cancellation-policy.service';
 import { computeDeposit, normalizeCurrency } from './fee-calculator';
 import { prorateFee } from '../tenant-payments/take-rate';
+import {
+  getBranchScope,
+  isBranchRestricted,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 /**
  * Charge state machine. COLLECTED means staff recorded that the money was
@@ -38,6 +43,9 @@ export function canTransitionCharge(
 ): boolean {
   return CHARGE_TRANSITIONS[from].includes(to);
 }
+
+/** The latest charges looked at for someone limited to some branches. */
+const MOST_CHARGES = 10_000;
 
 /** Largest amount accepted for one charge (minor units). */
 export const MAX_CHARGE_AMOUNT = 100_000_000;
@@ -356,9 +364,13 @@ export class BookingChargeService {
     });
   }
 
-  async list(tenantId: string, filter: ChargeListFilter = {}) {
+  async list(
+    user: BranchScopedUser & { tenantId: string },
+    filter: ChargeListFilter = {},
+  ) {
     const where: Prisma.BookingChargeWhereInput = {
-      tenantId,
+      tenantId: user.tenantId,
+      ...(await this.atBranches(user)),
       ...(filter.status ? { status: filter.status } : {}),
       ...(filter.kind ? { kind: filter.kind } : {}),
       ...(filter.appointmentId ? { appointmentId: filter.appointmentId } : {}),
@@ -378,6 +390,24 @@ export class BookingChargeService {
       this.prisma.bookingCharge.count({ where }),
     ]);
     return { items, total, limit: take, offset: skip };
+  }
+
+  /** Charges name their booking or visit without a link that can be filtered. */
+  private async atBranches(
+    user: BranchScopedUser & { tenantId: string },
+  ): Promise<Prisma.BookingChargeWhereInput> {
+    if (!isBranchRestricted(user)) return {};
+    const { locationIds } = getBranchScope(user);
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT c."id" FROM "BookingCharge" c
+      LEFT JOIN "Appointment" a ON a."id" = c."appointmentId"
+      LEFT JOIN "Visit" v ON v."id" = c."visitId"
+      WHERE c."tenantId" = ${user.tenantId}
+        AND (a."locationId" = ANY(${locationIds})
+          OR v."locationId" = ANY(${locationIds}))
+      ORDER BY c."createdAt" DESC
+      LIMIT ${MOST_CHARGES}`;
+    return { id: { in: rows.map((r) => r.id) } };
   }
 
   async get(

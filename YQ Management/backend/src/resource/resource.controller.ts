@@ -21,10 +21,12 @@ import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('resource')
 @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
 @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.MANAGER)
+@BranchRecord('resource')
 export class ResourceController {
   constructor(private readonly resourceService: ResourceService) {}
 
@@ -34,7 +36,7 @@ export class ResourceController {
     @Req() req: AuthenticatedRequest,
     @Body() createResourceDto: CreateResourceDto,
   ) {
-    return this.resourceService.create(req.user.tenantId, createResourceDto);
+    return this.resourceService.create(req.user, createResourceDto);
   }
 
   @Get()
@@ -42,7 +44,7 @@ export class ResourceController {
     @Req() req: AuthenticatedRequest,
     @Query('locationId') locationId?: string,
   ) {
-    return this.resourceService.findAll(req.user.tenantId, locationId);
+    return this.resourceService.findAll(req.user, locationId);
   }
 
   @Get(':id')
@@ -57,11 +59,7 @@ export class ResourceController {
     @Param('id') id: string,
     @Body() updateResourceDto: UpdateResourceDto,
   ) {
-    return this.resourceService.update(
-      id,
-      req.user.tenantId,
-      updateResourceDto,
-    );
+    return this.resourceService.update(id, req.user, updateResourceDto);
   }
 
   @Delete(':id')

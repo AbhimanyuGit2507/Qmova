@@ -3,11 +3,13 @@ import { Prisma } from '@prisma/client';
 import { checkHours, worksOn } from '../service/service-hours';
 import {
   Injectable,
+  Optional,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertTenantOwns } from '../common/tenant-ownership';
 import { randomBytes } from 'crypto';
 
 import { JwtService } from '@nestjs/jwt';
@@ -17,7 +19,20 @@ import {
   isClinicalJob,
   type ClinicalCaller,
 } from '../auth/clinical-access.util';
+import { RealtimeBus } from '../events/realtime.bus';
 import { SubscriptionService } from '../subscription/subscription.service';
+import {
+  branchToSave,
+  coversBranches,
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
+
+type Viewer = ClinicalCaller & BranchScopedUser;
+
+/** A desk link opens the branch of the profile, or every branch without one. */
+const mayOpenDesk = (viewer: Viewer, desk: { locationId?: string | null }) =>
+  coversBranches(viewer, desk.locationId ? [desk.locationId] : []);
 
 interface ExceptionDate {
   date: string; // "2026-12-25"
@@ -53,6 +68,7 @@ export class StaffService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly subscriptionService: SubscriptionService,
+    @Optional() private readonly realtime?: RealtimeBus,
   ) {}
 
   private async assertServiceIdsOwned(tenantId: string, serviceIds?: string[]) {
@@ -89,7 +105,7 @@ export class StaffService {
    * them can give one, or change whose account such a profile belongs to.
    */
   private assertMayGiveJob(
-    viewer: ClinicalCaller,
+    viewer: Viewer,
     ...jobs: Array<{ title?: string | null; skills?: string[] | null }>
   ) {
     if (jobs.some(isClinicalJob) && !hasClinicalAccess(viewer, 'write')) {
@@ -99,11 +115,7 @@ export class StaffService {
     }
   }
 
-  async create(
-    tenantId: string,
-    dto: CreateProviderDto,
-    viewer: ClinicalCaller,
-  ) {
+  async create(tenantId: string, dto: CreateProviderDto, viewer: Viewer) {
     this.assertMayGiveJob(viewer, dto);
     if (
       (await this.clinicalUserIds(tenantId, [dto.userId])).size &&
@@ -123,7 +135,9 @@ export class StaffService {
     );
 
     const { serviceIds, weeklySchedule, exceptionDates, ...given } = dto;
+    given.locationId = branchToSave(viewer, given.locationId);
     checkHours(weeklySchedule);
+    await assertTenantOwns(this.prisma, tenantId, given);
     await this.assertServiceIdsOwned(tenantId, serviceIds);
     const { deskToken: _ignored, ...rest } = given;
     void _ignored;
@@ -153,13 +167,17 @@ export class StaffService {
   async findAll(
     tenantId: string,
     locationId: string | undefined,
-    viewer: ClinicalCaller,
+    viewer: Viewer,
   ) {
+    const { locationId: here } = scopeWhere(
+      viewer,
+      locationId ? { locationId } : {},
+    );
     const staffMembers = await this.prisma.staff.findMany({
       where: {
         tenantId,
         // Someone without a branch works at all of them.
-        ...(locationId && { OR: [{ locationId }, { locationId: null }] }),
+        ...(here && { OR: [{ locationId: here }, { locationId: null }] }),
       },
       omit: { deskToken: false },
       include: {
@@ -170,7 +188,7 @@ export class StaffService {
     });
 
     // Give every STAFF user a staff record, unless they have one at any branch.
-    const linked = locationId
+    const linked = here
       ? await this.prisma.staff.findMany({
           where: { tenantId },
           select: { userId: true, email: true },
@@ -222,7 +240,12 @@ export class StaffService {
             location: { select: { id: true, name: true } },
           },
         });
-        staffMembers.push({ ...createdStaff, deskToken: token });
+        if (
+          !here ||
+          !createdStaff.locationId ||
+          mayOpenDesk(viewer, createdStaff)
+        )
+          staffMembers.push({ ...createdStaff, deskToken: token });
       }
     }
 
@@ -238,13 +261,16 @@ export class StaffService {
       }
     }
 
-    if (hasClinicalAccess(viewer)) return staffMembers;
-    const clinical = await this.clinicalUserIds(
-      tenantId,
-      staffMembers.map((s) => s.userId),
-    );
+    const clinical = hasClinicalAccess(viewer)
+      ? new Set<string>()
+      : await this.clinicalUserIds(
+          tenantId,
+          staffMembers.map((s) => s.userId),
+        );
     return staffMembers.map((s) =>
-      s.userId && clinical.has(s.userId) ? { ...s, deskToken: null } : s,
+      (s.userId && clinical.has(s.userId)) || !mayOpenDesk(viewer, s)
+        ? { ...s, deskToken: null }
+        : s,
     );
   }
 
@@ -266,7 +292,7 @@ export class StaffService {
     id: string,
     tenantId: string,
     dto: Partial<CreateProviderDto>,
-    viewer: ClinicalCaller,
+    viewer: Viewer,
   ) {
     const current = await this.findOne(id, tenantId); // verify exists
     // A profile is matched to an account by email as well.
@@ -296,9 +322,14 @@ export class StaffService {
     void _user;
     void _tenant;
 
+    if (rest.locationId !== undefined && rest.locationId !== current.locationId)
+      rest.locationId = branchToSave(viewer, rest.locationId);
     checkHours(weeklySchedule);
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: rest.locationId,
+    });
     await this.assertServiceIdsOwned(tenantId, serviceIds);
-    return this.prisma.staff.update({
+    const saved = await this.prisma.staff.update({
       where: { id },
       data: {
         ...rest,
@@ -318,6 +349,9 @@ export class StaffService {
       },
       include: { services: { select: { id: true, name: true } } },
     });
+    if (saved.locationId !== current.locationId)
+      this.realtime?.accessChanged(id, saved.userId);
+    return saved;
   }
 
   async updateOwnStatus(
@@ -397,24 +431,27 @@ export class StaffService {
   }
 
   async remove(id: string, tenantId: string) {
-    await this.findOne(id, tenantId);
-    return this.prisma.staff.delete({ where: { id } });
+    const { userId } = await this.findOne(id, tenantId);
+    const removed = await this.prisma.staff.delete({ where: { id } });
+    this.realtime?.accessChanged(id, userId);
+    return removed;
   }
 
   /**
    * Generate (or return existing) a unique desk token for a staff member.
    * The token is used to open the staff kiosk desk without a Qmova login.
    */
-  async generateDeskToken(
-    id: string,
-    tenantId: string,
-    viewer: ClinicalCaller,
-  ) {
+  async generateDeskToken(id: string, tenantId: string, viewer: Viewer) {
     const staff = await this.prisma.staff.findFirst({
       where: { id, tenantId },
-      select: { deskToken: true, userId: true },
+      select: { deskToken: true, userId: true, locationId: true },
     });
     if (!staff) throw new NotFoundException(`Provider with ID ${id} not found`);
+    if (!mayOpenDesk(viewer, staff)) {
+      throw new ForbiddenException(
+        'This desk opens other locations too. Ask an owner or admin for the link.',
+      );
+    }
     if (
       !hasClinicalAccess(viewer) &&
       (await this.clinicalUserIds(tenantId, [staff.userId])).size

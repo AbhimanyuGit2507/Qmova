@@ -28,11 +28,13 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 /** STAFF can read the ledger only with a page grant (mirrors frontend AdminLayout hasPageAccess('payments')). */
 const LEDGER_PAGES = ['payments', 'people', 'customers'];
 
 @Controller('tenant-payments')
+@BranchRecord('payment')
 export class TenantPaymentsController {
   constructor(private readonly tenantPaymentsService: TenantPaymentsService) {}
 
@@ -61,7 +63,7 @@ export class TenantPaymentsController {
         'You do not have access to payment records.',
       );
     }
-    return this.tenantPaymentsService.listPayments(req.user.tenantId, {
+    return this.tenantPaymentsService.listPayments(req.user, {
       locationId,
       serviceId,
       status,

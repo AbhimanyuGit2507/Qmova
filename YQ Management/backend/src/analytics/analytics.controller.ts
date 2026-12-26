@@ -43,6 +43,7 @@ export class AnalyticsController {
     return this.analyticsService.getPortalFunnelMetrics(
       req.user.tenantId,
       days ? parseInt(days, 10) : 30,
+      resolveLocationFilter(req.user).locationIds,
     );
   }
 

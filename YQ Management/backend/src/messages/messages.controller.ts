@@ -20,6 +20,7 @@ import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
 import { SendMessageDto } from './dto/message.dto';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('messages')
 @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
@@ -31,6 +32,7 @@ import { SendMessageDto } from './dto/message.dto';
   'appointments',
   'people',
 )
+@BranchRecord({ tokenId: 'visit' })
 export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
@@ -165,7 +167,14 @@ export class MessagesController {
     @Req() req: AuthenticatedRequest,
     @Param('id') messageId: string,
   ) {
-    return this.messagesService.deleteMessage(req.user.tenantId, messageId);
+    const phone = await this.messagesService.phoneOfMessage(
+      req.user.tenantId,
+      messageId,
+    );
+    return this.messagesService.deleteMessage(
+      await this.mine(req, phone),
+      messageId,
+    );
   }
 
   @RequirePagePermission('inbox')

@@ -75,9 +75,10 @@ describe('InternalMessagesService', () => {
 
     expect(res.visit?.displayId).toBe('#TKT-101');
     expect(emitSpy).toHaveBeenCalledWith(
-      DomainEvents.RealtimeTenant,
+      DomainEvents.RealtimePeople,
       expect.objectContaining({
-        target: 't1',
+        tenantId: 't1',
+        audience: expect.objectContaining({ everyone: false, managers: true }),
         event: 'INTERNAL_MESSAGE',
       }),
     );

@@ -1,6 +1,10 @@
 import { ROLE_DEFAULT_ACCESS } from '@yq/shared';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Role } from '@prisma/client';
+import {
+  coversBranches,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 /** Roles an invitation may carry. Ownership moves through transfer-ownership;
  *  SUPER_ADMIN is the platform operator and can never come from a workspace. */
@@ -91,21 +95,14 @@ export function mayPassOnInvite(
     allowedLocationIds?: string[] | null;
     allowedPages?: string[] | null;
   },
-  actor: {
-    role?: string | null;
-    allowedLocationIds?: string[] | null;
-    allowedPages?: string[] | null;
-  },
+  actor: BranchScopedUser & { allowedPages?: string[] },
 ): boolean {
   const rank = RANK[actor.role as Role] ?? 0;
   if (RANK[invite.role] > rank) return false;
   if (rank >= RANK.ADMIN) return true;
-  const own = actor.allowedLocationIds ?? [];
-  const branches = invite.allowedLocationIds ?? [];
   const pages = actor.allowedPages ?? [];
   return (
-    (!own.length ||
-      (branches.length > 0 && branches.every((id) => own.includes(id)))) &&
+    coversBranches(actor, invite.allowedLocationIds ?? []) &&
     (invite.allowedPages ?? []).every((page) => pages.includes(page))
   );
 }

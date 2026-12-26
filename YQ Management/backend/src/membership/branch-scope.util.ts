@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 /**
  * Branch scope resolution. Pure functions only (no DI) so any service can
@@ -143,6 +143,38 @@ export function assertLocationAllowed(
   if (!isLocationAllowed(user, locationId)) {
     throw new ForbiddenException('You do not have access to this branch.');
   }
+}
+
+/**
+ * The branch to store on something a person adds. Without one it would be
+ * shared by every branch, which only someone who works at all of them may do:
+ * for the others their only branch is filled in, or they choose.
+ */
+export function branchToSave<T extends string | null | undefined>(
+  user: BranchScopedUser | null | undefined,
+  locationId: T,
+): T | string {
+  const scope = getBranchScope(user);
+  if (locationId) assertLocationAllowed(user, locationId);
+  if (locationId || scope.all) return locationId;
+  if (scope.locationIds.length === 1) return scope.locationIds[0];
+  throw new BadRequestException('Choose a location.');
+}
+
+/**
+ * Whether someone may hand out, remove or open what reaches these branches.
+ * An empty list stands for every branch.
+ */
+export function coversBranches(
+  user: BranchScopedUser | null | undefined,
+  locationIds: string[],
+): boolean {
+  const scope = getBranchScope(user);
+  if (scope.all) return true;
+  return (
+    locationIds.length > 0 &&
+    locationIds.every((id) => scope.locationIds.includes(id))
+  );
 }
 
 /**

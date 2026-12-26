@@ -34,7 +34,7 @@ import { ticketUrl } from '../utils/portal-url';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
 import { payLink, paymentFor, REPLACED } from './pay-link';
-import type { BranchScopedUser } from '../membership/branch-scope.util';
+import { BranchScopedUser, scopeWhere } from '../membership/branch-scope.util';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
 import { BookingRefundService } from './booking-refund.service';
@@ -1385,10 +1385,12 @@ export class TenantPaymentsService {
     // Broadcast real-time WebSocket events for instant UI reactivity
     this.realtime.broadcastTenantUpdate(tenantId, 'VISIT_UPDATED', {
       visitId: visit.id,
+      locationId: visit.locationId,
     });
     this.realtime.broadcastTenantUpdate(tenantId, 'PAYMENT_RECORDED', {
       payment,
       visitId: visit.id,
+      locationId: visit.locationId,
     });
 
     await this.sendReceipt(payment.id, extra.sendReceipt);
@@ -1519,7 +1521,7 @@ export class TenantPaymentsService {
    * customer, visitInvoice, staff recorder details, and aggregates.
    */
   async listPayments(
-    tenantId: string,
+    user: BranchScopedUser & { tenantId: string },
     query: {
       locationId?: string;
       serviceId?: string;
@@ -1533,6 +1535,7 @@ export class TenantPaymentsService {
       offset?: number;
     },
   ) {
+    const { tenantId } = user;
     const where: any = { tenantId };
 
     if (query.status && query.status !== 'all') {
@@ -1547,10 +1550,16 @@ export class TenantPaymentsService {
     }
 
     // Location filter
-    if (query.locationId && query.locationId !== 'all') {
+    const { locationId: here } = scopeWhere(
+      user,
+      query.locationId && query.locationId !== 'all'
+        ? { locationId: query.locationId }
+        : {},
+    );
+    if (here) {
       where.OR = [
-        { visit: { locationId: query.locationId } },
-        { appointment: { locationId: query.locationId } },
+        { visit: { locationId: here } },
+        { appointment: { locationId: here } },
       ];
     }
 

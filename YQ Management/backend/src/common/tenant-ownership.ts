@@ -83,7 +83,36 @@ export async function assertTenantOwns(
   }
 }
 
+/**
+ * A booking is at one branch, so its service and room must be offered there.
+ * Those without a branch are shared by all of them.
+ */
+export async function assertOfferedAt(
+  prisma: PrismaService,
+  tenantId: string,
+  booking: {
+    locationId: string;
+    serviceId?: string | null;
+    resourceId?: string | null;
+  },
+): Promise<void> {
+  const find = (id: string) => ({
+    where: { id, tenantId },
+    select: { name: true, locationId: true },
+  });
+  const [service, resource] = await Promise.all([
+    booking.serviceId && prisma.service.findFirst(find(booking.serviceId)),
+    booking.resourceId && prisma.resource.findFirst(find(booking.resourceId)),
+  ]);
+  for (const part of [service, resource])
+    if (part && part.locationId && part.locationId !== booking.locationId)
+      throw new BadRequestException(
+        `${part.name} is not offered at this location.`,
+      );
+}
+
 export interface OwnedRefLists {
+  locationIds?: string[];
   serviceIds?: string[];
   queueIds?: string[];
   staffIds?: string[];
@@ -101,6 +130,11 @@ export async function assertTenantOwnsAll(
     string[] | undefined,
     (where: { id: { in: string[] }; tenantId: string }) => PromiseLike<number>,
   ][] = [
+    [
+      'locations',
+      refs.locationIds,
+      (where) => prisma.location.count({ where }),
+    ],
     ['services', refs.serviceIds, (where) => prisma.service.count({ where })],
     ['queues', refs.queueIds, (where) => prisma.queue.count({ where })],
     ['staff members', refs.staffIds, (where) => prisma.staff.count({ where })],

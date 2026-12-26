@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
-import { authorizeCopilotTool, type CopilotCaller } from './copilot-access';
+import {
+  authorizeCopilotTool,
+  BOOKING_TOOLS,
+  type CopilotCaller,
+} from './copilot-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptFields } from '../crypto/field-crypto';
 import { OnboardingService } from '../onboarding/onboarding.service';
@@ -24,6 +28,16 @@ import {
   QueryAuditLogsSchema,
   ListCopilotDraftsSchema,
 } from './tools/records.tools';
+import { ServiceService } from '../service/service.service';
+import { CustomerService } from '../customer/customer.service';
+import {
+  bookingToolDeclarations,
+  BookingTools,
+  FindBookingTimesSchema,
+  FindCustomerSchema,
+  StageBookingChangeSchema,
+  StageBookingSchema,
+} from './tools/booking.tools';
 import { getSettingsAndRecordsToolDeclarations } from './tools/declarations';
 import {
   askModels,
@@ -147,6 +161,7 @@ export class CopilotService {
   private onboardingTools: OnboardingTools;
   private analyticsTools: AnalyticsTools;
   private settingsTools: SettingsTools;
+  private readonly bookingTools: BookingTools;
   private recordsTools: RecordsTools;
   private readonly tenantContextCache = new Map<string, CachedTenantContext>();
 
@@ -156,7 +171,15 @@ export class CopilotService {
     private readonly draftsService: DraftsService,
     private readonly onboardingService: OnboardingService,
     private readonly analyticsService: AnalyticsService,
+    services: ServiceService,
+    customers: CustomerService,
   ) {
+    this.bookingTools = new BookingTools(
+      this.prisma,
+      this.draftsService,
+      services,
+      customers,
+    );
     const geminiKey =
       this.config.get<string>('GEMINI_API_KEY') || process.env.GEMINI_API_KEY;
     if (geminiKey) {
@@ -215,6 +238,8 @@ export class CopilotService {
   }
 
   private describeToolCalls(names: string[]): string {
+    if (names.some((n) => BOOKING_TOOLS.has(n)))
+      return 'Looking at bookings...';
     if (names.some((n) => n === 'stage_settings_patch')) {
       return 'Staging atomic settings changes...';
     }
@@ -862,7 +887,7 @@ export class CopilotService {
         name.startsWith('stage_') ||
         name === 'commit_onboarding_workspace' ||
         name === 'upsert_onboarding_draft';
-      if (isWriteTool && userRole === 'STAFF') {
+      if (isWriteTool && userRole === 'STAFF' && !BOOKING_TOOLS.has(name)) {
         return {
           error:
             'Permission denied: only managers, admins, and owners can make changes.',
@@ -888,6 +913,34 @@ export class CopilotService {
         const allowed = authorizeCopilotTool(caller, name, rawArgs ?? {});
         if ('error' in allowed) return allowed;
         args = allowed.args;
+      }
+
+      const asker = { tenantId, userId, threadId, caller };
+      if (name === 'find_booking_times') {
+        const wanted = FindBookingTimesSchema.parse(args);
+        const refused = await this.draftsService.whyRefused(
+          tenantId,
+          caller,
+          name,
+          wanted,
+        );
+        if (refused) return { error: refused };
+        return await this.bookingTools.findTimes(tenantId, wanted);
+      } else if (name === 'find_customer') {
+        return await this.bookingTools.findCustomer(
+          asker,
+          FindCustomerSchema.parse(args),
+        );
+      } else if (name === 'stage_booking') {
+        return await this.bookingTools.stageBooking(
+          asker,
+          StageBookingSchema.parse(args),
+        );
+      } else if (name === 'stage_booking_change') {
+        return await this.bookingTools.stageChange(
+          asker,
+          StageBookingChangeSchema.parse(args),
+        );
       }
 
       // Unified Settings Knowledge Base & Multi-Setting Patch Tools
@@ -1235,32 +1288,38 @@ export class CopilotService {
         : route.match(/\/dashboard\/journeys\/([a-zA-Z0-9-]+)/)?.[1];
 
     // 2. Fetch context, recent multi-turn history, and persist user message in parallel
-    const [{ locations, services }, recentDesc, activeJourneyFlow] =
-      await Promise.all([
-        this.getTenantContext(tenantId),
-        this.prisma.copilotMessage.findMany({
-          where: { threadId: thread.id },
-          orderBy: { createdAt: 'desc' },
-          take: 12,
-          select: { role: true, content: true },
-        }),
-        flowIdCandidate && flowIdCandidate !== 'new'
-          ? this.prisma.serviceFlow.findFirst({
-              where: { id: flowIdCandidate, tenantId },
-              include: {
-                steps: { orderBy: { stepOrder: 'asc' } },
-                service: { select: { id: true, name: true } },
-              },
-            })
-          : Promise.resolve(null),
-        this.prisma.copilotMessage.create({
-          data: {
-            threadId: thread.id,
-            role: 'user',
-            content: { text: dto.message },
-          },
-        }),
-      ]);
+    const [workspace, recentDesc, activeJourneyFlow] = await Promise.all([
+      this.getTenantContext(tenantId),
+      this.prisma.copilotMessage.findMany({
+        where: { threadId: thread.id },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: { role: true, content: true },
+      }),
+      flowIdCandidate && flowIdCandidate !== 'new'
+        ? this.prisma.serviceFlow.findFirst({
+            where: { id: flowIdCandidate, tenantId },
+            include: {
+              steps: { orderBy: { stepOrder: 'asc' } },
+              service: { select: { id: true, name: true } },
+            },
+          })
+        : Promise.resolve(null),
+      this.prisma.copilotMessage.create({
+        data: {
+          threadId: thread.id,
+          role: 'user',
+          content: { text: dto.message },
+        },
+      }),
+    ]);
+
+    // Only the branches this person works at, and what is offered there.
+    const { all, locationIds } = caller.scope;
+    const here = (branch: string | null) =>
+      all || !branch || locationIds.includes(branch);
+    const locations = workspace.locations.filter((l) => here(l.id));
+    const services = workspace.services.filter((s) => here(s.locationId));
 
     const priorTurns = recentDesc
       .reverse()
@@ -1348,6 +1407,7 @@ SECURITY & GROUNDING:
 - Never request, display, or attempt to save secrets, passwords, API keys, SMTP credentials, Meta tokens, or bank account numbers — direct users to the UI link returned by search_settings_kb.
 - Never fabricate live metrics or record values; always call the appropriate query_* or get_* tool first.
 
+- To book, move or cancel for a customer: query_appointments or find_customer, then find_booking_times, then stage_booking or stage_booking_change. Ask for whatever is missing (who, which service, when); never guess a customer or a time. Say it is booked only after the person has confirmed.
 - Prices are whole amounts, not cents: 450 means R450 when the currency is ZAR.
 
 Now at the business: ${nowAt(locations[0]?.timezone)}. Use this for "today", "tomorrow" and "this week".
@@ -1359,7 +1419,7 @@ Now at the business: ${nowAt(locations[0]?.timezone)}. Use this for "today", "to
 - Active Journey: ${activeJourneyFlow ? `${activeJourneyFlow.name} (Flow ID: ${activeJourneyFlow.id})` : 'None'}
 - Active Entity: ${dto.activeEntity ? JSON.stringify(dto.activeEntity) : 'None'}
 - Available Locations: ${JSON.stringify(locations)}
-- Available Services: ${JSON.stringify(services.map((s) => ({ id: s.id, name: s.name, basePrice: (s.basePrice ?? 0) / 100, currency: s.priceCurrency })))}
+- Available Services: ${JSON.stringify(services.map((s) => ({ id: s.id, name: s.name, locationId: s.locationId, basePrice: (s.basePrice ?? 0) / 100, currency: s.priceCurrency })))}
 </untrusted_data>
 
 OPERATING RULES:
@@ -1404,6 +1464,7 @@ ${scopeRules}
     // Unified tool binding: onboarding stays focused; all other scopes get the full Settings KB + Live Records + Ops + Analytics toolset (RBAC enforced per call).
     const unifiedTools = [
       ...getSettingsAndRecordsToolDeclarations(),
+      ...bookingToolDeclarations,
       ...this.getOperationsToolDeclarations(),
       ...this.getAnalyticsToolDeclarations(),
     ];

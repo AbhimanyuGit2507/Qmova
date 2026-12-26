@@ -20,8 +20,10 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('staff')
+@BranchRecord('staff')
 export class StaffController {
   constructor(private readonly staffService: StaffService) {}
 

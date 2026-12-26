@@ -20,11 +20,15 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '@prisma/client';
 import { BranchScopeGuard } from '../membership/branch-scope.guard';
-import { BranchScoped } from '../membership/branch-scope.decorator';
+import {
+  BranchRecord,
+  BranchScoped,
+} from '../membership/branch-scope.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @UseGuards(JwtAuthGuard, BranchScopeGuard, RolesGuard, PermissionsGuard)
 @Controller('appointments')
+@BranchRecord('appointment')
 export class AppointmentController {
   constructor(private readonly appointmentService: AppointmentService) {}
 

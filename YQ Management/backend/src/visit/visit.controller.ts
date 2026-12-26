@@ -22,7 +22,10 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { BranchScopeGuard } from '../membership/branch-scope.guard';
-import { BranchScoped } from '../membership/branch-scope.decorator';
+import {
+  BranchRecord,
+  BranchScoped,
+} from '../membership/branch-scope.decorator';
 import { hasClinicalAccess } from '../auth/clinical-access.util';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { actorOf } from './clinical-actor.util';
@@ -40,6 +43,7 @@ const realUserId = (user: AuthenticatedRequest['user']): string | undefined =>
 
 @UseGuards(JwtAuthGuard, RolesGuard, BranchScopeGuard)
 @Controller('visits')
+@BranchRecord('visit')
 export class VisitController {
   constructor(private readonly visitService: VisitService) {}
 

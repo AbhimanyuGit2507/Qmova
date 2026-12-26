@@ -19,7 +19,10 @@ describe('JwtStrategy desk-token grants', () => {
   const build = (linkedUser: any) => {
     const prisma: any = {
       staff: { findUnique: jest.fn().mockResolvedValue(staff) },
-      user: { findUnique: jest.fn().mockResolvedValue(linkedUser) },
+      user: {
+        findUnique: jest.fn().mockResolvedValue(linkedUser),
+        findFirst: jest.fn().mockResolvedValue(linkedUser),
+      },
     };
     const config: any = { get: () => 'x'.repeat(32) };
     const redis: any = { client: { get: jest.fn().mockResolvedValue(null) } };

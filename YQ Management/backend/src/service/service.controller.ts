@@ -21,8 +21,10 @@ import { RequirePagePermission } from '../auth/permissions.decorator';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('service')
+@BranchRecord('service')
 export class ServiceController {
   constructor(private readonly serviceService: ServiceService) {}
 

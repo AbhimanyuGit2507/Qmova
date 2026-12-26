@@ -18,13 +18,17 @@ import { Roles } from '../auth/roles.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import { BranchScopeGuard } from '../membership/branch-scope.guard';
-import { BranchScoped } from '../membership/branch-scope.decorator';
+import {
+  BranchRecord,
+  BranchScoped,
+} from '../membership/branch-scope.decorator';
 import { CreateLocationDto, UpdateLocationDto } from './dto/location.dto';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard, BranchScopeGuard)
 @Controller('location')
+@BranchRecord('location')
 export class LocationController {
   constructor(private readonly locationService: LocationService) {}
 

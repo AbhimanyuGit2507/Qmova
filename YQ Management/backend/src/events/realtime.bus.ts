@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  AccessChangedEvent,
   DomainEvents,
   RealtimeBroadcastEvent,
   VisitPaidEvent,
@@ -35,6 +36,14 @@ export class RealtimeBus {
     await this.events.emitAsync(
       DomainEvents.VisitPaid,
       new VisitPaidEvent(visitId, tenantId, staffId),
+    );
+  }
+
+  /** Open screens of these people drop their live updates and start over. */
+  accessChanged(...people: (string | null | undefined)[]) {
+    this.events.emit(
+      DomainEvents.AccessChanged,
+      new AccessChangedEvent(people.filter((id): id is string => !!id)),
     );
   }
 

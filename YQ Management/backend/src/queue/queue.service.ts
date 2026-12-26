@@ -442,6 +442,7 @@ export class QueueService {
       'queue_status_changed',
       {
         queueId,
+        locationId: queue.locationId,
         status,
       },
     );

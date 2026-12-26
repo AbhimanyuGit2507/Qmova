@@ -1163,12 +1163,20 @@ export class AnalyticsService {
     return lines.join('\n');
   }
 
-  async getPortalFunnelMetrics(tenantId: string, days = 30) {
+  async getPortalFunnelMetrics(
+    tenantId: string,
+    days = 30,
+    locationIds?: string[],
+  ) {
     const clampedDays = Math.min(Math.max(1, Number(days) || 30), 365);
     const since = new Date(Date.now() - clampedDays * 86400 * 1000);
     const rows =
       (await this.prisma.portalEvent?.findMany?.({
-        where: { tenantId, createdAt: { gte: since } },
+        where: {
+          tenantId,
+          createdAt: { gte: since },
+          ...(locationIds && { locationId: { in: locationIds } }),
+        },
         select: {
           sessionId: true,
           eventType: true,

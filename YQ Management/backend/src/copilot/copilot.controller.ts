@@ -10,7 +10,6 @@ import {
   Res,
   UseGuards,
   UnauthorizedException,
-  ForbiddenException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -28,15 +27,6 @@ export class CopilotController {
   private checkSuperAdmin(req: any) {
     if (req.user?.role !== 'SUPER_ADMIN') {
       throw new UnauthorizedException('Access denied. Super Admin only.');
-    }
-  }
-
-  private checkCanManageCopilot(req: any) {
-    const role = String(req.user?.role || '');
-    if (role === 'STAFF') {
-      throw new ForbiddenException(
-        'Only managers, admins, and owners can apply or manage Copilot changes.',
-      );
     }
   }
 
@@ -122,14 +112,15 @@ export class CopilotController {
 
   @Get('drafts/pending')
   async getPendingDrafts(@Req() req: any) {
-    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
-    return this.draftsService.getPendingDrafts(tenantId);
+    return this.draftsService.getPendingDrafts(
+      tenantId,
+      copilotCaller(req.user),
+    );
   }
 
   @Post('drafts/:id/confirm')
   async confirmDraft(@Req() req: any, @Param('id') draftId: string) {
-    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.confirmDraft(
@@ -144,7 +135,6 @@ export class CopilotController {
 
   @Post('drafts/:id/undo')
   async undoDraft(@Req() req: any, @Param('id') draftId: string) {
-    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.undoDraft(
@@ -159,7 +149,6 @@ export class CopilotController {
 
   @Post('drafts/:id/rollback')
   async rollbackDraft(@Req() req: any, @Param('id') draftId: string) {
-    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.undoDraft(
@@ -174,9 +163,13 @@ export class CopilotController {
 
   @Post('drafts/:id/reject')
   async rejectDraft(@Req() req: any, @Param('id') draftId: string) {
-    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
-    return this.draftsService.rejectDraft(tenantId, draftId);
+    return this.draftsService.rejectDraft(
+      tenantId,
+      req.user.id || req.user.userId,
+      draftId,
+      copilotCaller(req.user),
+    );
   }
 
   // ── SUPER ADMIN STATS & QUOTA MANAGEMENT ─────────────────────────────────

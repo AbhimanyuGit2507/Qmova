@@ -26,6 +26,9 @@ export const DomainEvents = {
   RealtimeTenant: 'realtime.tenant',
   RealtimeQueue: 'realtime.queue',
   RealtimeVisit: 'realtime.visit',
+  /** Team chat: only the people a message is for. */
+  RealtimePeople: 'realtime.people',
+  AccessChanged: 'access.changed',
 } as const;
 
 export type DomainEventName = (typeof DomainEvents)[keyof typeof DomainEvents];
@@ -126,5 +129,29 @@ export class RealtimeBroadcastEvent {
     public readonly target: string,
     public readonly event: string,
     public readonly payload: unknown,
+  ) {}
+}
+
+/** Who a live update is for. Handled by QueueGateway. */
+export interface Audience {
+  everyone?: boolean;
+  managers?: boolean;
+  userIds?: (string | null | undefined)[];
+}
+
+export class RealtimePeopleEvent {
+  constructor(
+    public readonly tenantId: string,
+    public readonly audience: Audience,
+    public readonly event: string,
+    public readonly payload: unknown,
+  ) {}
+}
+
+/** Someone's role, pages or branches changed, or their access ended. */
+export class AccessChangedEvent {
+  constructor(
+    /** Account ids, and staff profile ids for desk links. */
+    public readonly people: string[],
   ) {}
 }
