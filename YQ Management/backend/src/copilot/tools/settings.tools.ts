@@ -212,7 +212,9 @@ export class SettingsTools {
         title: spec.title,
         scope: spec.scope,
         locationId: spec.scope === 'location' ? targetLocationId : undefined,
-        currentValue: obj ? getAtPath(obj, spec.storagePath) : null,
+        currentValue: obj
+          ? (getAtPath(obj, spec.storagePath) ?? spec.startsAs)
+          : null,
         valueType: spec.valueType,
         enumValues: spec.enumValues,
         uiHref: spec.uiHref,
@@ -285,7 +287,9 @@ export class SettingsTools {
         continue;
       }
 
-      const before = obj ? getAtPath(obj, spec.storagePath) : undefined;
+      const before = obj
+        ? (getAtPath(obj, spec.storagePath) ?? spec.startsAs)
+        : undefined;
       items.push({
         key: spec.key,
         scope: spec.scope,

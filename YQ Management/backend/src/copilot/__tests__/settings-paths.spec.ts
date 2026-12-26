@@ -7,6 +7,7 @@ import {
   type CustomerExperienceConfig,
 } from '@yq/shared';
 import { Prisma } from '@prisma/client';
+import { SettingsTools } from '../tools/settings.tools';
 
 /**
  * The assistant may only offer settings something really reads. The nested
@@ -86,4 +87,26 @@ it.each(
   if (storagePath.includes('.')) {
     expect(getAtPath(saved[scope], storagePath)).toBeDefined();
   }
+});
+
+describe('a rule nobody has set', () => {
+  const key = 'branch.smartRules.stopWalkIns';
+  const read = async (smartRules: object | null) => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 'l1', smartRules });
+    const tools = new SettingsTools(
+      { location: { findFirst } } as any,
+      {} as any,
+    );
+    const { values } = await tools.getSettingsValues('t1', {
+      keys: [key],
+      locationId: 'l1',
+    });
+    return (values[0] as { currentValue: unknown }).currentValue;
+  };
+
+  it('is told the way it works: walk-ins stop until switched off', async () => {
+    expect(await read(null)).toBe(true);
+    expect(await read({ autoQueueBeforeStart: true })).toBe(true);
+    expect(await read({ stopWalkInsPastClosing: false })).toBe(false);
+  });
 });
