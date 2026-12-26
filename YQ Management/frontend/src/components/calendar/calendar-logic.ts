@@ -32,9 +32,13 @@ export interface CalBlock {
   staffId?: string | null;
   resourceId?: string | null;
   kind: 'blockoff' | 'blocked-appointment' | 'closure';
+  /** One date of a repeating block. */
+  repeats?: boolean;
+  /** Busy time brought in from Google Calendar. */
+  fromGoogle?: boolean;
 }
 
-export type ConflictKind = 'blockoff' | 'overlap' | 'out-of-day';
+export type ConflictKind = 'blockoff' | 'overlap' | 'out-of-day' | 'other-branch';
 
 export interface Conflict {
   kind: ConflictKind;
@@ -180,6 +184,28 @@ export function closedDatesOf(saved: unknown): string[] {
   return saved.flatMap((d: string | { date?: string } | null) =>
     typeof d === 'string' ? [d] : d?.date ? [d.date] : [],
   );
+}
+
+type Ranges = Array<[number, number]>;
+
+/** When one person works that day. Null when no hours were set for them, empty when off. */
+export function personRangesForDay(
+  person: { weeklySchedule?: unknown; exceptionDates?: unknown },
+  weekday: number,
+  /** yyyy-MM-dd */
+  date: string,
+): Ranges | null {
+  if (closedDatesOf(person.exceptionDates).includes(date)) return [];
+  return workingRangesForDay(person.weeklySchedule, weekday);
+}
+
+/** The times both are open. Null means "no hours set", which limits nothing. */
+export function bothRanges(a: Ranges | null, b: Ranges | null): Ranges | null {
+  if (!a || !b) return a ?? b;
+  return a
+    .flatMap(([s, e]) => b.map(([s2, e2]): [number, number] => [Math.max(s, s2), Math.min(e, e2)]))
+    .filter(([s, e]) => e > s)
+    .sort((x, y) => x[0] - y[0]);
 }
 
 /** The complement of working ranges inside [0, 1440): the shaded "closed" spans. */

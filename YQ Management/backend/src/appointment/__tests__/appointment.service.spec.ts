@@ -120,15 +120,28 @@ describe('AppointmentService', () => {
     });
 
     it('brings the people and spaces the calendar has columns for', async () => {
-      mockPrismaService.staff.findMany.mockResolvedValueOnce([{ id: 'p1' }]);
+      mockPrismaService.staff.findMany.mockResolvedValueOnce([
+        {
+          id: 'p1',
+          exceptionDates: [{ date: '2026-12-30', reason: 'Surgery' }],
+        },
+      ]);
       mockPrismaService.resource.findMany.mockResolvedValueOnce([{ id: 'r1' }]);
       const res = await view({ role: 'OWNER' });
-      expect(res.staff).toEqual([{ id: 'p1' }]);
+      // When someone is away, but never why.
+      expect(res.staff).toEqual([{ id: 'p1', exceptionDates: ['2026-12-30'] }]);
       expect(res.resources).toEqual([{ id: 'r1' }]);
       const asked = mockPrismaService.staff.findMany.mock.calls.at(-1)[0];
-      expect(Object.keys(asked.select).sort()).toEqual(
-        ['color', 'id', 'locationId', 'name', 'services', 'title'].sort(),
-      );
+      expect(Object.keys(asked.select).sort()).toEqual([
+        'color',
+        'exceptionDates',
+        'id',
+        'locationId',
+        'name',
+        'services',
+        'title',
+        'weeklySchedule',
+      ]);
     });
 
     it('refuses a span that is not a date range or is too long', async () => {
@@ -416,6 +429,37 @@ describe('AppointmentService', () => {
   });
 
   describe('remove', () => {
+    it('lets the desk clear blocked time, but not a booking or another branch', async () => {
+      const desk = {
+        tenantId: 't1',
+        role: 'MANAGER',
+        allowedLocationIds: ['l1'],
+      };
+      const row = { id: 'app1', tenantId: 't1', locationId: 'l1' };
+      const { findFirst, delete: remove } = mockPrismaService.appointment;
+      remove.mockClear();
+
+      findFirst.mockResolvedValueOnce({ ...row, status: 'CONFIRMED' });
+      await expect(service.removeBlockedTime('app1', desk)).rejects.toThrow(
+        'not blocked time',
+      );
+      findFirst.mockResolvedValueOnce({
+        ...row,
+        status: 'BLOCKED',
+        locationId: 'l2',
+      });
+      await expect(service.removeBlockedTime('app1', desk)).rejects.toThrow(
+        'do not have access',
+      );
+      expect(remove).not.toHaveBeenCalled();
+
+      const blocked = { ...row, status: 'BLOCKED' };
+      findFirst.mockResolvedValueOnce(blocked).mockResolvedValueOnce(blocked);
+      remove.mockResolvedValueOnce({ id: 'app1' });
+      await service.removeBlockedTime('app1', desk);
+      expect(remove).toHaveBeenCalledWith({ where: { id: 'app1' } });
+    });
+
     it('emits AppointmentDeleted carrying the calendar link of the deleted row', async () => {
       const seen: any[] = [];
       bus.on(DomainEvents.AppointmentDeleted, (e) => seen.push(e));

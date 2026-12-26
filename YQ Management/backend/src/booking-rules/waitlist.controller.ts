@@ -15,9 +15,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { assertLocationAllowed } from '../membership/branch-scope.util';
 import { TenantGuard } from '../auth/tenant.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import {
+  BookWaitlistEntryDto,
   CreateWaitlistEntryDto,
   ListOffersQueryDto,
   ListWaitlistQueryDto,
@@ -39,6 +41,7 @@ export class WaitlistController {
     @Request() req: AuthenticatedRequest,
     @Body() dto: CreateWaitlistEntryDto,
   ) {
+    assertLocationAllowed(req.user, dto.locationId);
     return this.waitlist.createEntry(req.user.tenantId, actor(req), dto);
   }
 
@@ -47,7 +50,7 @@ export class WaitlistController {
     @Request() req: AuthenticatedRequest,
     @Query() query: ListWaitlistQueryDto,
   ) {
-    return this.waitlist.list(req.user.tenantId, query);
+    return this.waitlist.list(req.user, query);
   }
 
   @Get('offers')
@@ -55,15 +58,16 @@ export class WaitlistController {
     @Request() req: AuthenticatedRequest,
     @Query() query: ListOffersQueryDto,
   ) {
-    return this.waitlist.listOffers(req.user.tenantId, query);
+    return this.waitlist.listOffers(req.user, query);
   }
 
   /** Staff confirm the customer wants the slot: books it. */
   @Post('offers/:offerId/accept')
-  accept(
+  async accept(
     @Request() req: AuthenticatedRequest,
     @Param('offerId', ParseUUIDPipe) offerId: string,
   ) {
+    await this.waitlist.assertAllowed(req.user, { offerId });
     return this.waitlist.acceptOffer(req.user.tenantId, offerId);
   }
 
@@ -73,7 +77,18 @@ export class WaitlistController {
     @Request() req: AuthenticatedRequest,
     @Param('offerId', ParseUUIDPipe) offerId: string,
   ) {
+    await this.waitlist.assertAllowed(req.user, { offerId });
     await this.waitlist.declineOffer(req.user.tenantId, offerId);
+  }
+
+  /** Give a waiting customer a time chosen on the calendar. */
+  @Post(':id/book')
+  book(
+    @Request() req: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BookWaitlistEntryDto,
+  ) {
+    return this.waitlist.book(req.user, id, dto);
   }
 
   @Delete(':id')
@@ -82,6 +97,7 @@ export class WaitlistController {
     @Request() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    await this.waitlist.assertAllowed(req.user, { entryId: id });
     await this.waitlist.cancelEntry(req.user.tenantId, id);
   }
 }

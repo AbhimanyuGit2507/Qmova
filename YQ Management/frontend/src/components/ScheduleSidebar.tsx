@@ -1,23 +1,30 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, Clock, GripVertical, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { capacityUsed } from '@/lib/schedule-stats';
-import { bookedText } from '@/lib/booking-time';
+import { bookedText, waitingFor } from '@/lib/booking-time';
+import { markBookedHere } from '@/lib/booked-here';
 import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '@/lib/api';
 import { useLocation } from './LocationContext';
 import { Badge, Button, Tabs } from '@/components/ui';
 import { mergeWorkingRangesForLocations } from './calendar/calendar-logic';
+import { WaitlistAddDialog } from './modals/WaitlistAddDialog';
 
 interface ScheduleSidebarProps {
   services: AnyFixMe[];
   appointments: AnyFixMe[];
   locations: AnyFixMe[];
+  staff: AnyFixMe[];
   currentDate: Date;
   onClose?: () => void;
+  /** Choose a time for someone in the booking form. */
+  onBook: (entry: AnyFixMe) => void;
+  /** Start dragging someone onto the calendar. */
+  onDragEntry: (e: React.PointerEvent, entry: AnyFixMe) => void;
 }
 
 function CapacityBar({
@@ -63,11 +70,15 @@ export function ScheduleSidebar({
   services,
   appointments,
   locations,
+  staff,
   currentDate,
   onClose,
+  onBook,
+  onDragEntry,
 }: ScheduleSidebarProps) {
   const { activeLocationId } = useLocation();
   const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'waitlist' | 'capacity'>('waitlist');
   const locQuery =
     activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
@@ -87,27 +98,32 @@ export function ScheduleSidebar({
     queryKey: ['waitlist', 'WAITING', activeLocationId],
     queryFn: () => fetchApi(`/waitlist?status=WAITING${locQuery}`),
     staleTime: 20_000,
+    refetchInterval: 60_000,
   });
 
   const { data: pendingOffers = [] } = useQuery({
     queryKey: ['waitlist-offers', 'PENDING', activeLocationId],
     queryFn: () => fetchApi('/waitlist/offers?status=PENDING'),
     staleTime: 20_000,
+    refetchInterval: 60_000,
   });
 
   const removeEntryMutation = useMutation({
     mutationFn: (id: string) => fetchApi(`/waitlist/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['waitlist'] });
-      toast.success('Removed from waitlist');
+      queryClient.invalidateQueries({ queryKey: ['waitlist-count'] });
+      toast.success('Removed from the waitlist');
     },
     onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to remove'),
   });
 
   const acceptOfferMutation = useMutation({
     mutationFn: (offerId: string) =>
-      fetchApi(`/waitlist/offers/${offerId}/accept`, { method: 'POST' }),
-    onSuccess: () => {
+      fetchApi<{ appointmentId: string }>(`/waitlist/offers/${offerId}/accept`, { method: 'POST' }),
+    onSuccess: (res) => {
+      markBookedHere(res?.appointmentId);
+      queryClient.invalidateQueries({ queryKey: ['waitlist-count'] });
       queryClient.invalidateQueries({ queryKey: ['waitlist'] });
       queryClient.invalidateQueries({ queryKey: ['waitlist-offers'] });
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
@@ -121,7 +137,8 @@ export function ScheduleSidebar({
     mutationFn: (offerId: string) =>
       fetchApi(`/waitlist/offers/${offerId}/decline`, { method: 'POST' }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['waitlist-offers'] });
+      for (const key of ['waitlist', 'waitlist-offers', 'waitlist-count'])
+        queryClient.invalidateQueries({ queryKey: [key] });
       toast.success('Offer declined');
     },
     onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not decline offer'),
@@ -240,8 +257,11 @@ export function ScheduleSidebar({
                   >
                     <div>
                       <p className="text-xs font-semibold text-on-surface truncate">
-                        {getServiceName(offer.serviceId)}
+                        {offer.customer?.name || getServiceName(offer.serviceId)}
                       </p>
+                      {offer.customer && (
+                        <p className="truncate text-xs text-on-surface-variant">{getServiceName(offer.serviceId)}</p>
+                      )}
                       <p className="text-xs text-on-surface-variant flex items-center gap-1 mt-0.5 font-mono">
                         <Clock className="size-3" />
                         {bookedText(offer.slotStart, locationZone(locations, offer.locationId, activeLocationId))}
@@ -274,51 +294,84 @@ export function ScheduleSidebar({
             )}
 
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-outline px-0.5">
-                Waiting List{waitlistFailed ? '' : ` (${waitlistEntries.length})`}
-              </p>
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <p className="text-xs font-semibold text-on-surface-variant">
+                  Waiting{waitlistFailed ? '' : ` (${waitlistEntries.length})`}
+                </p>
+                <Button type="button" size="xs" variant="outline" onClick={() => setAdding(true)}>
+                  <Plus className="size-3" /> Add
+                </Button>
+              </div>
               {waitlistFailed && waitlistEntries.length === 0 ? (
                 <p role="alert" className="rounded-lg border border-border p-4 text-center text-xs text-danger">
                   Could not load the waiting list.
                 </p>
               ) : waitlistEntries.length === 0 ? (
                 <p className="rounded-lg border border-border bg-muted/40 p-4 text-center text-xs text-on-surface-variant">
-                  No customers currently waitlisted.
+                  Nobody is waiting. Add a customer who wants a time that is not free yet.
                 </p>
               ) : (
-                waitlistEntries.map((entry: AnyFixMe) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/40 p-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-on-surface truncate">
-                        {getServiceName(entry.serviceId)}
-                      </p>
-                      <p className="text-xs text-on-surface-variant mt-0.5">
-                        {entry.windowStart
-                          ? `From ${new Date(entry.windowStart).toLocaleDateString()}`
-                          : 'Flexible window'}
-                      </p>
-                      {entry.notes && (
-                        <p className="text-xs text-outline truncate mt-0.5">{entry.notes}</p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeEntryMutation.mutate(entry.id)}
-                      className="rounded p-1 text-on-surface-variant hover:bg-danger-soft hover:text-danger transition-colors cursor-pointer shrink-0"
-                      title="Remove waitlist entry"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                ))
+                <>
+                  <p className="hidden px-0.5 text-xs text-on-surface-variant md:block">Drag someone onto a time, or press Book.</p>
+                  {waitlistEntries.map((entry: AnyFixMe) => {
+                    const who = entry.customer?.name || 'Customer';
+                    const person = staff.find((s) => s.id === entry.staffId);
+                    return (
+                      <div
+                        key={entry.id}
+                        data-waiting={entry.id}
+                        onPointerDown={(e) => {
+                          const on = e.target as HTMLElement;
+                          if (on.closest('button')) return;
+                          // A finger on the card scrolls the list; on the grip it drags.
+                          if (e.pointerType !== 'mouse' && !on.closest('[data-grip]')) return;
+                          onDragEntry(e, entry);
+                        }}
+                        className="flex select-none items-start gap-1.5 rounded-lg border border-border bg-muted/40 p-2.5 md:cursor-grab"
+                      >
+                        <span data-grip className="hidden touch-none pt-0.5 text-on-surface-variant/60 md:block" aria-hidden>
+                          <GripVertical className="size-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-on-surface">{who}</p>
+                          <p className="truncate text-xs text-on-surface-variant">
+                            {getServiceName(entry.serviceId)}
+                            {person && ` with ${person.name}`}
+                          </p>
+                          <p className="text-xs text-on-surface-variant">
+                            {`Wants ${waitingFor(entry, locationZone(locations, entry.locationId, activeLocationId))}`}
+                          </p>
+                          {entry.notes && <p className="truncate text-xs text-on-surface-variant" title={entry.notes}>{entry.notes}</p>}
+                          <Button type="button" size="xs" className="mt-1.5" onClick={() => onBook(entry)} aria-label={`Book ${who}`}>
+                            Book
+                          </Button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeEntryMutation.mutate(entry.id)}
+                          className="shrink-0 cursor-pointer rounded p-1 text-on-surface-variant transition-colors hover:bg-danger-soft hover:text-danger"
+                          aria-label={`Remove ${who} from the waitlist`}
+                          title="Remove from the waitlist"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </>
               )}
             </div>
           </div>
         )}
       </div>
+      {adding && (
+        <WaitlistAddDialog
+          onClose={() => setAdding(false)}
+          locations={locations}
+          staff={staff}
+          activeLocationId={activeLocationId}
+        />
+      )}
     </div>
   );
 }

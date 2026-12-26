@@ -202,6 +202,27 @@ export class CreateWaitlistEntryDto {
   notes?: string;
 }
 
+export class BookWaitlistEntryDto {
+  @IsDateString()
+  scheduledStart: string;
+
+  @IsDateString()
+  scheduledEnd: string;
+
+  @IsOptional()
+  @IsUUID()
+  staffId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  resourceId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+}
+
 export class ListWaitlistQueryDto {
   @IsOptional()
   @IsEnum(['WAITING', 'OFFERED', 'BOOKED', 'CANCELLED', 'EXPIRED'])

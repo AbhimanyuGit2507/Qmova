@@ -172,6 +172,13 @@ export default function AdminLayout({
       if (!isOurs(data)) return;
       void queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
       void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      refreshWaitlist(data);
+    };
+
+    const refreshWaitlist = (data: AnyFixMe) => {
+      if (!isOurs(data)) return;
+      for (const key of ['waitlist', 'waitlist-offers', 'waitlist-count'])
+        void queryClient.invalidateQueries({ queryKey: [key] });
     };
 
     const handleAppointment = (data: AnyFixMe) => {
@@ -211,11 +218,17 @@ export default function AdminLayout({
 
     socket.on('APPOINTMENT_CREATED', handleAppointment);
     socket.on('APPOINTMENT_UPDATED', refreshBookings);
+    socket.on('blockoff_created', refreshBookings);
+    socket.on('blockoff_deleted', refreshBookings);
+    socket.on('WAITLIST_UPDATED', refreshWaitlist);
     socket.on('WAIT_TOO_LONG', handleLongWait);
     socket.on('INTERNAL_MESSAGE', handleInternalMessage);
     return () => {
       socket.off('APPOINTMENT_CREATED', handleAppointment);
       socket.off('APPOINTMENT_UPDATED', refreshBookings);
+      socket.off('blockoff_created', refreshBookings);
+      socket.off('blockoff_deleted', refreshBookings);
+      socket.off('WAITLIST_UPDATED', refreshWaitlist);
       socket.off('WAIT_TOO_LONG', handleLongWait);
       socket.off('INTERNAL_MESSAGE', handleInternalMessage);
     };

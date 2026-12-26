@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -8,13 +8,14 @@ import { getCalendarColors } from '@/lib/visit-status';
 import { useNow } from '@/lib/use-now';
 import { fromBranchWall, locationZone, toBranchWall } from '@/lib/branch-time';
 import { isBooking } from '@/lib/schedule-stats';
-import { bookedText } from '@/lib/booking-time';
+import { awayText, bookedText } from '@/lib/booking-time';
 import { cn } from '@/lib/utils';
 import { Select, SelectItem } from '@/components/ui';
 import {
   DEFAULT_SNAP,
   MINUTES_PER_DAY,
   SNAP_OPTIONS,
+  bothRanges,
   clamp,
   closedRanges,
   detectConflict,
@@ -23,6 +24,7 @@ import {
   minutesIntoDay,
   normalizeSnap,
   packOverlaps,
+  personRangesForDay,
   resolveVacantHoverSlot,
   snapMinutes,
   timelineHourRange,
@@ -31,13 +33,14 @@ import {
   type Conflict,
   type TimelineHoursMode,
 } from './calendar-logic';
-import { BlockOffDialog, type BlockOffDraft } from './BlockOffDialog';
+import { BlockDetailsDialog, BlockOffDialog, type BlockOffDraft, type BlockOffValues } from './BlockOffDialog';
 import { AgendaList, type AgendaGroup } from './AgendaList';
 
 const HOUR_PX = 84;
 const GUTTER_PX = 56;
 const MIN_CARD_PX = 24;
 const DRAG_THRESHOLD_PX = 5;
+const EDGE_PX = 36;
 const HOURS_MODE_STORAGE_KEY = 'qmova_calendar_hours_mode';
 
 interface HoverSlot {
@@ -68,6 +71,10 @@ interface Lane {
   label: string;
   sub?: string;
   color?: string | null;
+  /** Whose time this is, to show when they are away. */
+  person?: AnyFixMe;
+  /** Set when this person or space belongs to one branch. */
+  branchId?: string | null;
   date: Date;
   isToday: boolean;
   /** Does an item belong in this lane? */
@@ -100,6 +107,25 @@ interface Override {
   resourceId: string | null;
 }
 
+/** Someone on the waitlist being dragged in from beside the calendar. */
+export interface WaitingDrag {
+  id: string;
+  name: string;
+  service: string;
+  minutes: number;
+  locationId: string | null;
+  staffId: string | null;
+}
+
+export interface CalendarHandle {
+  /** Take over a drag that started outside. `onDrop` gets the time and column it was dropped on. */
+  dragIn: (
+    e: React.PointerEvent,
+    who: WaitingDrag,
+    onDrop: (start: Date, column: { staffId?: string | null; resourceId?: string | null }) => void,
+  ) => void;
+}
+
 export interface CalendarV2Props {
   view: 'day' | 'week';
   currentDate: Date;
@@ -119,6 +145,9 @@ export interface CalendarV2Props {
   onCreateAt: (start: Date, column: { staffId?: string | null; resourceId?: string | null }) => void;
   /** A booking to bring into view and point out, such as one just made. */
   highlightId?: string | null;
+  /** May this person block time for a whole branch? */
+  canBlock?: boolean;
+  handle?: React.Ref<CalendarHandle>;
   isLoading?: boolean;
   /** Stretch calendar grid to fill a viewport-locked flex parent instead of capping at 100vh-18rem. */
   fillHeight?: boolean;
@@ -164,6 +193,8 @@ function candidateFor(
     staffId: lane.patch.staffId !== undefined ? lane.patch.staffId : item.staffId,
     resourceId: lane.patch.resourceId !== undefined ? lane.patch.resourceId : item.resourceId,
   };
+  if (lane.branchId && item.locationId && lane.branchId !== item.locationId)
+    return { cand, conflict: { kind: 'other-branch', message: `${lane.label} is at another location` } };
   return { cand, conflict: detectConflict(cand, ctx.allItems, ctx.blocks) };
 }
 
@@ -188,6 +219,8 @@ export function CalendarV2({
   onSelect,
   onCreateAt,
   highlightId = null,
+  canBlock = false,
+  handle,
   isLoading,
   fillHeight = false,
   extraFilters,
@@ -224,6 +257,8 @@ export function CalendarV2({
   const [selection, setSelection] = useState<{ laneIdx: number; a: number; b: number } | null>(null);
   const [blockDraft, setBlockDraft] = useState<BlockOffDraft | null>(null);
   const [blockSaving, setBlockSaving] = useState(false);
+  const [openBlock, setOpenBlock] = useState<CalBlock | null>(null);
+  const [incoming, setIncoming] = useState<{ entry: Entry; x: number; y: number } | null>(null);
   const [announce, setAnnounce] = useState('');
 
   // A new booking must be visible, whoever the calendar was narrowed to.
@@ -338,6 +373,8 @@ export function CalendarV2({
         locationId: b.locationId,
         queueId: b.queueId,
         kind: end - start >= 6 * 3600000 ? 'closure' : 'blockoff',
+        repeats: !!b.repeatId,
+        fromGoogle: b.source === 'GOOGLE',
       });
     });
     return [...out, ...blockedAppts];
@@ -363,12 +400,14 @@ export function CalendarV2({
   const lanes: Lane[] = useMemo(() => {
     const today = new Date(now);
     if (view === 'week') {
+      const person = staffById.get(providerFilter);
       return weekDays.map((d) => ({
         key: d.toISOString(),
         label: format(d, 'EEE'),
         sub: format(d, 'd MMM'),
         date: d,
         isToday: sameDay(today.getTime(), d),
+        person,
         match: (i: CalItem) => sameDay(i.start, d) && providerOk(i),
         patch: {},
         blockMatch: (b: CalBlock) => !b.staffId || b.staffId === providerFilter,
@@ -387,6 +426,7 @@ export function CalendarV2({
         sub: r.type || undefined,
         match: (i: CalItem) => sameDay(i.start, day) && i.resourceId === r.id && providerOk(i),
         patch: { resourceId: r.id },
+        branchId: r.locationId,
         blockMatch: (b: CalBlock) => !b.resourceId || b.resourceId === r.id,
       }));
       // Spaces that appear on appointments but are not in the list.
@@ -428,6 +468,8 @@ export function CalendarV2({
       label: s.name,
       sub: s.title || undefined,
       color: s.color,
+      person: s,
+      branchId: s.locationId,
       match: (i: CalItem) => sameDay(i.start, day) && i.staffId === s.id,
       patch: { staffId: s.id },
       blockMatch: (b: CalBlock) => !b.staffId || b.staffId === s.id,
@@ -466,7 +508,7 @@ export function CalendarV2({
       });
     }
     return list;
-  }, [view, weekDays, currentDate, groupBy, eligibleStaff, selectedService, resources, items, providerFilter, providerOk, now]);
+  }, [view, weekDays, currentDate, groupBy, eligibleStaff, staffById, selectedService, resources, items, providerFilter, providerOk, now]);
 
   const laneItems = useMemo(() => lanes.map((l) => items.filter(l.match)), [lanes, items]);
 
@@ -481,7 +523,19 @@ export function CalendarV2({
           l.date.getDay(),
           format(l.date, 'yyyy-MM-dd'),
         );
-        return { dayStart, working, closed: closedRanges(working) };
+        const person = l.person
+          ? personRangesForDay(l.person, l.date.getDay(), format(l.date, 'yyyy-MM-dd'))
+          : null;
+        return {
+          dayStart,
+          working,
+          closed: closedRanges(working),
+          /** When the branch is open and this person is in. */
+          bookable: bothRanges(working, person),
+          /** When the branch is open but this person is not in. */
+          away: person ? (bothRanges(working, closedRanges(person)) ?? []) : [],
+          dayOff: person?.length === 0,
+        };
       }),
     [lanes, locations, activeLocationId],
   );
@@ -625,7 +679,11 @@ export function CalendarV2({
           queryClient.invalidateQueries({ queryKey: ['schedule-view'] }),
         ]);
         clearOverride();
-        toast.success(`${item.name} moved to ${bookedText(new Date(cand.start))}`);
+        const person = cand.staffId ? staffById.get(cand.staffId) : null;
+        const away = person && awayText(person, new Date(cand.start), (cand.end - cand.start) / 60000);
+        toast.success(`${item.name} moved to ${bookedText(new Date(cand.start))}`, {
+          description: away ? `Please check: ${away}` : undefined,
+        });
         setAnnounce(`Moved ${item.name} to ${format(cand.start, 'h:mm a')}`);
       } catch (err) {
         clearOverride();
@@ -635,7 +693,7 @@ export function CalendarV2({
         setAnnounce(`Could not reschedule: ${message}`);
       }
     },
-    [buildCandidate, flagConflict, queryClient, zoneFor],
+    [buildCandidate, flagConflict, queryClient, zoneFor, staffById],
   );
 
   const movable = (i: Entry) => !IMMOVABLE.has(i.status);
@@ -709,6 +767,86 @@ export function CalendarV2({
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
   };
+
+  const dragIn: CalendarHandle['dragIn'] = (e, who, onDrop) => {
+    if (e.button !== 0) return;
+    const entry: Entry = {
+      id: `waiting-${who.id}`,
+      start: 0,
+      end: who.minutes * 60000,
+      // Looking at one person's week, a drop means a time with them.
+      staffId: staffById.has(providerFilter) ? providerFilter : who.staffId,
+      resourceId: null,
+      status: 'CONFIRMED',
+      locationId: who.locationId,
+      raw: null,
+      name: who.name,
+      service: who.service,
+      staffName: '',
+      spaceName: '',
+    };
+    const [startX, startY] = [e.clientX, e.clientY];
+    let moved = false;
+    let over: { laneIdx: number; startMin: number } | null = null;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD_PX) return;
+      moved = true;
+      setHoverSlot(null);
+      setIncoming({ entry, x: ev.clientX, y: ev.clientY });
+      const grid = scrollRef.current;
+      const box = grid?.getBoundingClientRect();
+      const inside =
+        !!grid &&
+        !!box &&
+        ev.clientX >= box.left + GUTTER_PX &&
+        ev.clientX <= box.right &&
+        ev.clientY >= box.top &&
+        ev.clientY <= box.bottom;
+      if (!inside) {
+        over = null;
+        setDrag(null);
+        return;
+      }
+      // Reach the hours above and below by holding near the edge.
+      if (ev.clientY < box.top + EDGE_PX * 2) grid.scrollTop -= 12;
+      else if (ev.clientY > box.bottom - EDGE_PX) grid.scrollTop += 12;
+      const laneIdx = laneIndexAt(ev.clientX);
+      const startMin = clamp(
+        snapMinutes(pointerMinute(laneIdx, ev.clientY), latest.current.snap),
+        0,
+        MINUTES_PER_DAY - who.minutes,
+      );
+      over = { laneIdx, startMin };
+      setDrag({ id: entry.id, laneIdx, startMin, mode: 'pointer' });
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', stop);
+      window.removeEventListener('keydown', onKey);
+      setDrag(null);
+      setIncoming(null);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') stop();
+    };
+    const onUp = () => {
+      stop();
+      if (!over) return;
+      const { cand, conflict } = buildCandidate(entry, over.laneIdx, over.startMin);
+      if (conflict) {
+        toast.error(`Can't book ${who.name} here: ${conflict.message}`);
+        return;
+      }
+      onDrop(new Date(cand.start), { staffId: cand.staffId, resourceId: cand.resourceId });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', stop);
+    window.addEventListener('keydown', onKey);
+  };
+  useImperativeHandle(handle, () => ({ dragIn }));
 
   const onCardKeyDown = (e: React.KeyboardEvent, item: Entry, laneIdx: number) => {
     const lane = latest.current.lanes[laneIdx];
@@ -805,7 +943,7 @@ export function CalendarV2({
       return;
     }
 
-    const outsideHours = isOutsideWorkingRanges(resolved.startMin, resolved.endMin, info.working);
+    const outsideHours = isOutsideWorkingRanges(resolved.startMin, resolved.endMin, info.bookable);
     const conflictMessage = resolved.conflict?.message;
 
     setHoverSlot((prev) => {
@@ -830,6 +968,13 @@ export function CalendarV2({
       };
     });
   };
+
+  const blockLocationId =
+    activeLocationId && activeLocationId !== 'all'
+      ? activeLocationId
+      : locations.length === 1
+        ? (locations[0].id as string)
+        : null;
 
   const onLanePointerDown = (e: React.PointerEvent<HTMLDivElement>, laneIdx: number) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
@@ -879,7 +1024,7 @@ export function CalendarV2({
         };
         const c = detectConflict(probe, [], latest.current.blocks);
         if (c) {
-          toast.info(c.message);
+          setOpenBlock(latest.current.blocks.find((b) => b.id === c.withId) ?? null);
           return;
         }
         onCreateAt(new Date(startMs), lane.patch);
@@ -888,6 +1033,14 @@ export function CalendarV2({
       const lo = Math.min(anchor, current);
       const hi = Math.max(anchor, current);
       if (hi - lo < latest.current.snap) return;
+      if (!canBlock) {
+        toast.info('Only an owner or admin can block time for the whole branch.');
+        return;
+      }
+      if (!blockLocationId) {
+        toast.error('Choose one location at the top of the page to block time there.');
+        return;
+      }
       setBlockDraft({
         start: new Date(lane.date.getTime() + lo * 60000),
         end: new Date(lane.date.getTime() + hi * 60000),
@@ -898,36 +1051,62 @@ export function CalendarV2({
     window.addEventListener('pointercancel', onCancel);
   };
 
-  const submitBlockOff = async (v: { start: Date; end: Date; reason: string }) => {
-    const locationId =
-      activeLocationId && activeLocationId !== 'all'
-        ? activeLocationId
-        : locations.length === 1
-          ? locations[0].id
-          : null;
-    if (!locationId) {
-      toast.error('Choose a location in the header before blocking off time');
-      return;
-    }
+  const submitBlockOff = async (v: BlockOffValues) => {
+    const locationId = blockLocationId;
+    if (!locationId) return;
     setBlockSaving(true);
     try {
-      await fetchApi('/block-offs', {
+      const made = await fetchApi<{ count: number; booked: number }>('/block-offs', {
         method: 'POST',
         body: JSON.stringify({
           locationId,
           startTime: fromBranchWall(v.start, zoneFor(locationId)).toISOString(),
           endTime: fromBranchWall(v.end, zoneFor(locationId)).toISOString(),
           reason: v.reason || undefined,
+          repeat: v.repeat,
         }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['block-offs'] }),
         queryClient.invalidateQueries({ queryKey: ['schedule-view'] }),
       ]);
-      toast.success('Time blocked off');
+      const [count, booked] = [made?.count ?? 1, made?.booked ?? 0];
+      toast.success(
+        count > 1
+          ? `Time blocked on ${count} days, until ${format(new Date(`${v.repeat!.until}T00:00`), 'd MMM yyyy')}`
+          : `Time blocked on ${bookedText(v.start)}`,
+        {
+          duration: booked ? 10000 : undefined,
+          description: booked
+            ? `${booked} ${booked === 1 ? 'booking is' : 'bookings are'} already in that time and ${booked === 1 ? 'stays' : 'stay'}. Move ${booked === 1 ? 'it' : 'them'} if needed.`
+            : undefined,
+        },
+      );
       setBlockDraft(null);
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : 'Could not block off this time');
+    } finally {
+      setBlockSaving(false);
+    }
+  };
+
+  const mayRemove = (b: CalBlock) => b.kind === 'blocked-appointment' || canBlock;
+  const removeBlock = async (andLater: boolean) => {
+    if (!openBlock) return;
+    setBlockSaving(true);
+    try {
+      const res = await fetchApi<{ count?: number }>(
+        openBlock.kind === 'blocked-appointment'
+          ? `/appointments/${openBlock.id}/blocked-time`
+          : `/block-offs/${openBlock.id}${andLater ? '?also=later' : ''}`,
+        { method: 'DELETE' },
+      );
+      await queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
+      const count = res?.count ?? 1;
+      toast.success(count > 1 ? `${count} blocked times removed` : 'Blocked time removed');
+      setOpenBlock(null);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Could not remove this blocked time');
     } finally {
       setBlockSaving(false);
     }
@@ -956,16 +1135,23 @@ export function CalendarV2({
           end: Math.min(b.end, d.getTime() + 86400000),
           title: blockLabel(b),
           isBlock: true,
+          raw: b,
         })),
       ].sort((a, b) => a.start - b.start);
+      const date = format(d, 'yyyy-MM-dd');
+      const off = staff
+        .filter((s) => (providerFilter === 'ALL' || s.id === providerFilter) && personRangesForDay(s, d.getDay(), date)?.length === 0)
+        .map((s) => s.name as string);
       return {
         key: d.toISOString(),
+        // On a day the branch is closed everyone is off; that needs no list of names.
+        note: off.length && off.length < staff.length ? `Off: ${off.join(', ')}` : undefined,
         label: format(d, 'EEEE, MMM d'),
         isToday: sameDay(now, d),
         entries,
       };
     });
-  }, [view, weekDays, currentDate, items, blocks, providerOk, now]);
+  }, [view, weekDays, currentDate, items, blocks, providerOk, now, staff, providerFilter]);
 
   // ---- Render ------------------------------------------------------------------
   const nowMin = (() => {
@@ -973,7 +1159,7 @@ export function CalendarV2({
     return d.getHours() * 60 + d.getMinutes();
   })();
 
-  const dragItem = drag ? (items.find((i) => i.id === drag.id) ?? null) : null;
+  const dragItem = drag ? (items.find((i) => i.id === drag.id) ?? incoming?.entry ?? null) : null;
   const dragPreview = drag && dragItem ? candidateFor({ lanes, allItems, blocks }, dragItem, drag.laneIdx, drag.startMin) : null;
 
   const columns = `${GUTTER_PX}px repeat(${lanes.length}, minmax(${view === 'week' ? 112 : 168}px, 1fr))`;
@@ -1093,7 +1279,7 @@ export function CalendarV2({
       </div>
 
       {/* Mobile agenda */}
-      <AgendaList groups={agendaGroups} onSelect={onSelect} highlightId={highlightId} className="md:hidden" />
+      <AgendaList groups={agendaGroups} onSelect={onSelect} onSelectBlock={setOpenBlock} highlightId={highlightId} className="md:hidden" />
 
       {/* Time grid */}
       <div
@@ -1134,7 +1320,11 @@ export function CalendarV2({
                         {l.label}
                       </p>
                       <p className="truncate text-xs text-on-surface-variant">
-                        {l.sub ? `${l.sub} · ` : ''}
+                        {dayInfo[idx].dayOff ? (
+                          <span className="font-semibold text-warning">Day off · </span>
+                        ) : (
+                          l.sub && `${l.sub} · `
+                        )}
                         {laneItems[idx].filter((i) => isBooking(i.status)).length} booked
                       </p>
                     </div>
@@ -1235,6 +1425,29 @@ export function CalendarV2({
                       );
                     })}
 
+                    {/* The branch is open, but this person is not in */}
+                    {info.away.map(([s, e], i) => {
+                      const top = clamp(yOf(s), 0, gridHeight);
+                      const bandH = clamp(yOf(e), 0, gridHeight) - top;
+                      if (bandH <= 0) return null;
+                      const what = info.dayOff ? 'Day off' : 'Not in';
+                      return (
+                        <div
+                          key={`away-${i}`}
+                          role="img"
+                          aria-label={`${lane.person.name}: ${what.toLowerCase()}, ${timeRange(info.dayStart + s * 60000, info.dayStart + e * 60000)}`}
+                          className="pointer-events-none absolute inset-x-0 border-y border-warning/25 bg-warning-soft/60"
+                          style={{ top, height: bandH }}
+                        >
+                          {bandH >= 24 && (
+                            <span className="m-1 inline-block rounded bg-surface-container-lowest/85 px-1.5 py-0.5 text-xs font-medium text-on-surface-variant">
+                              {what}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+
                     {/* Block-offs, breaks and closures */}
                     {laneBlocks.map((b) => {
                       const s = clamp(minutesIntoDay(b.start, lane.date.getTime()), 0, MINUTES_PER_DAY);
@@ -1245,7 +1458,7 @@ export function CalendarV2({
                       return (
                         <div
                           key={b.id}
-                          role="img"
+                          role="group"
                           aria-label={`${blockLabel(b)}, not bookable, ${timeRange(b.start, b.end)}`}
                           title={`${blockLabel(b)}\n${timeRange(b.start, b.end)}`}
                           className="pointer-events-none absolute inset-x-0 z-[1] overflow-hidden border-y border-outline-variant bg-surface-container/60"
@@ -1256,9 +1469,14 @@ export function CalendarV2({
                               'repeating-linear-gradient(135deg, transparent 0 6px, var(--color-outline-variant) 6px 7px)',
                           }}
                         >
-                          <span className="m-1 inline-block max-w-[calc(100%-0.5rem)] truncate rounded bg-surface-container-lowest/90 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                          <button
+                            type="button"
+                            onPointerDown={(ev) => ev.stopPropagation()}
+                            onClick={() => setOpenBlock(b)}
+                            className="pointer-events-auto m-1 inline-block max-w-[calc(100%-0.5rem)] cursor-pointer truncate rounded bg-surface-container-lowest/90 px-1.5 py-0.5 text-xs font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
                             {blockLabel(b)}
-                          </span>
+                          </button>
                         </div>
                       );
                     })}
@@ -1274,7 +1492,7 @@ export function CalendarV2({
                       const isDragging = drag?.id === item.id;
                       const conflictMsg = conflicts[item.id];
                       const saving = !!overrides[item.id];
-                      const outsideHours = isOutsideWorkingRanges(s, e, info.working);
+                      const outsideHours = isOutsideWorkingRanges(s, e, info.bookable);
                       const compact = height < 44 || pos.cols > 2;
                       const label = [
                         item.name,
@@ -1478,6 +1696,26 @@ export function CalendarV2({
         onCancel={() => setBlockDraft(null)}
         onSubmit={submitBlockOff}
       />
+      <BlockDetailsDialog
+        block={openBlock}
+        title={openBlock ? blockLabel(openBlock) : ''}
+        canRemove={!!openBlock && mayRemove(openBlock)}
+        busy={blockSaving}
+        onClose={() => setOpenBlock(null)}
+        onRemove={(andLater) => void removeBlock(andLater)}
+      />
+
+      {/* Follows the pointer until it is over the grid */}
+      {incoming && !drag && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-[150] max-w-52 rounded-lg border-2 border-dashed border-primary bg-surface-container-lowest px-2 py-1 text-xs font-semibold text-primary shadow-lg"
+          style={{ left: incoming.x + 10, top: incoming.y + 6 }}
+        >
+          <p className="truncate">{incoming.entry.name}</p>
+          <p className="truncate font-medium text-on-surface-variant">Drop on a time</p>
+        </div>
+      )}
     </div>
   );
 }

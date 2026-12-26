@@ -21,20 +21,23 @@ export interface AgendaGroup {
   key: string;
   label: string;
   isToday?: boolean;
+  /** Who is off, for example. */
+  note?: string;
   entries: AgendaEntry[];
 }
 
 interface AgendaListProps {
   groups: AgendaGroup[];
   onSelect: (raw: AnyFixMe) => void;
+  onSelectBlock?: (block: AnyFixMe) => void;
   highlightId?: string | null;
   className?: string;
 }
 
 /** Phone-sized fallback for the time grid: a plain chronological list. */
-export function AgendaList({ groups, onSelect, highlightId, className }: AgendaListProps) {
+export function AgendaList({ groups, onSelect, onSelectBlock, highlightId, className }: AgendaListProps) {
   const total = groups.reduce((n, g) => n + g.entries.length, 0);
-  if (total === 0) {
+  if (total === 0 && !groups.some((g) => g.note)) {
     return (
       <div className={className}>
         <EmptyState icon={<CalendarOff aria-hidden />} title="Nothing scheduled" description="No appointments in this period." />
@@ -44,7 +47,7 @@ export function AgendaList({ groups, onSelect, highlightId, className }: AgendaL
   return (
     <div className={cn('space-y-4', className)}>
       {groups
-        .filter((g) => g.entries.length > 0)
+        .filter((g) => g.entries.length > 0 || g.note)
         .map((g) => (
           <section key={g.key} aria-label={g.label}>
             <h3
@@ -55,18 +58,23 @@ export function AgendaList({ groups, onSelect, highlightId, className }: AgendaL
             >
               {g.label}
             </h3>
+            {g.note && <p className="pb-2 text-xs text-on-surface-variant">{g.note}</p>}
+            {!g.entries.length && <p className="text-sm text-on-surface-variant">Nothing booked.</p>}
             <ul className="space-y-2">
               {g.entries.map((e) => {
                 const colors = getCalendarColors(e.status);
                 const time = `${format(e.start, 'h:mm a')} - ${format(e.end, 'h:mm a')}`;
                 if (e.isBlock) {
                   return (
-                    <li
-                      key={e.id}
-                      className="flex items-center gap-3 rounded-xl border border-dashed border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm text-on-surface-variant"
-                    >
-                      <span className="w-28 shrink-0 text-xs tabular-nums">{time}</span>
-                      <span className="truncate font-medium">{e.title}</span>
+                    <li key={e.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectBlock?.(e.raw)}
+                        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-outline-variant bg-surface-container-low px-3 py-2.5 text-left text-sm text-on-surface-variant focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <span className="w-28 shrink-0 text-xs tabular-nums">{time}</span>
+                        <span className="truncate font-medium">{e.title}</span>
+                      </button>
                     </li>
                   );
                 }

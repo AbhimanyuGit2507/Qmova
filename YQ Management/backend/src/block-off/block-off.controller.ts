@@ -47,7 +47,13 @@ export class BlockOffController {
   async deleteBlockOff(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
+    /** 'later': this one and every later date of the same repeating block. */
+    @Query('also') also?: string,
   ) {
-    return this.blockOffService.deleteBlockOff(req.user.tenantId, id);
+    return this.blockOffService.deleteBlockOff(
+      req.user.tenantId,
+      id,
+      also === 'later',
+    );
   }
 }

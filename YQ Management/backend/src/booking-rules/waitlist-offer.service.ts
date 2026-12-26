@@ -8,6 +8,10 @@ import {
 import type { Prisma } from '@prisma/client';
 import { formatInTimeZone } from 'date-fns-tz';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { slotHasCapacity } from './slot-availability';
 import {
@@ -236,13 +240,16 @@ export class WaitlistOfferService {
   async list(
     tenantId: string,
     filter: { status?: OfferView['status']; entryId?: string } = {},
+    /** Only the branches this person works at. */
+    viewer?: BranchScopedUser,
   ) {
+    const where = {
+      tenantId,
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.entryId ? { entryId: filter.entryId } : {}),
+    };
     return this.prisma.waitlistOffer.findMany({
-      where: {
-        tenantId,
-        ...(filter.status ? { status: filter.status } : {}),
-        ...(filter.entryId ? { entryId: filter.entryId } : {}),
-      },
+      where: viewer ? scopeWhere(viewer, where) : where,
       select: offerSelect,
       orderBy: { createdAt: 'desc' },
       take: 200,

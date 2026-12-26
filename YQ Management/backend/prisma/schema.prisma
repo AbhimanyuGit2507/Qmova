@@ -1157,6 +1157,8 @@ model BlockOff {
   reason     String?
   source     BlockOffSource @default(MANUAL)
   externalId String?
+  /// The same for every date of one repeating block, such as a daily lunch.
+  repeatId   String?
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   location   Location?      @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -1167,6 +1169,7 @@ model BlockOff {
   @@index([tenantId, startTime])
   @@index([locationId])
   @@index([queueId])
+  @@index([repeatId])
 }
 
 model ServiceFlow {
