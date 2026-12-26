@@ -102,14 +102,14 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
       .mobile-full-width { width: 100% !important; display: block !important; }
     }
     @media (prefers-color-scheme: dark) {
-      .email-bg { background-color: #0f172a !important; }
-      .email-container { background-color: #1e293b !important; border-color: #334155 !important; }
-      .card-box { background-color: #0f172a !important; border-color: #334155 !important; }
+      .email-bg { background-color: #090E20 !important; }
+      .email-container { background-color: #121933 !important; border-color: #27325A !important; }
+      .card-box { background-color: #1B2444 !important; border-color: #27325A !important; }
       .heading-text { color: #f8fafc !important; }
       .body-text { color: #cbd5e1 !important; }
       .subdued-text { color: #94a3b8 !important; }
-      .border-line { border-color: #334155 !important; }
-      .ticket-box { background-color: #0f172a !important; border-color: #334155 !important; }
+      .border-line { border-color: #27325A !important; }
+      .ticket-box { background-color: #1B2444 !important; border-color: #27325A !important; }
     }
   </style>
 </head>
@@ -148,17 +148,17 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
           <!-- Footer Signature & Legal -->
           <tr>
             <td style="padding: 0 36px 32px 36px;">
-              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-top: 1px solid #e2e8f0; padding-top: 24px;">
+              <table width="100%" border="0" cellspacing="0" cellpadding="0" class="border-line" style="border-top: 1px solid #e2e8f0; padding-top: 24px;">
                 <tr>
-                  <td align="center" style="font-size: 12px; line-height: 1.6; color: #94a3b8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-                    <p style="margin: 0 0 6px 0; font-weight: 500; color: #64748b;">
+                  <td align="center" class="subdued-text" style="font-size: 12px; line-height: 1.6; color: #64748b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+                    <p style="margin: 0 0 6px 0; font-weight: 500;">
                       ${signature}
                     </p>
                     <p style="margin: 0 0 8px 0;">
                       ${escapeHtml(options.reason ?? 'You get this email because of your visit or booking.')}
                     </p>
                     <p style="margin: 0; font-size: 11px;">
-                      &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.
+                      &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" class="subdued-text" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.
                     </p>
                   </td>
                 </tr>

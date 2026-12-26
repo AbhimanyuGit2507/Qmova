@@ -11,7 +11,7 @@ import { DEFAULT_COLOR } from './tenant-look';
 const qmovaBrand = (): TenantBrandConfig => ({
   displayName: 'Qmova',
   brandColor: DEFAULT_COLOR,
-  logoUrl: `${publicSiteUrl()}/qmova-light-logo.png`,
+  logoUrl: `${publicSiteUrl()}/qmova-dark-logo.png`,
   whiteLabel: true,
 });
 
@@ -41,7 +41,7 @@ export function createBrandEmailLayout(options: {
 /** A heading with paragraphs under it. Paragraphs are HTML. */
 export function emailText(heading: string, ...paragraphs: string[]): string {
   return [
-    `<h2 class="heading-text" style="margin: 0 0 12px; font-size: 22px; line-height: 1.3; font-weight: 700; color: #0f172a;">${escapeHtml(heading)}</h2>`,
+    `<h2 class="heading-text" style="margin: 0 0 12px; font-size: 22px; line-height: 1.3; font-weight: 700; color: #0E1733;">${escapeHtml(heading)}</h2>`,
     ...paragraphs.map(
       (p) =>
         `<p class="body-text" style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: #334155;">${p}</p>`,
@@ -52,7 +52,7 @@ export function emailText(heading: string, ...paragraphs: string[]): string {
 /** A sign-in or confirmation code, large enough to copy from a phone. */
 export function generateOtpBoxHtml(otp: string): string {
   return `<div class="card-box" style="margin: 20px 0; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #f8fafc; text-align: center;">
-  <span class="heading-text" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #0f172a;">${otp}</span>
+  <span class="heading-text" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #0E1733;">${otp}</span>
 </div>`;
 }
 
