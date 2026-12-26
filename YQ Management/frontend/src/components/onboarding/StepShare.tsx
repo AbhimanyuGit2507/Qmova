@@ -214,22 +214,22 @@ export function StepShare({
           <PartyPopper className="size-3.5" aria-hidden /> Live on your 14-day free trial
         </span>
         <h1
-          className="mt-1 text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          className="mt-1 text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
           style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
         >
           {businessName || 'Your workspace'} is ready
         </h1>
-        <p className="text-[14.5px] text-[#46596A]">
+        <p className="text-[14.5px] text-[#45506E]">
           Customers can already book {offeringName ? `"${offeringName}"` : 'with you'}
           {walkIn ? ' or scan in for a walk-in ticket' : ''} below.
         </p>
       </header>
 
       {/* Booking link + QR */}
-      <div className="grid grid-cols-1 gap-5 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
+      <div className="grid grid-cols-1 gap-5 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/60 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
         <div
           ref={qrRef}
-          className="mx-auto flex size-40 items-center justify-center rounded-2xl border border-[#D3DDE4] bg-white p-2.5 shadow-xs"
+          className="mx-auto flex size-40 items-center justify-center rounded-2xl border border-[#D5DCEC] bg-white p-2.5 shadow-xs"
         >
           {link ? (
             <QRCodeSVG value={link} size={136} level="M" role="img" aria-label={`QR code for ${link}`} />
@@ -240,7 +240,7 @@ export function StepShare({
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onb-booking-link" className="text-[13px] font-semibold text-[#0A1E2B]">
+            <label htmlFor="onb-booking-link" className="text-[13px] font-semibold text-[#0E1733]">
               Your live booking link
             </label>
             {link ? (
@@ -260,7 +260,7 @@ export function StepShare({
               type="button"
               onClick={copy}
               disabled={!link}
-              className="rounded-full bg-[#06141D] text-white hover:bg-[#10293A]"
+              className="rounded-full bg-[#090E20] text-white hover:bg-[#14204A]"
             >
               {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
               {copied ? 'Copied' : 'Copy link'}
@@ -285,17 +285,17 @@ export function StepShare({
       {/* Invite teammates inline */}
       <section
         aria-labelledby="invite-team-heading"
-        className="flex flex-col gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-5"
+        className="flex flex-col gap-4 rounded-2xl border border-[#D5DCEC] bg-white p-5"
       >
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F8] text-[#0A1E2B]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F6F8FC] text-[#0E1733]">
             <UserPlus className="size-4" aria-hidden />
           </span>
           <div>
-            <h2 id="invite-team-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
-              Invite your team <span className="ml-1 text-xs font-normal text-[#6F8494]">Optional</span>
+            <h2 id="invite-team-heading" className="text-[15px] font-semibold text-[#0E1733]">
+              Invite your team <span className="ml-1 text-xs font-normal text-[#5F6B8C]">Optional</span>
             </h2>
-            <p className="text-[13px] text-[#46596A]">
+            <p className="text-[13px] text-[#45506E]">
               Send an email invite or share a quick join link via WhatsApp or text.
             </p>
           </div>
@@ -303,7 +303,7 @@ export function StepShare({
 
         <form onSubmit={sendEmailInvite} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
           <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6F8494]" aria-hidden />
+            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5F6B8C]" aria-hidden />
             <Input
               type="email"
               value={inviteEmail}
@@ -320,7 +320,7 @@ export function StepShare({
               setJoinCode(''); // A link gives the role it was made for.
             }}
             aria-label="Role"
-            className="h-10 rounded-lg border border-[#D3DDE4] bg-white px-3 text-sm font-medium text-[#0A1E2B] focus:border-[#F5A623] focus:outline-none"
+            className="h-10 rounded-lg border border-[#D5DCEC] bg-white px-3 text-sm font-medium text-[#0E1733] focus:border-[#FFC629] focus:outline-none"
           >
             <option value="STAFF">Staff</option>
             <option value="MANAGER">Front desk</option>
@@ -329,7 +329,7 @@ export function StepShare({
             <Send className="size-3.5" aria-hidden /> Send
           </Button>
           {inviteRole === 'MANAGER' && (
-            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm text-[#0A1E2B] sm:col-span-3">
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm text-[#0E1733] sm:col-span-3">
               <input
                 type="checkbox"
                 checked={takesPayments}
@@ -354,7 +354,7 @@ export function StepShare({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#E6ECF0] pt-3.5">
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#E9EEF9] pt-3.5">
           {!joinCode ? (
             <Button
               type="button"
@@ -362,13 +362,13 @@ export function StepShare({
               size="sm"
               loading={generatingCode}
               onClick={handleGenerateJoinCode}
-              className="text-[#0A1E2B]"
+              className="text-[#0E1733]"
             >
               <Link2 className="size-4" aria-hidden /> Generate shareable invite link
             </Button>
           ) : (
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-              <Input readOnly value={inviteUrl} className="flex-1 bg-[#F3F6F8] font-mono text-xs" />
+              <Input readOnly value={inviteUrl} className="flex-1 bg-[#F6F8FC] font-mono text-xs" />
               <div className="flex gap-2 shrink-0">
                 <Button type="button" size="sm" variant="outline" onClick={copyInviteLink} className="rounded-full">
                   {copiedInvite ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
@@ -401,7 +401,7 @@ export function StepShare({
       {/* Launch kit */}
       <section aria-labelledby="launch-kit-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="launch-kit-heading" className="text-[14px] font-semibold text-[#0A1E2B]">
+          <h2 id="launch-kit-heading" className="text-[14px] font-semibold text-[#0E1733]">
             What next?
           </h2>
           <button
@@ -416,22 +416,22 @@ export function StepShare({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {launchActions.map((item) => {
             const inner = (
-              <div className="group flex h-full items-center justify-between gap-3 rounded-xl border border-[#D3DDE4] bg-white p-3.5 transition-all hover:border-[#F5A623]">
+              <div className="group flex h-full items-center justify-between gap-3 rounded-xl border border-[#D5DCEC] bg-white p-3.5 transition-all hover:border-[#FFC629]">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                      item.ready ? 'bg-[#06141D] text-[#F5A623]' : 'bg-[#F3F6F8] text-[#46596A]'
+                      item.ready ? 'bg-[#090E20] text-[#FFC629]' : 'bg-[#F6F8FC] text-[#45506E]'
                     }`}
                   >
                     <item.icon className="size-4" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-semibold text-[#0A1E2B]">{item.title}</p>
-                    <p className="truncate text-xs text-[#6F8494]">{item.note}</p>
+                    <p className="truncate text-[13.5px] font-semibold text-[#0E1733]">{item.title}</p>
+                    <p className="truncate text-xs text-[#5F6B8C]">{item.note}</p>
                   </div>
                 </div>
                 <ArrowUpRight
-                  className="size-4 shrink-0 text-[#6F8494] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#0A1E2B]"
+                  className="size-4 shrink-0 text-[#5F6B8C] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#0E1733]"
                   aria-hidden
                 />
               </div>
@@ -456,12 +456,12 @@ export function StepShare({
       </section>
 
       {(canAdd || Boolean(samples)) && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/60 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#0A1E2B]">
+            <h2 className="text-[15px] font-semibold text-[#0E1733]">
               {samples ? 'Sample customers added' : 'See your queue working'}
             </h2>
-            <p className="text-[13px] text-[#46596A]">
+            <p className="text-[13px] text-[#45506E]">
               {samples
                 ? 'They are waiting on your Service Desk, marked “Sample”. Remove them there with one tap.'
                 : 'Add a few made-up people to your Service Desk. They get no messages and you can remove them any time.'}
@@ -481,8 +481,8 @@ export function StepShare({
         </Notice>
       )}
 
-      <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="ghost" onClick={onBack} disabled={finishing} className="text-[#46596A]">
+      <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E9EEF9] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="button" variant="ghost" onClick={onBack} disabled={finishing} className="text-[#45506E]">
           Back
         </Button>
         <Button
@@ -490,7 +490,7 @@ export function StepShare({
           size="lg"
           loading={finishing}
           onClick={() => onFinish()}
-          className="rounded-full bg-[#F5A623] px-8 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0 shadow-xs"
+          className="rounded-full bg-[#FFC629] px-8 font-semibold text-[#090E20] hover:bg-[#FFD65C] border-0 shadow-xs"
         >
           Go to my dashboard
         </Button>

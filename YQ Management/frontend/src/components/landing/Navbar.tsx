@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
-import { Wordmark } from "@/components/brand/Wordmark";
+import { SIGNAL, Wordmark } from "@/components/brand/Wordmark";
 import {
   QMOVALANDING_INDUSTRY_ASSETS,
   type IndustryAsset,
@@ -34,10 +34,9 @@ export interface LogoColors {
   accent: string;
 }
 
-/** On dark the accent is the button's marigold; on light its deeper shade. */
 const LOGO_TONES = {
-  dark: { ink: "#FFFFFF", accent: "#F5A623" },
-  light: { ink: "#0A1E2B", accent: "#C97F06" },
+  dark: { ink: "#FFFFFF", accent: SIGNAL },
+  light: { ink: "#0E1733", accent: SIGNAL },
 } satisfies Record<string, LogoColors>;
 
 /** The Qmova logo, linking home: shared across header, footer and sign-in pages. */
@@ -56,7 +55,7 @@ export function QmovaWordmark({
       className="inline-flex items-center min-h-11 rounded-md"
       aria-label="Qmova home"
     >
-      <Wordmark height={Math.round(size * 0.62)} {...(colors ?? LOGO_TONES[tone])} />
+      <Wordmark height={size} {...(colors ?? LOGO_TONES[tone])} />
     </Link>
   );
 }
@@ -175,7 +174,7 @@ export default function Navbar({
           onFilm
             ? "qh-nav-clear bg-transparent border-transparent"
             : scrolled || mobileOpen
-              ? "bg-[rgba(243,246,248,0.92)] backdrop-blur-xl border-[var(--moon-200)] shadow-[0_10px_30px_-22px_rgba(10,30,43,0.35)]"
+              ? "bg-[rgba(246,248,252,0.92)] backdrop-blur-xl border-[var(--moon-200)] shadow-[0_10px_30px_-22px_rgba(14,23,51,0.35)]"
               : "bg-[var(--moon-50)] border-transparent"
         }`}
         style={ground && !scrolled && !mobileOpen ? { background: ground } : undefined}
@@ -224,7 +223,7 @@ export default function Navbar({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 6 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 w-[560px] p-2.5 bg-white border border-[var(--moon-200)] rounded-[20px] shadow-[0_28px_70px_-18px_rgba(10,30,43,0.35)] grid grid-cols-2 gap-1"
+                    className="absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 w-[560px] p-2.5 bg-white border border-[var(--moon-200)] rounded-[20px] shadow-[0_28px_70px_-18px_rgba(14,23,51,0.35)] grid grid-cols-2 gap-1"
                   >
                     {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => {
                       const Icon = INDUSTRY_ICONS[ind.id];
@@ -235,7 +234,7 @@ export default function Navbar({
                           onClick={() => setDropdownOpen(false)}
                           className="group p-2.5 rounded-xl flex items-start gap-3 hover:bg-[var(--moon-50)] transition-colors"
                         >
-                          <span className="mt-0.5 w-9 h-9 rounded-full bg-[var(--lamp-100)] text-[var(--night-900)] grid place-items-center shrink-0 group-hover:bg-[var(--marigold-500)] transition-colors">
+                          <span className="mt-0.5 w-9 h-9 rounded-full bg-[var(--signal-100)] text-[var(--night-900)] grid place-items-center shrink-0 group-hover:bg-[var(--signal-500)] transition-colors">
                             <Icon className="w-4 h-4" />
                           </span>
                           <span className="flex-1 min-w-0">
@@ -274,7 +273,8 @@ export default function Navbar({
             {!loading && user ? (
               <Link
                 href="/dashboard"
-                className="qm-btn qm-btn-primary qm-btn-sm"
+                className={`qm-btn qm-btn-sm ${onFilm ? "qh-btn-ghost" : "qm-btn-dark"}`}
+                  style={onFilm || !logo ? undefined : ({ "--navy": logo.scrolled.ink } as React.CSSProperties)}
               >
                 Dashboard
               </Link>
@@ -285,7 +285,8 @@ export default function Navbar({
                 </Link>
                 <Link
                   href="/register"
-                  className={`qm-btn qm-btn-sm ${onFilm ? "qh-btn-ghost" : "qm-btn-primary"}`}
+                  className={`qm-btn qm-btn-sm ${onFilm ? "qh-btn-ghost" : "qm-btn-dark"}`}
+                  style={onFilm || !logo ? undefined : ({ "--navy": logo.scrolled.ink } as React.CSSProperties)}
                 >
                   Start free trial
                 </Link>
@@ -297,7 +298,7 @@ export default function Navbar({
             type="button"
             className={`min-[900px]:hidden inline-flex items-center justify-center w-11 h-11 rounded-full border cursor-pointer ${
               onFilm
-                ? "border-white/35 bg-[rgba(10,30,43,0.3)] text-white"
+                ? "border-white/35 bg-[rgba(14,23,51,0.3)] text-white"
                 : "border-[var(--moon-200)] bg-white text-[var(--ink)]"
             }`}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -324,7 +325,7 @@ export default function Navbar({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMobileOpen(false)}
-              className="min-[900px]:hidden fixed inset-0 z-[95] bg-[rgba(6,20,29,0.62)] backdrop-blur-sm border-0 cursor-pointer"
+              className="min-[900px]:hidden fixed inset-0 z-[95] bg-[rgba(9,14,32,0.62)] backdrop-blur-sm border-0 cursor-pointer"
             />
             <motion.aside
               role="dialog"
@@ -334,10 +335,10 @@ export default function Navbar({
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="min-[900px]:hidden fixed inset-y-0 right-0 z-[100] w-[min(90vw,380px)] flex flex-col text-white border-l border-white/12 shadow-[-24px_0_60px_rgba(3,12,18,0.65)]"
+              className="min-[900px]:hidden fixed inset-y-0 right-0 z-[100] w-[min(90vw,380px)] flex flex-col text-white border-l border-white/12 shadow-[-24px_0_60px_rgba(5,8,20,0.65)]"
               style={{
                 background:
-                  "radial-gradient(120% 70% at 90% 0%, #1A3B51 0%, #0A1E2B 46%, #06141D 100%)",
+                  "radial-gradient(120% 70% at 90% 0%, #1D2D66 0%, #0E1733 46%, #090E20 100%)",
               }}
             >
               <div className="shrink-0 h-[72px] px-6 flex items-center justify-between border-b border-white/10">
@@ -365,8 +366,8 @@ export default function Navbar({
                         onClick={() => setMobileOpen(false)}
                         className={`group flex items-center justify-between py-2.5 border-b border-white/[0.08] last:border-b-0 transition-colors ${
                           active
-                            ? "text-[#FFE2A0]"
-                            : "text-white hover:text-[#FFE2A0]"
+                            ? "text-[#FFE083]"
+                            : "text-white hover:text-[#FFE083]"
                         }`}
                       >
                         <span className="qh-display text-[32px] leading-[1.08]">
@@ -374,7 +375,7 @@ export default function Navbar({
                         </span>
                         <ArrowUpRight
                           className={`w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
-                            active ? "text-[var(--marigold-400)]" : "text-white/45 group-hover:text-[var(--marigold-400)]"
+                            active ? "text-[var(--signal-400)]" : "text-white/45 group-hover:text-[var(--signal-400)]"
                           }`}
                           aria-hidden="true"
                         />
@@ -398,15 +399,15 @@ export default function Navbar({
                           onClick={() => setMobileOpen(false)}
                           className={`group flex items-start gap-3 p-2.5 -mx-2.5 rounded-2xl transition-colors ${
                             active
-                              ? "bg-white/10 ring-1 ring-[var(--marigold-400)]/45"
+                              ? "bg-white/10 ring-1 ring-[var(--signal-400)]/45"
                               : "hover:bg-white/[0.06]"
                           }`}
                         >
                           <span
                             className={`mt-0.5 w-9 h-9 rounded-full grid place-items-center shrink-0 border transition-colors ${
                               active
-                                ? "bg-[var(--marigold-500)] border-[var(--marigold-500)] text-[var(--night-950)]"
-                                : "bg-white/[0.06] border-white/12 text-[var(--marigold-400)] group-hover:bg-[var(--marigold-500)] group-hover:text-[var(--night-950)] group-hover:border-[var(--marigold-500)]"
+                                ? "bg-[var(--signal-500)] border-[var(--signal-500)] text-[var(--night-950)]"
+                                : "bg-white/[0.06] border-white/12 text-[var(--signal-400)] group-hover:bg-[var(--signal-500)] group-hover:text-[var(--night-950)] group-hover:border-[var(--signal-500)]"
                             }`}
                           >
                             <Icon className="w-4 h-4" />
@@ -415,7 +416,7 @@ export default function Navbar({
                             <span className="flex items-center justify-between gap-2 text-[14.5px] font-semibold text-white">
                               <span className="truncate">{ind.title}</span>
                               <ArrowUpRight
-                                className="w-3.5 h-3.5 text-white/35 group-hover:text-[var(--marigold-400)] shrink-0 transition-colors"
+                                className="w-3.5 h-3.5 text-white/35 group-hover:text-[var(--signal-400)] shrink-0 transition-colors"
                                 aria-hidden="true"
                               />
                             </span>
@@ -430,7 +431,7 @@ export default function Navbar({
                 </div>
               </div>
 
-              <div className="shrink-0 px-6 pt-4 pb-6 border-t border-white/10 bg-[rgba(6,20,29,0.72)] backdrop-blur-md flex flex-col gap-2.5">
+              <div className="shrink-0 px-6 pt-4 pb-6 border-t border-white/10 bg-[rgba(9,14,32,0.72)] backdrop-blur-md flex flex-col gap-2.5">
                 {!loading && user ? (
                   <Link
                     href="/dashboard"

@@ -420,7 +420,7 @@ export default function PaymentsLedgerPage() {
                   <SectionCard>
                     <SectionCardHeader
                       className="px-4 py-2.5"
-                      icon={<CreditCard className="size-3.5 text-sky-500" />}
+                      icon={<CreditCard className="size-3.5 text-primary" />}
                       title="By Method"
                     />
                     <SectionCardBody className="p-3">
@@ -450,7 +450,7 @@ export default function PaymentsLedgerPage() {
                                   </span>
                                 </div>
                                 <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
-                                  <div className="h-full rounded-full bg-sky-500" style={{ width: `${pct}%` }} />
+                                  <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                                 </div>
                               </button>
                             );

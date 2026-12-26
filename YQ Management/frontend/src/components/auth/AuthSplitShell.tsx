@@ -21,7 +21,7 @@ interface AuthSplitShellProps {
 }
 
 /**
- * Shared split-screen auth shell aligned with Qmova's night-meadow & marigold
+ * Shared split-screen auth shell aligned with Qmova's navy and signal yellow
  * landing design system (Instrument Serif display, Plus Jakarta Sans body).
  */
 export default function AuthSplitShell({
@@ -51,7 +51,7 @@ export default function AuthSplitShell({
   }, []);
 
   return (
-    <div className="qmova-landing min-h-dvh flex bg-[var(--moon-50)] text-[var(--ink)] selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+    <div className="qmova-landing min-h-dvh flex bg-[var(--moon-50)] text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
       <Head>
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
@@ -71,7 +71,7 @@ export default function AuthSplitShell({
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(6,20,29,0.72) 0%, rgba(6,20,29,0.48) 38%, rgba(6,20,29,0.12) 68%, rgba(6,20,29,0.52) 100%)',
+              'linear-gradient(180deg, rgba(9,14,32,0.72) 0%, rgba(9,14,32,0.48) 38%, rgba(9,14,32,0.12) 68%, rgba(9,14,32,0.52) 100%)',
           }}
         />
         <div
@@ -79,7 +79,7 @@ export default function AuthSplitShell({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(600px circle at 15% 18%, rgba(245,166,35,0.12), transparent 65%)',
+              'radial-gradient(600px circle at 15% 18%, rgba(255,198,41,0.12), transparent 65%)',
           }}
         />
 
@@ -88,7 +88,7 @@ export default function AuthSplitShell({
         </div>
 
         <div className="relative z-10 max-w-lg mt-10 mb-auto">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-400)] mb-4">
             {eyebrow}
           </p>
           <h2
@@ -97,7 +97,7 @@ export default function AuthSplitShell({
           >
             {headline}{' '}
             {accentWord && (
-              <span className="italic text-[var(--marigold-400)]">{accentWord}</span>
+              <span className="italic text-[var(--signal-400)]">{accentWord}</span>
             )}
           </h2>
           <p className="mt-5 text-[16px] leading-[1.65] text-white/75 max-w-[44ch]">
@@ -110,7 +110,7 @@ export default function AuthSplitShell({
                 <li key={item} className="flex items-center gap-2.5 text-[14px] text-white/85">
                   <span
                     aria-hidden="true"
-                    className="size-1.5 rounded-full bg-[var(--marigold-500)] shrink-0"
+                    className="size-1.5 rounded-full bg-[var(--signal-500)] shrink-0"
                   />
                   <span>{item}</span>
                 </li>
@@ -134,7 +134,7 @@ export default function AuthSplitShell({
             <QmovaWordmark tone="light" />
           </div>
 
-          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-7 sm:p-9 shadow-[0_20px_50px_-24px_rgba(6,20,29,0.14)]">
+          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-7 sm:p-9 shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
             {children}
           </div>
 

@@ -1245,7 +1245,7 @@ export function ScannerInterface({
                               type="button"
                               onClick={startScanning}
                               aria-label="Start camera"
-                              className="cursor-pointer rounded-lg bg-primary p-1.5 text-white shadow-xs"
+                              className="cursor-pointer rounded-lg bg-primary p-1.5 text-primary-foreground shadow-xs"
                             >
                               <PlayCircle className="size-4" />
                             </button>

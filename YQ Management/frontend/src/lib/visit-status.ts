@@ -1,13 +1,14 @@
 /**
  * One meaning per visit / appointment status, used by every screen.
  *
- *  info     booked or waiting (blue)
- *  warning  needs attention now: called, unpaid, awaiting approval (amber)
+ *  info     booked or waiting (navy)
+ *  call     it is their turn: just called (yellow, and nothing else is)
+ *  warning  needs attention now: unpaid, awaiting approval (orange)
  *  success  being served (green)
  *  neutral  finished or cancelled (grey)
  *  danger   missed or no-show (red)
  */
-export type StatusTone = 'info' | 'warning' | 'success' | 'neutral' | 'danger';
+export type StatusTone = 'info' | 'call' | 'warning' | 'success' | 'neutral' | 'danger';
 
 export interface StatusMeta {
   label: string;
@@ -25,7 +26,7 @@ const META: Record<string, StatusMeta> = {
   ASSIGNED: { label: 'Assigned', tone: 'info' },
   TRANSFERRED: { label: 'Transferred', tone: 'info' },
   ON_HOLD: { label: 'On hold', tone: 'warning' },
-  CALLED: { label: 'Called', tone: 'warning', pulse: true },
+  CALLED: { label: 'Called', tone: 'call', pulse: true },
   PENDING_PAYMENT: { label: 'Awaiting payment', tone: 'warning' },
   IN_SERVICE: { label: 'In service', tone: 'success' },
   COMPLETED: { label: 'Done', tone: 'neutral' },
@@ -69,6 +70,13 @@ export const TONE_CLASSES: Record<
     dot: 'bg-info',
     text: 'text-info',
   },
+  call: {
+    soft: 'bg-call text-call-foreground',
+    solid: 'bg-call text-call-foreground',
+    outline: 'border-call text-on-surface',
+    dot: 'bg-call-foreground',
+    text: 'text-on-surface',
+  },
   warning: {
     soft: 'bg-warning-soft text-warning',
     solid: 'bg-warning text-white dark:text-zinc-950',
@@ -105,6 +113,13 @@ export const TONE_CLASSES: Record<
  */
 const CALENDAR_TONES: Record<StatusTone, { bg: string; border: string; accent: string; text: string; dot: string }> = {
   info: { bg: 'bg-info-soft', border: 'border-info/30', accent: 'border-l-info', text: 'text-info', dot: 'bg-info' },
+  call: {
+    bg: 'bg-call/25',
+    border: 'border-call',
+    accent: 'border-l-call',
+    text: 'text-on-surface',
+    dot: 'bg-call',
+  },
   warning: {
     bg: 'bg-warning-soft',
     border: 'border-warning/30',

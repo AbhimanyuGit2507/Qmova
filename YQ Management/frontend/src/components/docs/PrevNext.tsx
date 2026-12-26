@@ -16,7 +16,7 @@ export default function PrevNext({ prev, next }: PrevNextProps) {
       {prev ? (
         <Link
           href={`/docs/${prev.slug}`}
-          className="flex-1 p-4 rounded-2xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[#F5A623]/50 transition-all flex flex-col items-start group"
+          className="flex-1 p-4 rounded-2xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[#FFC629]/50 transition-all flex flex-col items-start group"
         >
           <span className="text-xs text-[var(--ink-mute)] mb-1 flex items-center gap-1">
             <ArrowLeft className="w-3 h-3 group-hover:-translate-x-1 transition-transform" />
@@ -31,7 +31,7 @@ export default function PrevNext({ prev, next }: PrevNextProps) {
       {next ? (
         <Link
           href={`/docs/${next.slug}`}
-          className="flex-1 p-4 rounded-2xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[#F5A623]/50 transition-all flex flex-col items-end group text-right"
+          className="flex-1 p-4 rounded-2xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[#FFC629]/50 transition-all flex flex-col items-end group text-right"
         >
           <span className="text-xs text-[var(--ink-mute)] mb-1 flex items-center gap-1">
             Next

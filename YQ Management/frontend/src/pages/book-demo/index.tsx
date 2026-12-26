@@ -51,7 +51,7 @@ export default function BookDemoPage() {
           <h1 className="qh-display qh-h2 max-w-[18ch] text-white">See it set up for your front desk.</h1>
           <p className="mt-5 text-[17px] leading-[1.6] text-white/80 max-w-[56ch]">
             Tell us how your day runs and we&apos;ll show you the same day in Qmova. In a hurry?{' '}
-            <Link href="/demo" className="underline underline-offset-4 decoration-[var(--marigold-500)] text-white">
+            <Link href="/demo" className="underline underline-offset-4 decoration-[var(--signal-500)] text-white">
               Try the demo yourself
             </Link>{' '}
             now.

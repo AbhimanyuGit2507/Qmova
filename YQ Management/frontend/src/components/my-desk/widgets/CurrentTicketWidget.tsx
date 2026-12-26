@@ -340,7 +340,7 @@ export const CurrentTicketWidget = () => {
           </Button>
         ) : (
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={handleCall} loading={actionLoading}>
+            <Button variant="call" onClick={handleCall} loading={actionLoading}>
               <Megaphone className="size-4" aria-hidden />
               Call
             </Button>

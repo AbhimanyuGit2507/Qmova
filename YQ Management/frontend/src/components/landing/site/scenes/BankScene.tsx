@@ -23,10 +23,10 @@ export default function BankScene() {
         {[1, 2, 3, 4].map((n) => {
           const lit = phase === "called" && n === s.counter;
           return (
-            <li key={n} className={`rounded-t-[12px] px-2 pt-3 pb-4 text-center border-b-[10px] transition-colors duration-500 ${lit ? "bg-[#14284B] text-white border-[#F5A623]" : "bg-white/70 border-[#8FA8C8]"}`}>
+            <li key={n} className={`rounded-t-[12px] px-2 pt-3 pb-4 text-center border-b-[10px] transition-colors duration-500 ${lit ? "bg-[#14284B] text-white border-[#FFC629]" : "bg-white/70 border-[#8FA8C8]"}`}>
               <span className="block text-[13.5px] font-semibold">Counter</span>
               <span className="block font-[family-name:var(--iv-face)] text-[34px] sm:text-[44px] font-bold leading-none">{n}</span>
-              <span className={`mt-1.5 block text-[14px] sm:text-[15px] font-bold min-h-[1.4em] ${lit ? "text-[#FFC046]" : ""}`}>{lit ? s.ticket : ["C-118", "T-304", "B-204", "L-041"][n - 1]}</span>
+              <span className={`mt-1.5 block text-[14px] sm:text-[15px] font-bold min-h-[1.4em] ${lit ? "text-[#FFD65C]" : ""}`}>{lit ? s.ticket : ["C-118", "T-304", "B-204", "L-041"][n - 1]}</span>
             </li>
           );
         })}

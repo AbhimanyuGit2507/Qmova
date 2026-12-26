@@ -345,7 +345,7 @@ export function CreateVisitModal({
                       className={cn(
                         'min-h-11 cursor-pointer rounded-lg border text-sm font-medium tabular-nums',
                         draft.time === slot.time
-                          ? 'border-primary bg-primary text-white'
+                          ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-border bg-card text-on-surface hover:border-primary',
                       )}
                     >

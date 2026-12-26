@@ -93,7 +93,7 @@ export default function Onboarding() {
     persistSaved(saved);
   }, [saved]);
 
-  // Keep marketing surface active so CookieConsent uses the crisp dark/marigold card
+  // Keep marketing surface active so CookieConsent uses the crisp navy and yellow card
   useEffect(() => {
     const prev = document.body.dataset.siteSurface;
     document.body.dataset.siteSurface = 'marketing';
@@ -474,16 +474,16 @@ export default function Onboarding() {
   }
   if (alreadyDone && phase !== 'invite-confirm' && !showConfetti) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F3F6F8] p-4 text-[#0A1E2B]">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F8FC] p-4 text-[#0E1733]">
         <Head>
           <title>Workspace ready | Qmova</title>
         </Head>
-        <Card className="w-full max-w-md border-[#D3DDE4] bg-white">
+        <Card className="w-full max-w-md border-[#D5DCEC] bg-white">
           <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
-            <CheckCircle2 className="size-10 text-[#C97F06]" aria-hidden />
-            <h1 className="text-xl font-semibold text-[#0A1E2B]">You are already set up</h1>
-            <p className="text-sm text-[#46596A]">Taking you to your dashboard...</p>
-            <Loader2 className="size-6 animate-spin text-[#C97F06]" aria-hidden />
+            <CheckCircle2 className="size-10 text-[#14245C]" aria-hidden />
+            <h1 className="text-xl font-semibold text-[#0E1733]">You are already set up</h1>
+            <p className="text-sm text-[#45506E]">Taking you to your dashboard...</p>
+            <Loader2 className="size-6 animate-spin text-[#14245C]" aria-hidden />
           </CardContent>
         </Card>
       </div>
@@ -495,7 +495,7 @@ export default function Onboarding() {
   const errorMessage = (e: unknown) => (e as AnyFixMe)?.message || 'Something went wrong. Please try again.';
 
   return (
-    <div className="qmova-landing flex min-h-dvh flex-col items-center bg-[#F3F6F8] px-4 py-6 sm:px-6 text-[#0A1E2B] selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+    <div className="qmova-landing flex min-h-dvh flex-col items-center bg-[#F6F8FC] px-4 py-6 sm:px-6 text-[#0E1733] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
       <Head>
         <title>Set up your workspace | Qmova</title>
       </Head>
@@ -513,9 +513,9 @@ export default function Onboarding() {
 
       {/* Minimal light header */}
       <header className="flex w-full max-w-[740px] items-center justify-between pb-6 pt-1">
-        <Logo forceTheme="light" width={126} height={20} />
-        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D3DDE4] bg-white px-3.5 py-1.5 text-xs font-medium text-[#46596A]">
-          <Clock className="size-3.5 text-[#C97F06]" aria-hidden />
+        <Logo forceTheme="light" height={30} />
+        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D5DCEC] bg-white px-3.5 py-1.5 text-xs font-medium text-[#45506E]">
+          <Clock className="size-3.5 text-[#14245C]" aria-hidden />
           About 2 minutes · 14 days free
         </p>
       </header>
@@ -525,21 +525,21 @@ export default function Onboarding() {
           <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-7" />
         )}
 
-        <div className="rounded-3xl border border-[#D3DDE4] bg-white p-6 shadow-[0_20px_50px_-28px_rgba(6,20,29,0.12)] sm:p-10">
+        <div className="rounded-3xl border border-[#D5DCEC] bg-white p-6 shadow-[0_20px_50px_-28px_rgba(9,14,32,0.12)] sm:p-10">
           <div ref={stepRef} tabIndex={-1} className="outline-none">
             {phase === 'welcome' && (
               <div className="flex flex-col gap-7">
                 <header className="flex flex-col gap-2 text-center sm:text-left">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
                     Welcome to Qmova
                   </p>
                   <h1
-                    className="text-4xl sm:text-[44px] leading-[1.05] tracking-[-0.02em] text-[#0A1E2B]"
+                    className="text-4xl sm:text-[44px] leading-[1.05] tracking-[-0.02em] text-[#0E1733]"
                     style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
                   >
                     How are you getting started?
                   </h1>
-                  <p className="text-[15px] text-[#46596A]">
+                  <p className="text-[15px] text-[#45506E]">
                     Launch a brand-new workspace for your business, or join an existing team with an invite code.
                   </p>
                 </header>
@@ -548,17 +548,17 @@ export default function Onboarding() {
                   <button
                     type="button"
                     onClick={() => setPhase('business')}
-                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-6 text-left transition-all hover:border-[#06141D] hover:bg-[#FFFBF2] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
+                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D5DCEC] bg-white p-6 text-left transition-all hover:border-[#090E20] hover:bg-[#FFFCF0] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#FFC629]/40"
                   >
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#06141D] text-[#F5A623]">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#090E20] text-[#FFC629]">
                       <Store className="size-5" aria-hidden />
                     </span>
                     <div className="flex-1">
-                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0A1E2B]">
+                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0E1733]">
                         Set up my business
-                        <ArrowRight className="size-4 text-[#C97F06] transition-transform group-hover:translate-x-0.5" aria-hidden />
+                        <ArrowRight className="size-4 text-[#14245C] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#46596A]">
+                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#45506E]">
                         I&apos;m the owner or admin setting up locations, services, and queues.
                       </span>
                     </div>
@@ -567,17 +567,17 @@ export default function Onboarding() {
                   <button
                     type="button"
                     onClick={() => setIsJoinTeamModalOpen(true)}
-                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-6 text-left transition-all hover:border-[#06141D] hover:bg-[#F3F6F8]/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
+                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D5DCEC] bg-white p-6 text-left transition-all hover:border-[#090E20] hover:bg-[#F6F8FC]/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#FFC629]/40"
                   >
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#F3F6F8] text-[#0A1E2B]">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#F6F8FC] text-[#0E1733]">
                       <Users className="size-5" aria-hidden />
                     </span>
                     <div className="flex-1">
-                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0A1E2B]">
+                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0E1733]">
                         Join a team
-                        <ArrowRight className="size-4 text-[#6F8494] transition-transform group-hover:translate-x-0.5" aria-hidden />
+                        <ArrowRight className="size-4 text-[#5F6B8C] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#46596A]">
+                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#45506E]">
                         I have an invite code or link from my manager or workspace owner.
                       </span>
                     </div>
@@ -685,35 +685,35 @@ export default function Onboarding() {
             {phase === 'invite-confirm' && (
               <div className="flex flex-col gap-6">
                 <header className="flex flex-col gap-1.5">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
                     Team Invitation
                   </p>
                   <h1
-                    className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+                    className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
                     style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
                   >
                     Confirm and join
                   </h1>
-                  <p className="text-[14.5px] text-[#46596A]">
+                  <p className="text-[14.5px] text-[#45506E]">
                     You&apos;ve been invited to{' '}
-                    <strong className="text-[#0A1E2B]">{inviteInfo?.workspaceName || 'your team workspace'}</strong> as{' '}
-                    <strong className="text-[#0A1E2B]">{inviteInfo?.role || 'STAFF'}</strong>.
+                    <strong className="text-[#0E1733]">{inviteInfo?.workspaceName || 'your team workspace'}</strong> as{' '}
+                    <strong className="text-[#0E1733]">{inviteInfo?.role || 'STAFF'}</strong>.
                   </p>
                 </header>
-                <dl className="flex flex-col gap-3 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 text-sm">
+                <dl className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/60 p-5 text-sm">
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[#6F8494]">Name</dt>
-                    <dd className="font-semibold text-[#0A1E2B]">{business.fullName}</dd>
+                    <dt className="text-[#5F6B8C]">Name</dt>
+                    <dd className="font-semibold text-[#0E1733]">{business.fullName}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[#6F8494]">Phone</dt>
-                    <dd className="font-semibold text-[#0A1E2B]">
+                    <dt className="text-[#5F6B8C]">Phone</dt>
+                    <dd className="font-semibold text-[#0E1733]">
                       {business.phone ? `${business.countryCode} ${business.phone}` : 'Not given'}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[#6F8494]">Workspace</dt>
-                    <dd className="font-semibold text-[#0A1E2B]">{inviteInfo?.workspaceName || 'Team'}</dd>
+                    <dt className="text-[#5F6B8C]">Workspace</dt>
+                    <dd className="font-semibold text-[#0E1733]">{inviteInfo?.workspaceName || 'Team'}</dd>
                   </div>
                 </dl>
                 {joinError && (
@@ -721,7 +721,7 @@ export default function Onboarding() {
                     {joinError}
                   </Notice>
                 )}
-                <div className="flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col-reverse items-stretch gap-3 border-t border-[#E9EEF9] pt-5 sm:flex-row sm:items-center sm:justify-between">
                   <Button type="button" variant="ghost" onClick={() => setPhase('business')} disabled={joiningWorkspace}>
                     Edit my details
                   </Button>
@@ -730,7 +730,7 @@ export default function Onboarding() {
                     size="lg"
                     loading={joiningWorkspace}
                     onClick={confirmJoinWorkspace}
-                    className="rounded-full bg-[#F5A623] px-7 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0"
+                    className="rounded-full bg-[#FFC629] px-7 font-semibold text-[#090E20] hover:bg-[#FFD65C] border-0"
                   >
                     Join workspace
                   </Button>

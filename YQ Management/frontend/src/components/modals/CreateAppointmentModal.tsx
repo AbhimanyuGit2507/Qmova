@@ -548,7 +548,7 @@ export function CreateAppointmentModal({
                         className={cn(
                           'cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-medium tabular-nums transition-colors',
                           scheduledTime === slot
-                            ? 'border-primary bg-primary text-white shadow-xs'
+                            ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                             : 'border-border bg-surface-container-lowest text-on-surface hover:border-outline-variant',
                         )}
                       >

@@ -58,25 +58,25 @@ export function StepOffering({
   return (
     <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
       <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
           Step 3 of 5
         </p>
         <h1
-          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
           style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
         >
           Add your first service
         </h1>
-        <p className="text-[14.5px] text-[#46596A]">
+        <p className="text-[14.5px] text-[#45506E]">
           What customers book or queue for at{' '}
-          <strong className="font-semibold text-[#0A1E2B]">{branchName || 'your branch'}</strong>. Add more anytime.
+          <strong className="font-semibold text-[#0E1733]">{branchName || 'your branch'}</strong>. Add more anytime.
         </p>
       </header>
 
       {suggestions.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0A1E2B]">
-            <Sparkles className="size-3.5 text-[#C97F06]" aria-hidden /> Popular for your business
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0E1733]">
+            <Sparkles className="size-3.5 text-[#14245C]" aria-hidden /> Popular for your business
           </p>
           <div className="flex flex-wrap gap-2">
             {suggestions.slice(0, 6).map((s) => {
@@ -95,8 +95,8 @@ export function StepOffering({
                   }
                   className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all ${
                     active
-                      ? 'border-[#06141D] bg-[#06141D] text-white'
-                      : 'border-[#D3DDE4] bg-white text-[#0A1E2B] hover:border-[#F5A623] hover:bg-[#FFFBF2]'
+                      ? 'border-[#090E20] bg-[#090E20] text-white'
+                      : 'border-[#D5DCEC] bg-white text-[#0E1733] hover:border-[#FFC629] hover:bg-[#FFFCF0]'
                   }`}
                 >
                   {s.name}
@@ -118,8 +118,8 @@ export function StepOffering({
       />
 
       {stages && stages.length > 0 && (
-        <div className="rounded-xl border border-[#D3DDE4] bg-white p-4 text-[13.5px] text-[#46596A]">
-          <p className="font-semibold text-[#0A1E2B]">What the customer goes through</p>
+        <div className="rounded-xl border border-[#D5DCEC] bg-white p-4 text-[13.5px] text-[#45506E]">
+          <p className="font-semibold text-[#0E1733]">What the customer goes through</p>
           <ol className="mt-1.5 list-inside list-decimal space-y-0.5">
             {stages.map((stage) => (
               <li key={stage}>{stage}</li>
@@ -153,7 +153,7 @@ export function StepOffering({
                   aria-label={`Remove service ${i + 2}`}
                   onClick={() => onExtrasChange(extras.filter((_, j) => j !== i))}
                 >
-                  <Trash2 className="size-4 text-[#6F8494]" />
+                  <Trash2 className="size-4 text-[#5F6B8C]" />
                 </Button>
               </div>
             );

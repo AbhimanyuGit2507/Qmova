@@ -1,6 +1,7 @@
 import type React from 'react';
+import { DEFAULT_PRIMARY } from '@yq/shared';
 
-export const DEFAULT_BRAND_COLOR = '#1571FF';
+export const DEFAULT_BRAND_COLOR = DEFAULT_PRIMARY;
 
 interface Rgb {
   r: number;
@@ -9,7 +10,7 @@ interface Rgb {
 }
 
 const LIGHT_CARD_RGB: Rgb = { r: 255, g: 255, b: 255 };
-const DARK_CARD_RGB: Rgb = { r: 18, g: 18, b: 20 }; // #121214
+const DARK_CARD_RGB: Rgb = { r: 18, g: 25, b: 51 }; // #121933
 const SLATE_900_RGB: Rgb = { r: 15, g: 23, b: 42 }; // #0F172A
 
 export function normalizeHexColor(input?: string | null, fallback = DEFAULT_BRAND_COLOR): string {
@@ -148,7 +149,7 @@ export function ensureContrastAgainst(
 }
 
 export interface BrandThemeTokens {
-  /** Original normalized brand color (or #1571FF default). */
+  /** Original normalized brand color (or the default). */
   brand: string;
   /** Accessible foreground (#FFFFFF or #0F172A) guaranteed >= 4.5:1 on `brandSolid`. */
   brandFg: '#FFFFFF' | '#0F172A';
@@ -166,6 +167,14 @@ export interface BrandThemeTokens {
   brandHover: string;
 }
 
+/** Qmova's navy in dark mode. The same as `--primary` in the dark block of globals.css. */
+const DEFAULT_BRAND_DARK = '#B8C8FA';
+
+function paleShade(brand: string): string {
+  if (brand.toUpperCase() === DEFAULT_BRAND_COLOR) return DEFAULT_BRAND_DARK;
+  return mixOklab('#FFFFFF', brand, 0.3);
+}
+
 /**
  * Generates a WCAG 2.1 AA-safe white-label palette from any tenant hex color.
  */
@@ -174,17 +183,19 @@ export function buildBrandTheme(
   isDark = false,
 ): BrandThemeTokens {
   const brand = normalizeHexColor(rawColor, DEFAULT_BRAND_COLOR);
-  const whiteContrast = getContrastRatio(brand, '#FFFFFF');
-  const darkContrast = getContrastRatio(brand, '#0F172A');
+  const cardHex = isDark ? rgbToHex(DARK_CARD_RGB) : rgbToHex(LIGHT_CARD_RGB);
+  // A very dark brand would disappear into a dark page: use a pale shade of it.
+  const shown = !isDark || getContrastRatio(brand, cardHex) >= 1.6 ? brand : paleShade(brand);
+  const whiteContrast = getContrastRatio(shown, '#FFFFFF');
+  const darkContrast = getContrastRatio(shown, '#0F172A');
 
   const brandFg: '#FFFFFF' | '#0F172A' =
     whiteContrast >= 4.5 || whiteContrast >= darkContrast ? '#FFFFFF' : '#0F172A';
 
   // Ensure solid fills always clear WCAG AA 4.5:1 against `brandFg`
   // (e.g. #1571FF ~4.38:1 vs white gently nudges to ~4.52:1 without altering hue).
-  const brandSolid = ensureContrastAgainst(brand, brandFg, brandFg === '#FFFFFF' ? '#0F172A' : '#FFFFFF', 4.5);
+  const brandSolid = ensureContrastAgainst(shown, brandFg, brandFg === '#FFFFFF' ? '#0F172A' : '#FFFFFF', 4.5);
 
-  const cardHex = isDark ? rgbToHex(DARK_CARD_RGB) : rgbToHex(LIGHT_CARD_RGB);
   const inkAnchor = isDark ? '#FFFFFF' : rgbToHex(SLATE_900_RGB);
   const brandSoft = mixOklab(cardHex, brand, isDark ? 0.16 : 0.1);
   const brandInk = ensureContrastAgainst(
@@ -194,7 +205,7 @@ export function buildBrandTheme(
     4.55,
   );
 
-  const borderAnchor = isDark ? '#27272A' : '#E2E8F0';
+  const borderAnchor = isDark ? '#27325A' : '#DDE3F0';
   const brandSoftStrong = mixOklab(cardHex, brand, isDark ? 0.24 : 0.18);
   const brandBorder = mixOklab(borderAnchor, brand, isDark ? 0.42 : 0.36);
   const brandHover = mixOklab(brandSolid, brandFg, 0.12);

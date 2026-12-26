@@ -94,7 +94,7 @@ export function TicketLiveTracker({
         {/* Current Stage */}
         <div className="py-4">
           <span className="text-xs text-zinc-400">Current Queue Stage</span>
-          <div className="text-lg font-bold text-sky-400 mt-0.5 flex items-center gap-2">
+          <div className="text-lg font-bold text-navy-200 mt-0.5 flex items-center gap-2">
             <span>{currentStageName}</span>
           </div>
 
@@ -112,7 +112,7 @@ export function TicketLiveTracker({
               <button
                 onClick={handlePushClick}
                 disabled={isPushLoading}
-                className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-sky-600/20 disabled:opacity-50"
+                className="w-full py-2.5 px-4 bg-navy-200 hover:bg-white text-navy-900 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Bell className="w-4 h-4" />
                 <span>{isPushLoading ? 'Connecting...' : "Alert Me When It's My Turn"}</span>
@@ -130,11 +130,11 @@ export function TicketLiveTracker({
       {/* 2. iOS Non-Standalone Helper Banner */}
       {isIOSNonStandalone && !isCompleted && (
         <div className="p-3.5 bg-zinc-900/90 border border-zinc-800 rounded-xl text-xs text-zinc-300 space-y-1.5 flex items-start gap-3">
-          <Smartphone className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+          <Smartphone className="w-4 h-4 text-navy-200 shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold text-white">Want lock-screen alerts on iPhone?</span>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Tap <Share className="w-3.5 h-3.5 inline mx-0.5 text-sky-400" /> <strong>Share</strong> in Safari, then tap <strong>&ldquo;Add to Home Screen&rdquo;</strong> to enable instant turn notifications.
+              Tap <Share className="w-3.5 h-3.5 inline mx-0.5 text-navy-200" /> <strong>Share</strong> in Safari, then tap <strong>&ldquo;Add to Home Screen&rdquo;</strong> to enable instant turn notifications.
             </p>
           </div>
         </div>
@@ -167,13 +167,13 @@ export function TicketLiveTracker({
             onChange={(e) => setReviewComment(e.target.value)}
             placeholder="Add comments or feedback (optional)..."
             rows={2}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-sky-500 placeholder-zinc-500"
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-navy-200 placeholder-zinc-500"
           />
 
           <button
             onClick={handleReview}
             disabled={isSubmittingReview}
-            className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs transition-colors disabled:opacity-50"
+            className="w-full py-2 bg-navy-200 hover:bg-white text-navy-900 font-bold rounded-xl text-xs transition-colors disabled:opacity-50"
           >
             {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
           </button>

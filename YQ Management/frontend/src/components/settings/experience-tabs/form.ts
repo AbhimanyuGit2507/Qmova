@@ -1,4 +1,4 @@
-import { normalizeCustomerExperience } from '@yq/shared';
+import { DEFAULT_PRIMARY, normalizeCustomerExperience } from '@yq/shared';
 import { tvPrivacyModeFor, type TvPrivacyMode } from '@/lib/tv-privacy';
 import type { SavedQuestion } from '@/lib/question-sets';
 
@@ -30,7 +30,7 @@ export interface TabProps {
   tenant: AnyFixMe;
 }
 
-export const BRAND_COLOR = '#1571FF';
+export const BRAND_COLOR = DEFAULT_PRIMARY;
 
 const questions = (raw: unknown): SavedQuestion[] =>
   (Array.isArray(raw) ? raw : []).map((q: Partial<SavedQuestion>, i) => ({

@@ -7,73 +7,79 @@
 
 :root {
   color-scheme: light;
-  --background: #F8FAFC;
-  --foreground: #0F172A;
+  --background: #F6F8FC;
+  --foreground: #0E1733;
   --card: #FFFFFF;
-  --card-foreground: #0F172A;
+  --card-foreground: #0E1733;
   --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-  --primary: #0F69F2;
+  --popover-foreground: #0E1733;
+  --primary: #14245C;
   --primary-foreground: #FFFFFF;
-  --secondary: #F1F5F9;
-  --secondary-foreground: #0F172A;
-  --muted: #F1F5F9;
-  --muted-foreground: #64748B;
-  --accent: #F1F5F9;
-  --accent-foreground: #0F172A;
+  --secondary: #EFF2F9;
+  --secondary-foreground: #0E1733;
+  --muted: #EFF2F9;
+  --muted-foreground: #5A6584;
+  --accent: #EFF2F9;
+  --accent-foreground: #0E1733;
   --destructive: #DC2626;
-  --border: #E2E8F0;
-  --input: #CBD5E1;
-  --ring: #0F69F2;
-  --chart-1: #0F69F2;
+  --border: #DDE3F0;
+  --input: #C3CCE0;
+  --ring: #14245C;
+  --chart-1: #14245C;
   --chart-2: #10B981;
   --chart-3: #F59E0B;
   --chart-4: #8B5CF6;
   --chart-5: #F97316;
   --radius: 0.625rem;
-  --on-surface-variant: #475569;
+  --on-surface-variant: #45506E;
   --sidebar: #FFFFFF;
-  --sidebar-foreground: #0F172A;
-  --sidebar-primary: #0F69F2;
+  --sidebar-foreground: #0E1733;
+  --sidebar-primary: #14245C;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #F1F5F9;
-  --sidebar-accent-foreground: #0F172A;
-  --sidebar-border: #E2E8F0;
-  --sidebar-ring: #0F69F2;
+  --sidebar-accent: #EFF2F9;
+  --sidebar-accent-foreground: #0E1733;
+  --sidebar-border: #DDE3F0;
+  --sidebar-ring: #14245C;
 
-  /* Neutral surface hierarchy (no lavender cast) */
-  --canvas: #F8FAFC;
+  /* Neutral surface hierarchy (cool, towards navy) */
+  --canvas: #F6F8FC;
   --surface: #FFFFFF;
   --surface-bright: #FFFFFF;
-  --surface-variant: #E2E8F0;
+  --surface-variant: #DDE3F0;
   --surface-container-lowest: #FFFFFF;
-  --surface-container-low: #F8FAFC;
-  --surface-container: #F1F5F9;
-  --surface-container-high: #E2E8F0;
-  --surface-container-highest: #CBD5E1;
-  --on-surface: #0F172A;
-  --outline: #64748B;
-  --outline-variant: #CBD5E1;
+  --surface-container-low: #F6F8FC;
+  --surface-container: #EFF2F9;
+  --surface-container-high: #DDE3F0;
+  --surface-container-highest: #C3CCE0;
+  --on-surface: #0E1733;
+  --outline: #5A6584;
+  --outline-variant: #C3CCE0;
+
+  /* Signal yellow means one thing: it is someone's turn. */
+  --call: #FFC629;
+  --call-hover: #FFD65C;
+  --call-foreground: #0E1733;
 
   /* Status colours (WCAG AA compliant pairs) */
   --success: #047857;
   --success-soft: #ECFDF5;
   --warning: #B45309;
-  --warning-soft: #FFFBEB;
+  --warning-soft: #FFF4E8;
   --danger: #BE123C;
   --danger-soft: #FFF1F2;
-  --info: #1D4ED8;
-  --info-soft: #EFF6FF;
-  --neutral: #475569;
-  --neutral-soft: #F1F5F9;
+  --info: #14245C;
+  --info-soft: #E6ECFB;
+  --neutral: #45506E;
+  --neutral-soft: #EFF2F9;
 }
 
 @theme inline {
-  --color-sky-400: #3b8bff;
-  --color-sky-500: #1571FF;
-  --color-sky-600: #0a5ae6;
-  --color-sky-700: #084bc2;
-  --color-sky-900: #052b75;
+  --color-call: var(--call);
+  --color-call-hover: var(--call-hover);
+  --color-call-foreground: var(--call-foreground);
+  /* Navy on surfaces that stay dark in both themes. */
+  --color-navy-200: #B8C8FA;
+  --color-navy-900: #0E1733;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
@@ -155,7 +161,7 @@
 
   /* Stitch Design System */
   --color-on-background: var(--on-surface);
-  --color-primary-container: #3b8bff;
+  --color-primary-container: #2B418F;
   --color-outline-variant: var(--outline-variant);
   --color-on-tertiary-fixed: #2f1500;
   --color-secondary-fixed-dim: #68dba9;
@@ -163,46 +169,46 @@
   --color-secondary-fixed: #85f8c4;
   --color-on-surface-variant: var(--on-surface-variant);
   --color-surface-variant: var(--surface-variant);
-  --color-inverse-primary: #93ccff;
+  --color-inverse-primary: #B8C8FA;
   --color-on-surface: var(--on-surface);
   --color-on-error-container: #93000a;
   --color-secondary-container: #82f5c1;
-  --color-dark-canvas: #09090B;
+  --color-dark-canvas: #090E20;
   --color-tertiary-container: #b15f00;
   --color-outline: var(--outline);
   --color-surface-container: var(--surface-container);
-  --color-on-primary-container: #fdfcff;
-  --color-surface-tint: #1571FF;
-  --color-inverse-surface: #1E293B;
+  --color-on-primary-container: #FFFFFF;
+  --color-surface-tint: var(--primary);
+  --color-inverse-surface: #1A2344;
   --color-on-tertiary-container: #fffbff;
   --color-surface-bright: var(--surface-bright);
   --color-on-secondary-container: #00714e;
   --color-surface-container-lowest: var(--surface-container-lowest);
-  --color-on-primary: #ffffff;
+  --color-on-primary: var(--primary-foreground);
   --color-error: #ba1a1a;
-  --color-primary-fixed-dim: #93ccff;
+  --color-primary-fixed-dim: #B8C8FA;
   --color-surface-container-highest: var(--surface-container-highest);
   --color-surface-container-high: var(--surface-container-high);
-  --color-primary-fixed: #cce5ff;
+  --color-primary-fixed: #E6ECFB;
   --color-tertiary-fixed-dim: #ffb77d;
   --color-on-secondary: #ffffff;
-  --color-surface-dim: #E2E8F0;
+  --color-surface-dim: #DDE3F0;
   --color-on-secondary-fixed-variant: #005137;
   --color-surface: var(--surface);
   --color-on-tertiary: #ffffff;
   --color-canvas: var(--canvas);
-  --color-dark-surface: #121214;
-  --color-dark-card: #121214;
+  --color-dark-surface: #121933;
+  --color-dark-card: #121933;
   --color-on-secondary-fixed: #002114;
   --color-alert: #E11D48;
   --color-error-container: #ffdad6;
   --color-on-tertiary-fixed-variant: #6e3900;
   --color-tertiary-fixed: #ffdcc3;
   --color-surface-container-low: var(--surface-container-low);
-  --color-on-primary-fixed: #001d31;
-  --color-dark-border: #27272A;
-  --color-on-primary-fixed-variant: #0a46b5;
-  --color-inverse-on-surface: #F8FAFC;
+  --color-on-primary-fixed: #0E1733;
+  --color-dark-border: #27325A;
+  --color-on-primary-fixed-variant: #14245C;
+  --color-inverse-on-surface: #F6F8FC;
   --color-on-error: #ffffff;
   --spacing-margin-desktop: 32px;
   --spacing-margin-mobile: 16px;
@@ -244,61 +250,68 @@ body {
 
 .dark {
   color-scheme: dark;
-  --background: #09090B;
-  --foreground: #FAFAFA;
-  --card: #121214;
-  --card-foreground: #FAFAFA;
-  --popover: #18181B;
-  --popover-foreground: #FAFAFA;
-  --primary: #1571FF;
-  --primary-foreground: #FFFFFF;
-  --secondary: #18181B;
-  --secondary-foreground: #FAFAFA;
-  --muted: #18181B;
-  --muted-foreground: #A1A1AA;
-  --accent: #18181B;
-  --accent-foreground: #FAFAFA;
+  --background: #090E20;
+  --foreground: #F7F9FF;
+  --card: #121933;
+  --card-foreground: #F7F9FF;
+  --popover: #161E3C;
+  --popover-foreground: #F7F9FF;
+  --primary: #B8C8FA;
+  --primary-foreground: #0E1733;
+  --secondary: #1A2344;
+  --secondary-foreground: #F7F9FF;
+  --muted: #1A2344;
+  --muted-foreground: #A3ADCB;
+  --accent: #1A2344;
+  --accent-foreground: #F7F9FF;
   --destructive: #DC2626;
-  --border: #27272A;
-  --input: #3F3F46;
-  --ring: #1571FF;
-  --chart-1: #1571FF;
+  --border: #27325A;
+  --input: #3A4672;
+  --ring: #B8C8FA;
+  --chart-1: #B8C8FA;
   --chart-2: #34D399;
   --chart-3: #FBBF24;
   --chart-4: #A78BFA;
   --chart-5: #FB923C;
-  --sidebar: #0C0C0E;
-  --sidebar-foreground: #FAFAFA;
-  --sidebar-primary: #1571FF;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #18181B;
-  --sidebar-accent-foreground: #FAFAFA;
-  --sidebar-border: #27272A;
-  --sidebar-ring: #1571FF;
-  --on-surface-variant: #D4D4D8;
-  --canvas: #09090B;
-  --surface: #141417;
-  --surface-bright: #18181B;
-  --surface-variant: #27272A;
-  --surface-container-lowest: #121214;
-  --surface-container-low: #18181B;
-  --surface-container: #27272A;
-  --surface-container-high: #3F3F46;
-  --surface-container-highest: #52525B;
-  --on-surface: #FAFAFA;
-  --outline: #A1A1AA;
-  --outline-variant: #3F3F46;
+  --sidebar: #0B1126;
+  --sidebar-foreground: #F7F9FF;
+  --sidebar-primary: #B8C8FA;
+  --sidebar-primary-foreground: #0E1733;
+  --sidebar-accent: #1A2344;
+  --sidebar-accent-foreground: #F7F9FF;
+  --sidebar-border: #27325A;
+  --sidebar-ring: #B8C8FA;
+  --on-surface-variant: #D0D7EC;
+  --canvas: #090E20;
+  --surface: #121933;
+  --surface-bright: #161E3C;
+  --surface-variant: #27325A;
+  --surface-container-lowest: #121933;
+  --surface-container-low: #161E3C;
+  --surface-container: #1F2949;
+  --surface-container-high: #2E3A63;
+  --surface-container-highest: #44517F;
+  --on-surface: #F7F9FF;
+  --outline: #A3ADCB;
+  --outline-variant: #3A4672;
 
   --success: #34D399;
   --success-soft: rgb(16 185 129 / 0.14);
-  --warning: #FBBF24;
-  --warning-soft: rgb(245 158 11 / 0.14);
+  --warning: #FB923C;
+  --warning-soft: rgb(249 115 22 / 0.16);
   --danger: #FB7185;
   --danger-soft: rgb(244 63 94 / 0.14);
-  --info: #60A5FA;
-  --info-soft: rgb(59 130 246 / 0.14);
-  --neutral: #D4D4D8;
+  --info: #B8C8FA;
+  --info-soft: rgb(184 200 250 / 0.14);
+  --neutral: #D0D7EC;
   --neutral-soft: rgb(255 255 255 / 0.06);
+
+  /* Screens that name a zinc shade follow the same navy. */
+  --color-zinc-600: #44517F;
+  --color-zinc-700: #2E3A63;
+  --color-zinc-800: #1F2949;
+  --color-zinc-900: #121933;
+  --color-zinc-950: #090E20;
 }
 
 @layer base {
@@ -417,7 +430,7 @@ body {
 }
 
 .gradient-text {
-    background: linear-gradient(135deg, #3b8bff 0%, #10b981 100%);
+    background: linear-gradient(135deg, #2B418F 0%, #10b981 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -433,7 +446,7 @@ body {
 }
 
 .glow-text {
-    text-shadow: 0 0 40px rgba(21, 113, 255, 0.3);
+    text-shadow: 0 0 40px rgba(20, 36, 92, 0.3);
 }
 
 /* Custom Scrollbar Styles */
@@ -643,32 +656,32 @@ body {
 .react-datepicker__day--selected,
 .react-datepicker__day--range-start,
 .react-datepicker__day--range-end {
-  background-color: #1571FF !important;
-  color: #ffffff !important;
+  background-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
   font-weight: 700 !important;
 }
 
 .react-datepicker__day--in-range {
-  background-color: rgba(21, 113, 255, 0.15) !important;
-  color: #1571FF !important;
+  background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important;
+  color: var(--primary) !important;
   border-radius: 0 !important;
 }
 
 .dark .react-datepicker__day--in-range {
-  background-color: rgba(21, 113, 255, 0.25) !important;
-  color: #93c5fd !important;
+  background-color: color-mix(in srgb, var(--primary) 25%, transparent) !important;
+  color: var(--primary) !important;
 }
 
 .react-datepicker__day--in-selecting-range {
-  background-color: rgba(21, 113, 255, 0.1) !important;
+  background-color: color-mix(in srgb, var(--primary) 10%, transparent) !important;
 }
 
 .dark .react-datepicker__day--in-selecting-range {
-  background-color: rgba(21, 113, 255, 0.2) !important;
+  background-color: color-mix(in srgb, var(--primary) 20%, transparent) !important;
 }
 
 .react-datepicker__day--keyboard-selected {
-  background-color: rgba(21, 113, 255, 0.12) !important;
+  background-color: color-mix(in srgb, var(--primary) 12%, transparent) !important;
   color: inherit !important;
 }
 
@@ -679,7 +692,7 @@ body {
 
 .react-datepicker__day--today {
   font-weight: 700 !important;
-  border: 1px solid #1571FF !important;
+  border: 1px solid var(--primary) !important;
 }
 
 .react-datepicker__navigation {
@@ -718,8 +731,8 @@ body {
 }
 
 /* ============================================================================
-   QMOVA PUBLIC WEBSITE — NIGHT MEADOW DESIGN SYSTEM
-   Palette is sampled from the hero film: night sky, lamp light, marigolds.
+   QMOVA PUBLIC WEBSITE — NAVY AND SIGNAL YELLOW
+   Navy for the page and its buttons, signal yellow for the one thing to do next.
    Isolated under .qmova-landing so .dark dashboard tokens remain untouched.
 ============================================================================ */
 @property --qm-spot-inner {
@@ -734,11 +747,11 @@ body {
   initial-value: 0px;
 }
 
-/* Transparent track + marigold gold pill scrollbar on landing pages only */
+/* Transparent track + signal yellow pill scrollbar on landing pages only */
 html:has(.qmova-landing) {
-  background: #06141D;
+  background: #090E20;
   scrollbar-width: thin;
-  scrollbar-color: #F5A623 transparent;
+  scrollbar-color: #FFC629 transparent;
 }
 
 html:has(.qmova-landing)::-webkit-scrollbar {
@@ -752,12 +765,12 @@ html:has(.qmova-landing)::-webkit-scrollbar-track {
 }
 
 html:has(.qmova-landing)::-webkit-scrollbar-thumb {
-  background: rgba(245, 166, 35, 0.85);
+  background: rgba(255, 198, 41, 0.85);
   border-radius: 999px;
 }
 
 html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
-  background: #FFC046;
+  background: #FFD65C;
 }
 
 .qmova-landing {
@@ -767,35 +780,34 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   --font-sans: var(--font-jakarta, 'Plus Jakarta Sans'), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-geist-mono, 'Geist Mono'), ui-monospace, SFMono-Regular, monospace;
 
-  --night-950: #06141D;
-  --night-900: #0A1E2B;
-  --night-800: #10293A;
-  --sky-700: #1A3B51;
-  --sky-500: #44708B;
-  --sky-300: #9DB8C9;
-  --moon-50: #F3F6F8;
-  --moon-100: #E6ECF0;
-  --moon-200: #D3DDE4;
+  --night-950: #090E20;
+  --night-900: #0E1733;
+  --night-800: #14204A;
+  --sky-700: #1D2D66;
+  --sky-500: #5267A8;
+  --sky-300: #AEBBE0;
+  --moon-50: #F6F8FC;
+  --moon-100: #E9EEF9;
+  --moon-200: #D5DCEC;
   --paper: #FFFFFF;
-  --marigold-400: #FFC046;
-  --marigold-500: #F5A623;
-  --marigold-600: #C97F06;
-  --lamp-100: #FFF0C7;
-  --lamp-50: #FFF8E6;
+  --signal-400: #FFD65C;
+  --signal-500: #FFC629;
+    --signal-100: #FFF1C2;
+  --signal-50: #FFFAE8;
   --poppy-500: #E4572E;
-  --signal-blue: #1571FF;
-  --ink: #0A1E2B;
-  --ink-soft: #46596A;
-  --ink-mute: #566B7A;
+  --navy: #14245C;
+  --ink: #0E1733;
+  --ink-soft: #45506E;
+  --ink-mute: #56618A;
 
   --ink-950: #090D16;
-  --ink-900: #0F172A;
+  --ink-900: #0E1733;
   --ink-700: #334155;
   --ink-600: #475569;
   --ink-500: #64748B;
   --ink-400: #94A3B8;
 
-  --canvas-porcelain: #F8FAFC;
+  --canvas-porcelain: #F6F8FC;
   --canvas-mist: #F1F5F9;
   --canvas-surface: #FFFFFF;
   --canvas-obsidian: #050814;
@@ -808,16 +820,16 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   --glass-shadow:
     0 1px 2px rgba(15, 23, 42, 0.03),
     0 12px 32px -16px rgba(15, 23, 42, 0.07),
-    0 24px 60px -32px rgba(29, 78, 216, 0.07);
+    0 24px 60px -32px rgba(20, 36, 92, 0.07);
 
-  --brand-700: #1E40AF;
-  --brand-600: #1D4ED8;
-  --brand-500: #2563EB;
-  --brand-100: #DBEAFE;
-  --brand-50: #EFF6FF;
+  --brand-700: #0D1842;
+  --brand-600: #14245C;
+  --brand-500: #2B418F;
+  --brand-100: #D5DCF5;
+  --brand-50: #E6ECFB;
 
-  --indigo-600: #4338CA;
-  --indigo-50: #EEF2FF;
+  --indigo-600: #2B418F;
+  --indigo-50: #E6ECFB;
 
   --whatsapp: #22C55E;
   --whatsapp-deep: #15803D;
@@ -859,7 +871,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.01em;
-  background: linear-gradient(120deg, #0F172A 0%, #1D4ED8 55%, #4338CA 100%);
+  background: linear-gradient(120deg, #0E1733 0%, #14245C 55%, #2B418F 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -880,7 +892,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #1D4ED8;
+  color: var(--navy);
 }
 
 .qmova-landing .qm-mono {
@@ -932,8 +944,8 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   pointer-events: none;
   background: radial-gradient(
     420px circle at var(--qm-mx, 50%) var(--qm-my, 30%),
-    rgba(29, 78, 216, 0.075),
-    rgba(67, 56, 202, 0.035) 45%,
+    rgba(20, 36, 92, 0.075),
+    rgba(43, 65, 143, 0.035) 45%,
     transparent 72%
   );
   transition: --qm-spot-inner 0.25s ease-out, --qm-spot-outer 0.25s ease-out, opacity 0.25s ease-out;
@@ -946,7 +958,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   z-index: 70;
   width: 100%;
   height: 2px;
-  background: var(--marigold-500);
+  background: var(--signal-500);
   transform-origin: 0 50%;
   transform: scaleX(0);
   pointer-events: none;
@@ -984,7 +996,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qm-btn:focus-visible {
-  outline: 2px solid var(--signal-blue);
+  outline: 2px solid var(--navy);
   outline-offset: 3px;
 }
 
@@ -995,19 +1007,19 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qm-btn-primary {
-  background: var(--marigold-500);
+  background: var(--signal-500);
   color: var(--night-950);
-  border-color: rgba(120, 72, 0, 0.28);
+  border-color: rgba(110, 80, 0, 0.28);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 10px 26px -12px rgba(245, 166, 35, 0.75);
+    0 10px 26px -12px rgba(255, 198, 41, 0.75);
 }
 
 .qmova-landing .qm-btn-primary:hover {
-  background: var(--marigold-400);
+  background: var(--signal-400);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 14px 30px -12px rgba(245, 166, 35, 0.9);
+    0 14px 30px -12px rgba(255, 198, 41, 0.9);
 }
 
 .qmova-landing .qm-btn-glass {
@@ -1027,15 +1039,15 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qm-btn-dark {
-  background: var(--night-900);
+  background: var(--navy);
   color: #FFFFFF;
-  border-color: var(--night-900);
+  border-color: var(--navy);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 22px -10px rgba(15, 23, 42, 0.48);
 }
 
 .qmova-landing .qm-btn-dark:hover {
-  background: var(--sky-700);
-  border-color: var(--sky-700);
+  background: color-mix(in oklab, var(--navy) 86%, #FFFFFF);
+  border-color: color-mix(in oklab, var(--navy) 86%, #FFFFFF);
 }
 
 .qmova-landing .qm-btn-glass-dark {
@@ -1183,7 +1195,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   color: var(--ink);
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--marigold-500);
+  text-decoration-color: var(--signal-500);
   text-decoration-thickness: 2px;
   text-underline-offset: 5px;
   transition: text-decoration-color 0.15s ease;
@@ -1202,12 +1214,12 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing :is(a, button, summary):focus-visible {
-  outline: 2px solid var(--signal-blue);
+  outline: 2px solid var(--navy);
   outline-offset: 3px;
 }
 
 .qmova-landing :is(.qh-night, .qh-hero, .qh-nav-clear, .qh-stage, footer) :is(a, button):focus-visible {
-  outline-color: var(--marigold-400);
+  outline-color: var(--signal-400);
 }
 
 /* Hero: one screen tall. The film hangs a little below the bottom edge so the
@@ -1220,7 +1232,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   display: flex;
   flex-direction: column;
   color: #FFFFFF;
-  background: linear-gradient(180deg, #0C2434 0%, #153245 22%, var(--sky-700) 46%, var(--sky-700) 100%);
+  background: linear-gradient(180deg, #0B1330 0%, #152252 22%, var(--sky-700) 46%, var(--sky-700) 100%);
   min-height: max(100svh, 640px);
 }
 
@@ -1231,7 +1243,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(62% 46% at 50% 34%, rgba(8, 25, 37, 0.72) 0%, rgba(8, 25, 37, 0.5) 48%, transparent 100%);
+  background: radial-gradient(62% 46% at 50% 34%, rgba(10, 16, 40, 0.72) 0%, rgba(10, 16, 40, 0.5) 48%, transparent 100%);
 }
 
 .qmova-landing .qh-hero-stars {
@@ -1273,16 +1285,12 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   font-size: clamp(40px, min(6.4vw, 11.2svh), 116px);
   line-height: 0.98;
   letter-spacing: -0.028em;
-  text-shadow: 0 2px 30px rgba(6, 20, 29, 0.45);
+  text-shadow: 0 2px 30px rgba(9, 14, 32, 0.45);
 }
 
 .qmova-landing .qh-hero-title > span {
   display: block;
   text-wrap: balance;
-}
-
-.qmova-landing .qh-hero-title .qh-lamp {
-  color: #FFE2A0;
 }
 
 .qmova-landing .qh-hero-sub {
@@ -1292,11 +1300,11 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   line-height: 1.55;
   color: rgba(240, 246, 250, 0.94);
   text-wrap: balance;
-  text-shadow: 0 1px 16px rgba(6, 20, 29, 0.6);
+  text-shadow: 0 1px 16px rgba(9, 14, 32, 0.6);
 }
 
 .qmova-landing .qh-btn-ghost {
-  background: rgba(10, 30, 43, 0.28);
+  background: rgba(14, 23, 51, 0.28);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: #FFFFFF;
@@ -1326,7 +1334,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   }
 }
 
-/* The light page lifts over the meadow as a sheet. */
+/* The light page lifts over the picture as a sheet. */
 .qmova-landing .qh-sheet {
   position: relative;
   z-index: 1;
@@ -1362,7 +1370,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   overflow: hidden;
   border-radius: 24px;
   background:
-    radial-gradient(120% 90% at 85% 0%, #24506B 0%, transparent 60%),
+    radial-gradient(120% 90% at 85% 0%, #2B4189 0%, transparent 60%),
     linear-gradient(180deg, var(--sky-700) 0%, var(--night-800) 100%);
 }
 
@@ -1370,7 +1378,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   background: #FFFFFF;
   color: var(--ink);
   border-radius: 16px;
-  box-shadow: 0 24px 60px -28px rgba(3, 12, 18, 0.75), 0 2px 6px rgba(3, 12, 18, 0.18);
+  box-shadow: 0 24px 60px -28px rgba(5, 8, 20, 0.75), 0 2px 6px rgba(5, 8, 20, 0.18);
 }
 
 .qmova-landing .qh-ticket {
@@ -1405,7 +1413,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 /* ---------------------------------------------------------------------------
    Inner pages and industry pages (prefix qi-). Each industry page sets the
-   mood variables on .qi-page; everything else inherits the night meadow base.
+   mood variables on .qi-page; everything else inherits the navy base.
    The accent never colours a button or body text.
 --------------------------------------------------------------------------- */
 .qmova-landing .qi-page {
@@ -1413,8 +1421,8 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   --qi-display-weight: 400;
   --qi-display-style: normal;
   --qi-display-tracking: -0.022em;
-  --qi-accent: var(--lamp-100);
-  --qi-accent-ink: #9A6000;
+  --qi-accent: var(--signal-100);
+  --qi-accent-ink: #14245C;
   --qi-tint: var(--moon-50);
 }
 
@@ -1435,14 +1443,14 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 /* Four grounds, nothing else. */
 .qmova-landing .qi-ground-night {
-  background: radial-gradient(120% 90% at 70% 0%, #1A3B51 0%, #10293A 38%, #06141D 100%);
+  background: radial-gradient(120% 90% at 70% 0%, #1D2D66 0%, #14204A 38%, #090E20 100%);
   color: #FFFFFF;
 }
 .qmova-landing .qi-ground-dusk {
-  background: linear-gradient(180deg, #06141D 0%, #1A3B51 46%, #44708B 74%, #FFF0C7 100%);
+  background: linear-gradient(180deg, #090E20 0%, #1D2D66 46%, #5267A8 74%, #FFF1C2 100%);
 }
 .qmova-landing .qi-ground-lamp {
-  background: radial-gradient(60% 80% at 50% 0%, #FFF0C7 0%, #FFF8E6 45%, #F3F6F8 100%);
+  background: radial-gradient(60% 80% at 50% 0%, #FFF1C2 0%, #FFFAE8 45%, #F6F8FC 100%);
 }
 .qmova-landing .qi-ground-tint { background: var(--qi-tint); }
 .qmova-landing .qi-ground-paper { background: #FFFFFF; }
@@ -1468,7 +1476,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   isolation: isolate;
   overflow: clip;
   color: #FFFFFF;
-  background: radial-gradient(120% 90% at 70% 0%, #1A3B51 0%, #10293A 38%, #06141D 100%);
+  background: radial-gradient(120% 90% at 70% 0%, #1D2D66 0%, #14204A 38%, #090E20 100%);
   min-height: max(min(92svh, 860px), 620px);
   display: flex;
   align-items: flex-end;
@@ -1487,15 +1495,15 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgba(6, 20, 29, 0.55) 0%, rgba(6, 20, 29, 0.78) 48%, rgba(6, 20, 29, 0.94) 72%, #06141D 100%);
+  background: linear-gradient(180deg, rgba(9, 14, 32, 0.55) 0%, rgba(9, 14, 32, 0.78) 48%, rgba(9, 14, 32, 0.94) 72%, #090E20 100%);
 }
 
 @media (min-width: 900px) {
   .qmova-landing .qi-hero { align-items: center; }
   .qmova-landing .qi-hero-scrim {
     background:
-      linear-gradient(90deg, rgba(6, 20, 29, 0.9) 0%, rgba(6, 20, 29, 0.66) 42%, rgba(6, 20, 29, 0.18) 100%),
-      linear-gradient(180deg, rgba(6, 20, 29, 0.5) 0%, transparent 22%, transparent 70%, rgba(6, 20, 29, 0.7) 100%);
+      linear-gradient(90deg, rgba(9, 14, 32, 0.9) 0%, rgba(9, 14, 32, 0.66) 42%, rgba(9, 14, 32, 0.18) 100%),
+      linear-gradient(180deg, rgba(9, 14, 32, 0.5) 0%, transparent 22%, transparent 70%, rgba(9, 14, 32, 0.7) 100%);
   }
 }
 
@@ -1512,7 +1520,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 .qmova-landing .qi-hero-title {
   font-size: clamp(42px, 5.5vw, 84px);
-  text-shadow: 0 2px 30px rgba(6, 20, 29, 0.45);
+  text-shadow: 0 2px 30px rgba(9, 14, 32, 0.45);
 }
 
 .qmova-landing .qi-hero-title > span { display: block; }
@@ -1523,7 +1531,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   isolation: isolate;
   overflow: clip;
   color: #FFFFFF;
-  background: radial-gradient(120% 90% at 70% 0%, #1A3B51 0%, #10293A 38%, #06141D 100%);
+  background: radial-gradient(120% 90% at 70% 0%, #1D2D66 0%, #14204A 38%, #090E20 100%);
   padding: clamp(132px, 13vw, 190px) 0 clamp(72px, 8vw, 112px);
 }
 
@@ -1569,7 +1577,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 .qmova-landing textarea.qi-field { height: auto; padding: 12px 14px; min-height: 120px; }
 
 .qmova-landing .qi-field:focus-visible {
-  outline: 2px solid var(--signal-blue);
+  outline: 2px solid var(--navy);
   outline-offset: 1px;
 }
 
@@ -1618,7 +1626,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qi-legal-prose a:not([class]) {
-  color: #9A6000;
+  color: #14245C;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1666,7 +1674,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 .qmova-landing .qi-legal-prose ol { list-style-type: decimal; }
 
 .qmova-landing .qi-legal-prose li::marker {
-  color: var(--marigold-600);
+  color: var(--navy);
 }
 
 .qmova-landing .qi-legal-prose strong {
@@ -1677,7 +1685,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 .qmova-landing .qi-legal-prose blockquote {
   margin: 1.25rem 0;
   padding: 0.9rem 1.15rem;
-  border-left: 3px solid var(--marigold-500);
+  border-left: 3px solid var(--signal-500);
   background: var(--moon-50);
   border-radius: 0 12px 12px 0;
   color: var(--ink);
@@ -1724,7 +1732,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 .qmova-landing .qi-legal-prose pre {
   background: var(--night-950);
-  color: #E6ECF0;
+  color: #E9EEF9;
   padding: 1rem 1.2rem;
   border-radius: 14px;
   overflow-x: auto;
@@ -1774,11 +1782,11 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .iv-hero .qm-btn-primary {
-  background: var(--iv-cta, var(--marigold-500));
+  background: var(--iv-cta, var(--signal-500));
   color: var(--iv-cta-ink, var(--night-950));
   box-shadow: none;
 }
-.qmova-landing .iv-hero .qm-btn-primary:hover { background: var(--iv-cta-hover, var(--marigold-400)); }
+.qmova-landing .iv-hero .qm-btn-primary:hover { background: var(--iv-cta-hover, var(--signal-400)); }
 
 .qmova-landing .iv-btn-line {
   border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -1842,7 +1850,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   --sky-300: rgba(255, 255, 255, 0.78);
 }
 .qmova-landing .iv-stage .qh-ui,
-.qmova-landing .iv-stage :is(.qh-tab) { --ink: #0A1E2B; --ink-soft: #46596A; --ink-mute: #566B7A; }
+.qmova-landing .iv-stage :is(.qh-tab) { --ink: #0E1733; --ink-soft: #45506E; --ink-mute: #56618A; }
 
 @keyframes ivPop {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
@@ -1880,13 +1888,13 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   .qmova-landing .iv-torn { transform: rotate(var(--iv-tear, 5deg)) translateY(var(--iv-fall)); }
 }
 
-/* Auth inputs & primary marigold CTA */
+/* Auth inputs & primary yellow CTA */
 .qmova-landing .qh-called {
   animation: qh-called 700ms ease-out;
 }
 
 @keyframes qh-called {
-  0% { color: var(--marigold-500); transform: scale(0.94); }
+  0% { color: var(--signal-500); transform: scale(0.94); }
   100% { color: #FFFFFF; transform: none; }
 }
 
@@ -1901,7 +1909,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   z-index: 120;
   padding: 12px 20px;
   border-radius: 9999px;
-  background: var(--marigold-500);
+  background: var(--signal-500);
   color: var(--night-950);
   font-weight: 600;
   transform: translateY(-200%);
@@ -1926,8 +1934,8 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 .qmova-landing .qa-input:focus {
   outline: none;
-  border-color: var(--marigold-500);
-  box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.18);
+  border-color: var(--signal-500);
+  box-shadow: 0 0 0 3px rgba(255, 198, 41, 0.18);
 }
 
 .qmova-landing .qa-btn-primary {
@@ -1938,7 +1946,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   justify-content: center;
   gap: 8px;
   border-radius: 9999px;
-  background: var(--marigold-500);
+  background: var(--signal-500);
   color: var(--night-950);
   font-weight: 600;
   font-size: 14.5px;
@@ -1947,7 +1955,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qa-btn-primary:hover:not(:disabled) {
-  background: var(--marigold-400);
+  background: var(--signal-400);
 }
 
 .qmova-landing .qa-btn-primary:disabled {

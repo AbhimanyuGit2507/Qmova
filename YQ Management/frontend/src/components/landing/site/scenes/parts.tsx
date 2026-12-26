@@ -18,7 +18,7 @@ export function PhoneNote({ from, text, k, tone = "light", className = "" }: { f
           Their phone
         </p>
         <div aria-live="polite" className="mt-1.5">
-          <div key={k} className={`iv-pop rounded-[14px] px-3.5 py-2.5 text-[#0A1E2B] ${tone === "chat" ? "bg-[#D8FDD2]" : "bg-white"}`}>
+          <div key={k} className={`iv-pop rounded-[14px] px-3.5 py-2.5 text-[#0E1733] ${tone === "chat" ? "bg-[#D8FDD2]" : "bg-white"}`}>
             <p className="text-[12.5px] font-bold">{from}</p>
             <p className="text-[14.5px] leading-[1.4]">{unbroken(text)}</p>
           </div>

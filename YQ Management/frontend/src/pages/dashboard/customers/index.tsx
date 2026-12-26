@@ -875,7 +875,7 @@ export default function RecordsPage() {
                             <span className="max-w-[170px] truncate font-semibold text-on-surface">
                               {svc.name}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-warning">
                               <Star className="size-3 fill-amber-400 text-amber-500" />
                               {svc.avgRating} / 5
                             </span>
@@ -931,7 +931,7 @@ export default function RecordsPage() {
                             <span className="max-w-[170px] truncate font-semibold text-on-surface">
                               {loc.name}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                            <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-warning">
                               <Star className="size-3 fill-amber-400 text-amber-500" />
                               {loc.avgRating} / 5
                             </span>
@@ -1155,7 +1155,7 @@ export default function RecordsPage() {
                                 }}
                                 title="Open WhatsApp Chat in Inbox"
                                 aria-label="Open WhatsApp Chat in Inbox"
-                                className="text-emerald-600 hover:bg-emerald-500/10"
+                                className="text-success hover:bg-emerald-500/10"
                               >
                                 <MessageSquare className="size-4" />
                               </Button>
@@ -1315,7 +1315,7 @@ export default function RecordsPage() {
                                   className={cn(
                                     'flex size-9 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums',
                                     hasRating
-                                      ? 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                      ? 'border-amber-500/25 bg-amber-500/10 text-warning'
                                       : 'border-primary/20 bg-primary/10 text-info',
                                   )}
                                 >
@@ -1368,7 +1368,7 @@ export default function RecordsPage() {
                                           e.stopPropagation();
                                           router.push(`/dashboard/inbox?phone=${encodeURIComponent(visit.customer.phone)}`);
                                         }}
-                                        className="flex cursor-pointer items-center gap-1 font-mono tabular-nums text-emerald-600 hover:underline dark:text-emerald-400"
+                                        className="flex cursor-pointer items-center gap-1 font-mono tabular-nums text-success hover:underline dark:text-emerald-400"
                                         title="Open WhatsApp chat in Inbox"
                                       >
                                         <MessageSquare className="size-3 shrink-0 text-emerald-500" />

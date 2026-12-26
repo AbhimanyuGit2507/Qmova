@@ -185,7 +185,7 @@ export default function SuperAdminLayout({
               onClick={onCloseMobile}
               className="flex min-w-0 items-center gap-2 focus:outline-none"
             >
-              <Logo width={112} height={19} href="" />
+              <Logo height={26} href="" />
               <Badge tone="info" size="sm" className="px-1.5 text-[10px]">
                 ADMIN
               </Badge>

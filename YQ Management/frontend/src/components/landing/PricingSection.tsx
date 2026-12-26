@@ -216,7 +216,7 @@ export default function PricingSection({
                     <span className="relative z-10">
                       {item.label}
                       {item.annual && annualSavePercent > 0 && (
-                        <span className="ml-2 text-[11.5px] font-bold bg-[var(--marigold-500)] text-[var(--night-950)] px-2 py-0.5 rounded-full">
+                        <span className="ml-2 text-[11.5px] font-bold bg-[var(--signal-500)] text-[var(--night-950)] px-2 py-0.5 rounded-full">
                           Save {annualSavePercent}%
                         </span>
                       )}
@@ -252,7 +252,7 @@ export default function PricingSection({
                         <motion.span
                           layoutId="currency-pill"
                           transition={LANDING_SPRING}
-                          className="absolute inset-0 bg-[var(--lamp-100)] rounded-full"
+                          className="absolute inset-0 bg-[var(--signal-100)] rounded-full"
                         />
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -284,7 +284,7 @@ export default function PricingSection({
                   onClick={() => setRecommended(opt.tier)}
                   className={`h-10 px-4 rounded-full border text-[13px] font-semibold cursor-pointer transition-colors ${
                     active
-                      ? "bg-[var(--lamp-100)] border-[var(--marigold-500)] text-[var(--night-950)]"
+                      ? "bg-[var(--signal-100)] border-[var(--signal-500)] text-[var(--night-950)]"
                       : "border-[var(--moon-200)] bg-white text-[var(--ink-soft)] hover:border-[var(--ink-mute)]"
                   }`}
                 >
@@ -332,7 +332,7 @@ export default function PricingSection({
                 key={plan.id}
                 className={`rounded-[24px] p-7 flex flex-col relative transition-colors duration-200 ${
                   isRecommended
-                    ? "bg-[var(--night-900)] text-white border border-[var(--night-900)] shadow-[0_30px_60px_-30px_rgba(10,30,43,0.7)]"
+                    ? "bg-[var(--night-900)] text-white border border-[var(--night-900)] shadow-[0_30px_60px_-30px_rgba(14,23,51,0.7)]"
                     : "bg-white text-[var(--ink)] border border-[var(--moon-200)]"
                 }`}
               >
@@ -341,8 +341,8 @@ export default function PricingSection({
                     <span
                       className={`inline-block py-1 px-3 rounded-full text-[11.5px] font-bold ${
                         isRecommended
-                          ? "bg-[var(--marigold-500)] text-[var(--night-950)]"
-                          : "bg-[var(--lamp-100)] text-[var(--night-900)]"
+                          ? "bg-[var(--signal-500)] text-[var(--night-950)]"
+                          : "bg-[var(--signal-100)] text-[var(--night-900)]"
                       }`}
                     >
                       {isRecommended && !isPopular
@@ -383,7 +383,7 @@ export default function PricingSection({
                 </div>
 
                 <p
-                  className={`mt-1.5 min-h-[20px] text-[12.5px] font-semibold ${isRecommended ? "text-[var(--marigold-400)]" : "text-[#9A6000]"}`}
+                  className={`mt-1.5 min-h-[20px] text-[12.5px] font-semibold ${isRecommended ? "text-[var(--signal-400)]" : "text-[#14245C]"}`}
                 >
                   {isAnnual && annualTotalMinor > 0
                     ? `Billed ${formatLandingAmount(annualTotalMinor, effectiveCurrency)} a year`
@@ -405,7 +405,7 @@ export default function PricingSection({
                       className={`flex items-start gap-2.5 text-[14px] leading-[1.45] ${isRecommended ? "text-white/90" : "text-[var(--ink-soft)]"}`}
                     >
                       <Check
-                        className={`w-4 h-4 shrink-0 mt-0.5 stroke-[2.6] ${isRecommended ? "text-[var(--marigold-400)]" : "text-[#9A6000]"}`}
+                        className={`w-4 h-4 shrink-0 mt-0.5 stroke-[2.6] ${isRecommended ? "text-[var(--signal-400)]" : "text-[#14245C]"}`}
                         aria-hidden="true"
                       />
                       <span>{feat}</span>

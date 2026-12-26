@@ -155,7 +155,7 @@ export default function CookieConsent() {
                   onFormPage
                     ? 'm-3 lg:m-0 lg:fixed lg:left-5 lg:bottom-5 z-[90]'
                     : 'fixed left-3 right-3 sm:left-auto sm:right-5 bottom-3 sm:bottom-5 z-[90]'
-                } sm:max-w-[390px] rounded-2xl border border-white/15 bg-[rgba(10,30,43,0.92)] backdrop-blur-xl shadow-[0_24px_54px_-16px_rgba(3,12,18,0.65)] p-4 text-white`
+                } sm:max-w-[390px] rounded-2xl border border-white/15 bg-[rgba(14,23,51,0.92)] backdrop-blur-xl shadow-[0_24px_54px_-16px_rgba(5,8,20,0.65)] p-4 text-white`
               : hasStickyFooter
                 ? 'fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[calc(var(--portal-sticky-footer-h,5.5rem)+0.75rem)] sm:bottom-4 z-30 sm:max-w-md rounded-xl border border-border bg-card/98 backdrop-blur-md shadow-lg p-3.5 sm:p-4 text-on-surface'
                 : 'fixed left-0 right-0 bottom-0 z-[90] border-t border-border bg-card/98 backdrop-blur-md shadow-xl p-4 md:p-5 text-on-surface'
@@ -181,7 +181,7 @@ export default function CookieConsent() {
                     href="/cookies"
                     className={
                       isMarketing
-                        ? 'font-semibold underline underline-offset-2 text-[#FFE2A0] decoration-[#F5A623] hover:text-white'
+                        ? 'font-semibold underline underline-offset-2 text-[#FFE083] decoration-[#FFC629] hover:text-white'
                         : 'font-semibold underline underline-offset-2 text-primary hover:opacity-80'
                     }
                   >
@@ -218,7 +218,7 @@ export default function CookieConsent() {
                 onClick={handleAcceptAll}
                 className={
                   isMarketing
-                    ? 'h-11 px-4 rounded-full bg-[#F5A623] text-[#06141D] text-[13px] font-bold hover:bg-[#FFC046] transition-colors cursor-pointer ml-auto sm:ml-0'
+                    ? 'h-11 px-4 rounded-full bg-[#FFC629] text-[#090E20] text-[13px] font-bold hover:bg-[#FFD65C] transition-colors cursor-pointer ml-auto sm:ml-0'
                     : 'min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer'
                 }
               >

@@ -18,9 +18,9 @@ import { playChimeSound } from "@/lib/tts-player";
 
 const PRACTICE = "Harbour Family Practice";
 const NAVY_BUTTON =
-  "h-12 rounded-full bg-[var(--night-900)] px-5 text-[15px] font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed";
-const GOLD_BUTTON =
-  "h-12 rounded-full bg-[var(--marigold-500)] px-5 text-[15px] font-semibold text-[var(--night-950)] hover:bg-[var(--marigold-400)] disabled:opacity-40 disabled:cursor-not-allowed";
+  "h-12 rounded-full bg-[var(--navy)] px-5 text-[15px] font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed";
+const CALL_BUTTON =
+  "h-12 rounded-full bg-[var(--signal-500)] px-5 text-[15px] font-semibold text-[var(--night-950)] hover:bg-[var(--signal-400)] disabled:opacity-40 disabled:cursor-not-allowed";
 
 type ScreenProps = { state: DemoState; act: (a: DemoAction) => void };
 
@@ -40,7 +40,7 @@ function TvScreen({ state, sound, onSound }: { state: DemoState; sound: boolean;
   const next = waiting(state).slice(0, 4);
   return (
     <section aria-label="Waiting-room TV">
-      <div className="rounded-[18px] border-[8px] sm:border-[12px] border-[#0A1118] bg-[var(--night-800)] text-white shadow-[0_40px_80px_-40px_rgba(3,12,18,0.9)]">
+      <div className="rounded-[18px] border-[8px] sm:border-[12px] border-[#0A1118] bg-[var(--night-800)] text-white shadow-[0_40px_80px_-40px_rgba(5,8,20,0.9)]">
         <div className="flex items-center justify-between gap-3 px-5 pt-3 sm:pt-4 text-[14px] text-white/80">
           <span>{PRACTICE}</span>
           <button type="button" onClick={onSound} aria-pressed={sound} className="inline-flex shrink-0 whitespace-nowrap h-11 items-center gap-2 rounded-full px-3 text-white hover:bg-white/10">
@@ -51,10 +51,10 @@ function TvScreen({ state, sound, onSound }: { state: DemoState; sound: boolean;
         <div className="grid gap-4 px-5 pb-5 sm:grid-cols-[1.5fr_1fr] sm:items-end sm:pb-7">
           <div>
             <p className="text-[15px] text-[var(--sky-300)]">Now calling</p>
-            <p key={now?.number ?? "none"} className="qh-ticket qh-called font-semibold leading-none text-[64px] sm:text-[92px] xl:text-[108px]">
+            <p key={now?.number ?? "none"} className="qh-ticket qh-called font-semibold leading-none text-[var(--signal-500)] text-[64px] sm:text-[92px] xl:text-[108px]">
               {now?.number ?? "–"}
             </p>
-            <p className="mt-2 text-[22px] sm:text-[28px] font-bold text-[var(--marigold-400)]">{now ? DEMO_ROOM : "Nobody yet"}</p>
+            <p className="mt-2 text-[22px] sm:text-[28px] font-bold">{now ? DEMO_ROOM : "Nobody yet"}</p>
           </div>
           <div>
             <p className="text-[15px] text-[var(--sky-300)]">Next</p>
@@ -102,7 +102,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
             ))}
           </select>
         </label>
-        <button type="submit" className={GOLD_BUTTON}>
+        <button type="submit" className={CALL_BUTTON}>
           Take a ticket
         </button>
         <p className="text-[13.5px] text-[var(--ink-soft)]">{waiting(state).length} people are waiting.</p>
@@ -123,7 +123,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
             <dd className="text-[26px] font-bold leading-tight">{(ahead + 1) * MINUTES_PER_VISIT} min</dd>
           </div>
         </dl>
-        <p className="mt-4 rounded-xl bg-[var(--lamp-100)] p-3.5 text-[14.5px] leading-[1.5]">
+        <p className="mt-4 rounded-xl bg-[var(--signal-100)] p-3.5 text-[14.5px] leading-[1.5]">
           {ahead === 0 ? "You're next. Please stay close." : "You can step outside. This page updates by itself."}
         </p>
       </>
@@ -142,7 +142,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
               aria-pressed={state.rating === n}
               className="grid h-12 place-items-center rounded-xl hover:bg-white"
             >
-              <Star className={`w-7 h-7 text-[#9A6000] ${state.rating && n <= state.rating ? "fill-[var(--marigold-500)]" : ""}`} aria-hidden="true" />
+              <Star className={`w-7 h-7 text-[#14245C] ${state.rating && n <= state.rating ? "fill-[var(--signal-500)]" : ""}`} aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -153,7 +153,7 @@ function PhoneScreen({ state, act }: ScreenProps) {
     );
   } else {
     body = (
-      <div className="mt-5 rounded-2xl bg-[var(--marigold-500)] p-5 text-[var(--night-950)]">
+      <div className="mt-5 rounded-2xl bg-[var(--signal-500)] p-5 text-[var(--night-950)]">
         <p className="qh-ticket text-[17px] font-semibold">{me.number}</p>
         <p className="mt-1 text-[27px] font-bold leading-[1.15]">
           {me.status === "called" ? `It's your turn. Go to ${DEMO_ROOM}.` : `You're in ${DEMO_ROOM} now.`}
@@ -218,7 +218,7 @@ function DeskScreen({ state, act }: ScreenProps) {
               Finish
             </button>
           )}
-          <button type="button" onClick={() => act({ type: "callNext" })} disabled={list.length === 0} className={GOLD_BUTTON}>
+          <button type="button" onClick={() => act({ type: "callNext" })} disabled={list.length === 0} className={CALL_BUTTON}>
             Call next
           </button>
         </div>
@@ -228,7 +228,7 @@ function DeskScreen({ state, act }: ScreenProps) {
         {list.map((t) => (
           <li
             key={t.number}
-            className={`flex items-center gap-4 rounded-xl px-3 py-3 text-[15px] ${t.mine ? "bg-[var(--lamp-100)] font-semibold" : ""}`}
+            className={`flex items-center gap-4 rounded-xl px-3 py-3 text-[15px] ${t.mine ? "bg-[var(--signal-100)] font-semibold" : ""}`}
           >
             <span className="qh-ticket font-semibold">{t.number}</span>
             <span className="min-w-0 flex-1 truncate">{t.mine ? `${t.name} (you)` : t.name}</span>
@@ -268,7 +268,7 @@ export default function DemoStage() {
         </p>
         <div className="flex shrink-0 gap-2">
           {step.screen !== tab && (
-            <button type="button" onClick={() => setTab(step.screen === "phone" ? "phone" : "desk")} className={`${GOLD_BUTTON} lg:hidden`}>
+            <button type="button" onClick={() => setTab(step.screen === "phone" ? "phone" : "desk")} className={`${CALL_BUTTON} lg:hidden`}>
               Open the {step.screen}
             </button>
           )}

@@ -23,7 +23,7 @@ interface TicketHeroProps {
 }
 
 const TONES: Record<TicketMoment, string> = {
-  called: 'bg-emerald-700 text-white',
+  called: 'bg-call text-call-foreground',
   pay: 'bg-emerald-700 text-white',
   order: 'bg-success-soft text-success border border-success/30',
   serving: 'bg-success-soft text-success border border-success/30',

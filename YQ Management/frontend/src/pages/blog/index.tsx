@@ -40,7 +40,7 @@ export default function BlogListing({ blogs }: { blogs: Blog[] }) {
                 <Link
                   key={blog.id || blog.slug}
                   href={`/blog/${blog.slug}`}
-                  className="qi-card group flex flex-col h-full overflow-hidden hover:border-[#F5A623]/50 transition-all"
+                  className="qi-card group flex flex-col h-full overflow-hidden hover:border-[#FFC629]/50 transition-all"
                 >
                   <div className="relative w-full h-52 overflow-hidden bg-[var(--night-900)]">
                     {blog.coverImage ? (
@@ -52,7 +52,7 @@ export default function BlogListing({ blogs }: { blogs: Blog[] }) {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-[var(--night-900)]">
-                        <FileText className="w-10 h-10 text-[var(--marigold-400)]/70" aria-hidden />
+                        <FileText className="w-10 h-10 text-[var(--signal-400)]/70" aria-hidden />
                       </div>
                     )}
                   </div>
@@ -61,7 +61,7 @@ export default function BlogListing({ blogs }: { blogs: Blog[] }) {
                       {blog.publishedAt ? format(new Date(blog.publishedAt), 'd MMMM yyyy') : 'Recent'}
                     </p>
                     <h2
-                      className="text-2xl leading-[1.2] text-[var(--ink)] mb-2.5 group-hover:text-[#9A6000] transition-colors"
+                      className="text-2xl leading-[1.2] text-[var(--ink)] mb-2.5 group-hover:text-[#14245C] transition-colors"
                       style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
                     >
                       {blog.title}

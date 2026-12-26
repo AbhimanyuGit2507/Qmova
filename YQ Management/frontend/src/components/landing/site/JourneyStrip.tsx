@@ -74,7 +74,7 @@ export default function JourneyStrip({
   const sub = dark ? "text-[var(--sky-300)]" : "text-[var(--ink-mute)]";
 
   const chip = (
-    <span className="qh-ticket inline-flex items-center rounded-full bg-[var(--marigold-500)] text-[var(--night-950)] px-3 py-1.5 text-[13px] font-semibold shadow-[0_8px_20px_-8px_rgba(245,166,35,0.8)] whitespace-nowrap">
+    <span className="qh-ticket inline-flex items-center rounded-full bg-[var(--signal-500)] text-[var(--night-950)] px-3 py-1.5 text-[13px] font-semibold shadow-[0_8px_20px_-8px_rgba(255,198,41,0.8)] whitespace-nowrap">
       {ticket}
     </span>
   );

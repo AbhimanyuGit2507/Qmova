@@ -1,4 +1,4 @@
-import { showsPoweredBy } from '@yq/shared';
+import { DEFAULT_PRIMARY, showsPoweredBy } from '@yq/shared';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getBackendUrl } from '../../lib/api';
 
@@ -69,7 +69,7 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   const isWhiteLabel = !showsPoweredBy(tenant?.planFeatures, tenant?.customerExperience);
   let brandName = isWhiteLabel ? 'Booking Portal' : 'Qmova Visit Management';
   let shortName = isWhiteLabel ? 'Book' : 'Qmova';
-  let primaryColor = '#1571FF';
+  let primaryColor = DEFAULT_PRIMARY;
   const backgroundColor = '#09090B';
   let pwaEnabled = true;
 

@@ -68,8 +68,8 @@ const ROLE_LABELS: Record<
   string,
   { label: string; color: string; tone: 'warning' | 'info' | 'danger' | 'neutral' | 'success' }
 > = {
-  OWNER: { label: 'Owner', color: '#D97706', tone: 'warning' },
-  ADMIN: { label: 'Admin', color: '#1571FF', tone: 'info' },
+  OWNER: { label: 'Owner', color: '#B45309', tone: 'warning' },
+  ADMIN: { label: 'Admin', color: '#2B418F', tone: 'info' },
   SUPER_ADMIN: { label: 'Super Admin', color: '#DC2626', tone: 'danger' },
   MANAGER: { label: TEAM_ROLE_LABELS.MANAGER, color: '#0891B2', tone: 'neutral' },
   STAFF: { label: TEAM_ROLE_LABELS.STAFF, color: '#047857', tone: 'success' },

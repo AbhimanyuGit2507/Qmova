@@ -11,14 +11,14 @@ export default function Custom404() {
     <SiteShell title="Page Not Found | Qmova" description="This page could not be found." clearNav>
       <section className="qi-ground-night qi-grain relative min-h-[78dvh] flex items-center justify-center px-6 pt-28 pb-20 text-center">
         <div className="qm-container max-w-2xl relative z-10 flex flex-col items-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--signal-400)] mb-4">
             Error 404
           </p>
           <h1
             className="text-6xl sm:text-8xl leading-none tracking-[-0.03em] text-white"
             style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
           >
-            Page not <span className="italic text-[var(--marigold-400)]">found.</span>
+            Page not <span className="italic text-[var(--signal-400)]">found.</span>
           </h1>
           <p className="mt-5 max-w-md text-[16px] leading-relaxed text-white/70">
             The link you followed may have moved or expired. Let&apos;s get you back to a working page.
@@ -42,7 +42,7 @@ export default function Custom404() {
           <p className="mt-12 inline-flex items-center gap-2 text-sm text-white/60">
             <HelpCircle className="size-4" aria-hidden />
             Need help?{' '}
-            <Link href="/support" className="text-[var(--marigold-400)] hover:underline">
+            <Link href="/support" className="text-[var(--signal-400)] hover:underline">
               Visit Support
             </Link>
           </p>

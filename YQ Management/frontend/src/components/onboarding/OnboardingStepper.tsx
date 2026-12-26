@@ -14,7 +14,7 @@ interface StepperProps {
 
 /**
  * Light-mode editorial stepper matching Qmova's moon/paper canvas with
- * crisp night-ink and marigold active states.
+ * crisp navy and yellow active states.
  */
 export function OnboardingStepper({ steps, current, onSelect, className }: StepperProps) {
   return (
@@ -33,9 +33,9 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                 aria-hidden
                 className={cn(
                   'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all',
-                  done && 'bg-[#06141D] text-[#F5A623]',
-                  active && 'bg-[#F5A623] text-[#06141D] ring-4 ring-[#F5A623]/25',
-                  !done && !active && 'border border-[#D3DDE4] bg-white text-[#6F8494]',
+                  done && 'bg-[#090E20] text-[#FFC629]',
+                  active && 'bg-[#FFC629] text-[#090E20] ring-4 ring-[#FFC629]/25',
+                  !done && !active && 'border border-[#D5DCEC] bg-white text-[#5F6B8C]',
                 )}
               >
                 {done ? <Check className="size-3.5 stroke-[2.5]" /> : n}
@@ -43,7 +43,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
               <span
                 className={cn(
                   'hidden text-[13px] font-semibold sm:inline transition-colors',
-                  active ? 'text-[#0A1E2B]' : done ? 'text-[#46596A]' : 'text-[#6F8494]',
+                  active ? 'text-[#0E1733]' : done ? 'text-[#45506E]' : 'text-[#5F6B8C]',
                 )}
               >
                 {label}
@@ -63,7 +63,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                 <button
                   type="button"
                   onClick={() => onSelect(n)}
-                  className="flex cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
+                  className="flex cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[#FFC629]/40"
                 >
                   {body}
                 </button>
@@ -75,7 +75,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                   aria-hidden
                   className={cn(
                     'h-[2px] flex-1 rounded-full transition-colors',
-                    done ? 'bg-[#06141D]' : 'bg-[#D3DDE4]',
+                    done ? 'bg-[#090E20]' : 'bg-[#D5DCEC]',
                   )}
                 />
               )}
@@ -95,12 +95,12 @@ interface FooterProps {
   disabled?: boolean;
 }
 
-/** Back / Next row shared across onboarding steps with marigold primary CTA. */
+/** Back / Next row shared across onboarding steps with a yellow main button. */
 export function StepFooter({ onBack, backLabel = 'Back', nextLabel, loading, disabled }: FooterProps) {
   return (
-    <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E9EEF9] pt-5 sm:flex-row sm:items-center sm:justify-between">
       {onBack ? (
-        <Button type="button" variant="ghost" onClick={onBack} disabled={loading} className="text-[#46596A] hover:text-[#0A1E2B]">
+        <Button type="button" variant="ghost" onClick={onBack} disabled={loading} className="text-[#45506E] hover:text-[#0E1733]">
           {backLabel}
         </Button>
       ) : (
@@ -111,7 +111,7 @@ export function StepFooter({ onBack, backLabel = 'Back', nextLabel, loading, dis
         size="lg"
         loading={loading}
         disabled={disabled}
-        className="rounded-full bg-[#F5A623] px-7 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0 shadow-xs"
+        className="rounded-full bg-[#FFC629] px-7 font-semibold text-[#090E20] hover:bg-[#FFD65C] border-0 shadow-xs"
       >
         {nextLabel}
       </Button>

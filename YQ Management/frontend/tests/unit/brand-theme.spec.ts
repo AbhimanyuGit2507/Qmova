@@ -6,6 +6,7 @@ import {
   getContrastRatio,
   normalizeHexColor,
 } from '../../src/lib/brand-theme';
+import { callColours } from '../../src/components/tv/tv-colours';
 
 test.describe('brand-theme WCAG AA OKLab engine', () => {
   const EXTREME_COLORS = ['#FACC15', '#14B8A6', '#0F172A', '#1571FF', '#FFFFFF', '#000000', '#06B6D4', '#F59E0B'];
@@ -15,7 +16,7 @@ test.describe('brand-theme WCAG AA OKLab engine', () => {
       test(`${hex} (${isDark ? 'dark' : 'light'}) guarantees >= 4.5:1 button and ink contrast`, () => {
         const theme = buildBrandTheme(hex, isDark);
         const buttonContrast = getContrastRatio(theme.brandSolid, theme.brandFg);
-        const cardBg = isDark ? '#121214' : '#FFFFFF';
+        const cardBg = isDark ? '#121933' : '#FFFFFF';
         const inkContrast = getContrastRatio(theme.brandInk, cardBg);
 
         expect(buttonContrast).toBeGreaterThanOrEqual(4.5);
@@ -36,13 +37,14 @@ test.describe('brand-theme WCAG AA OKLab engine', () => {
     expect(getContrastRatio('#14B8A6', t.brandFg)).toBeGreaterThanOrEqual(7);
   });
 
-  test('deep navy #0F172A chooses #FFFFFF foreground and lightens ink in dark mode', () => {
+  test('deep navy #0F172A chooses #FFFFFF foreground and turns pale in dark mode, so buttons still show', () => {
     const light = buildBrandTheme('#0F172A', false);
     expect(light.brandFg).toBe('#FFFFFF');
 
     const dark = buildBrandTheme('#0F172A', true);
-    expect(dark.brandFg).toBe('#FFFFFF');
-    expect(getContrastRatio(dark.brandInk, '#121214')).toBeGreaterThanOrEqual(4.5);
+    expect(dark.brandFg).toBe('#0F172A');
+    expect(getContrastRatio(dark.brandSolid, '#121933')).toBeGreaterThanOrEqual(3);
+    expect(getContrastRatio(dark.brandInk, '#121933')).toBeGreaterThanOrEqual(4.5);
   });
 
   test('CSS vars use color-mix(in oklab, ...) and never oklch', () => {
@@ -52,10 +54,10 @@ test.describe('brand-theme WCAG AA OKLab engine', () => {
     expect(vars['--primary-foreground']).toBe('#0F172A');
   });
 
-  test('normalizeHexColor expands 3-char hex and falls back to Tenant #1571FF', () => {
+  test('normalizeHexColor expands 3-char hex and falls back to Qmova navy', () => {
     expect(normalizeHexColor('#abc')).toBe('#AABBCC');
-    expect(normalizeHexColor('invalid')).toBe('#1571FF');
-    expect(normalizeHexColor(null)).toBe('#1571FF');
+    expect(normalizeHexColor('invalid')).toBe('#14245C');
+    expect(normalizeHexColor(null)).toBe('#14245C');
   });
 });
 
@@ -73,4 +75,11 @@ test('brand ink stays readable on the soft brand tint used for chips', () => {
       expect(getContrastRatio(theme.brandInk, theme.brandSoft)).toBeGreaterThanOrEqual(4.5);
     }
   }
+});
+
+test('the TV shows a call in signal yellow until the business picks its own colour', () => {
+  const yellow = { fill: '#FFC629', text: '#0E1733' };
+  expect(callColours(null, '#000000')).toEqual(yellow);
+  expect(callColours('#14245C', '#FFFFFF')).toEqual(yellow);
+  expect(callColours('#0F766E', '#FFFFFF').fill).toBe('#0F766E');
 });

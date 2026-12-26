@@ -43,15 +43,15 @@ function WalkInPicture() {
           </div>
         </div>
         <div className="mt-4 flex items-center gap-1.5" aria-hidden="true">
-          <span className="h-1.5 flex-1 rounded-full bg-[var(--signal-blue)]" />
-          <span className="h-1.5 flex-1 rounded-full bg-[var(--signal-blue)]" />
+          <span className="h-1.5 flex-1 rounded-full bg-[var(--navy)]" />
+          <span className="h-1.5 flex-1 rounded-full bg-[var(--navy)]" />
           <span className="h-1.5 flex-1 rounded-full bg-[var(--moon-200)]" />
           <span className="h-1.5 flex-1 rounded-full bg-[var(--moon-200)]" />
         </div>
         <p className="mt-1.5 text-[11.5px] font-semibold text-[var(--ink-soft)]">
           Waiting, 2 of 4
         </p>
-        <p className="mt-4 rounded-xl bg-[var(--lamp-100)] p-3 text-[12px] leading-[1.45] text-[var(--night-900)]">
+        <p className="mt-4 rounded-xl bg-[var(--signal-100)] p-3 text-[12px] leading-[1.45] text-[var(--night-900)]">
           We&rsquo;ll message you when you&rsquo;re next. Step out if you like.
         </p>
       </Phone>
@@ -76,7 +76,7 @@ function WalkInPicture() {
             <li
               key={row.id}
               className={`flex items-center justify-between gap-2 px-2 py-2.5 rounded-lg ${
-                row.fresh ? "bg-[var(--lamp-100)]" : ""
+                row.fresh ? "bg-[var(--signal-100)]" : ""
               }`}
             >
               <span className="qh-ticket text-[13.5px] font-semibold">
@@ -91,7 +91,7 @@ function WalkInPicture() {
             </li>
           ))}
         </ul>
-        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[#0F62E6] text-white text-[12.5px] font-semibold">
+        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[var(--signal-500)] text-[var(--night-950)] text-[12.5px] font-semibold">
           Call next
         </span>
       </div>
@@ -153,7 +153,7 @@ function BookingPicture() {
             key={t}
             className={`qh-ticket h-10 grid place-items-center rounded-lg text-[13px] font-medium ${
               state === "picked"
-                ? "bg-[var(--signal-blue)] text-white"
+                ? "bg-[var(--navy)] text-white"
                 : state === "taken"
                   ? "bg-transparent text-[var(--moon-200)] line-through"
                   : "bg-[var(--moon-50)] text-[var(--ink)]"
@@ -163,13 +163,13 @@ function BookingPicture() {
           </span>
         ))}
       </div>
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-[var(--lamp-100)] p-3">
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-[var(--signal-100)] p-3">
         <p className="text-[12px] leading-[1.4] text-[var(--night-900)]">
           $10 deposit now,
           <br />
           the rest at the salon
         </p>
-        <span className="h-9 px-4 grid place-items-center rounded-full bg-[#0F62E6] text-white text-[12.5px] font-semibold whitespace-nowrap">
+        <span className="h-9 px-4 grid place-items-center rounded-full bg-[#14245C] text-white text-[12.5px] font-semibold whitespace-nowrap">
           Book 10:30
         </span>
       </div>
@@ -206,7 +206,7 @@ function JourneyPicture() {
               <span
                 className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${
                   s.state === "done"
-                    ? "bg-[var(--signal-blue)]"
+                    ? "bg-[var(--navy)]"
                     : "bg-[var(--moon-200)]"
                 }`}
                 aria-hidden="true"
@@ -215,9 +215,9 @@ function JourneyPicture() {
             <span
               className={`relative z-[1] mt-0.5 w-6 h-6 shrink-0 rounded-full grid place-items-center ${
                 s.state === "done"
-                  ? "bg-[var(--signal-blue)] text-white"
+                  ? "bg-[var(--navy)] text-white"
                   : s.state === "now"
-                    ? "bg-[var(--marigold-500)] ring-4 ring-[var(--lamp-100)]"
+                    ? "bg-[var(--signal-500)] ring-4 ring-[var(--signal-100)]"
                     : s.state === "maybe"
                       ? "bg-white border-2 border-dashed border-[var(--ink-mute)]"
                       : "bg-white border-2 border-[var(--moon-200)]"
@@ -232,7 +232,7 @@ function JourneyPicture() {
               )}
             </span>
             <div
-              className={`flex-1 rounded-xl px-3 py-2 ${s.state === "now" ? "bg-[var(--lamp-100)]" : ""}`}
+              className={`flex-1 rounded-xl px-3 py-2 ${s.state === "now" ? "bg-[var(--signal-100)]" : ""}`}
             >
               <p
                 className={`text-[13.5px] font-semibold ${s.state === "now" ? "" : s.state === "done" ? "" : "text-[var(--ink-soft)]"}`}
@@ -281,7 +281,7 @@ function ChatPicture() {
               <p className="text-[11px] text-[var(--ink-mute)]">Your pass</p>
               <p className="qh-ticket text-[15px] font-semibold">D-008</p>
             </div>
-            <span className="text-[11.5px] font-semibold text-[var(--signal-blue)]">
+            <span className="text-[11.5px] font-semibold text-[var(--navy)]">
               Open pass
             </span>
           </div>
@@ -342,7 +342,7 @@ function PaymentPicture() {
           Pay link
         </span>
       </div>
-      <span className="mt-3 flex h-10 items-center justify-center gap-2 rounded-full bg-[var(--signal-blue)] text-white text-[13px] font-semibold">
+      <span className="mt-3 flex h-10 items-center justify-center gap-2 rounded-full bg-[var(--navy)] text-white text-[13px] font-semibold">
         <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Take R620.00 and
         finish visit
       </span>
@@ -493,7 +493,7 @@ export default function ProductTabs() {
                     key={point}
                     className="flex items-start gap-3 text-[14.5px] leading-[1.5] text-white/90"
                   >
-                    <span className="mt-0.5 w-5 h-5 shrink-0 rounded-full bg-[var(--marigold-500)] text-[var(--night-950)] grid place-items-center">
+                    <span className="mt-0.5 w-5 h-5 shrink-0 rounded-full bg-[var(--signal-500)] text-[var(--night-950)] grid place-items-center">
                       <Check
                         className="w-3 h-3"
                         strokeWidth={3.2}

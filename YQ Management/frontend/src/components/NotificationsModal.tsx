@@ -247,8 +247,8 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
         };
       case 'QUEUE':
         return {
-          bg: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-          icon: <List className="w-4 h-4 text-indigo-500" />,
+          bg: 'bg-info-soft0/10 text-primary border-primary/25',
+          icon: <List className="w-4 h-4 text-primary" />,
         };
       case 'BILLING':
         return {
@@ -284,14 +284,14 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
         {/* Header */}
         <div className="p-5 border-b border-gray-100 dark:border-white/10 bg-gray-50/50 dark:bg-zinc-900/50 backdrop-blur-md flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold">
+            <div className="w-8 h-8 rounded-xl bg-info-soft flex items-center justify-center text-primary font-bold">
               <Bell className="w-4 h-4 animate-bounce" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900 dark:text-white text-base flex items-center gap-2">
                 Notifications
                 {unreadCount > 0 && (
-                  <span className="px-2 py-0.5 bg-indigo-600 text-white text-[11px] font-black rounded-full uppercase tracking-wider">
+                  <span className="px-2 py-0.5 bg-primary text-primary-foreground text-[11px] font-black rounded-full uppercase tracking-wider">
                     {unreadCount} New
                   </span>
                 )}
@@ -303,7 +303,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
             {unreadCount > 0 && (
               <button
                 onClick={markAllAsRead}
-                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline px-2 py-1 rounded-md transition-colors"
+                className="text-xs font-medium text-primary hover:underline px-2 py-1 rounded-md transition-colors"
                 title="Mark all as read"
               >
                 Mark all read
@@ -340,7 +340,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
               }`}
             >
               Unread
-              {unreadCount > 0 && <span className="w-2 h-2 rounded-full bg-indigo-500" />}
+              {unreadCount > 0 && <span className="w-2 h-2 rounded-full bg-info-soft0" />}
             </button>
             <button
               onClick={() => setActiveTab('alerts')}
@@ -374,7 +374,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
             </div>
           ) : filteredNotifications.length === 0 ? (
             <div className="py-12 px-6 text-center flex flex-col items-center justify-center">
-              <div className="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-500 mb-3 shadow-inner">
+              <div className="w-12 h-12 rounded-full bg-info-soft flex items-center justify-center text-primary mb-3 shadow-inner">
                 <Sparkles className="w-6 h-6" />
               </div>
               <h4 className="font-bold text-gray-900 dark:text-white text-base mb-1">
@@ -392,7 +392,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
                   key={n.id}
                   className={`p-4 transition-colors relative group ${
                     !n.isRead
-                      ? 'bg-indigo-50/40 dark:bg-indigo-500/[0.04] hover:bg-indigo-50/70 dark:hover:bg-indigo-500/[0.08]'
+                      ? 'bg-info-soft hover:bg-info-soft '
                       : 'hover:bg-gray-50 dark:hover:bg-white/[0.02]'
                   }`}
                 >
@@ -405,7 +405,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="font-semibold text-sm text-gray-900 dark:text-white truncate flex items-center gap-1.5">
                           {n.title}
-                          {!n.isRead && <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />}
+                          {!n.isRead && <span className="w-2 h-2 rounded-full bg-info-soft0 shrink-0" />}
                         </span>
                         <span className="text-[11px] text-gray-400 dark:text-zinc-500 shrink-0 font-medium">
                           {n.timestamp}
@@ -420,7 +420,7 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
                         {n.actionUrl && (
                           <button
                             onClick={() => handleActionClick(n.actionUrl)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 rounded-lg text-xs font-bold transition-colors border border-indigo-200/60 dark:border-indigo-500/20"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-info-soft text-primary hover:bg-info-soft rounded-lg text-xs font-bold transition-colors border border-primary/25 "
                           >
                             {n.actionText || 'View Details'}
                             <ExternalLink className="w-3 h-3" />

@@ -40,7 +40,7 @@ export default function LegalDocumentShell({
       {/* Dark Night Header Band */}
       <section className="qi-ground-night qi-grain relative pt-32 pb-14 px-6 border-b border-white/10">
         <div className="qm-container max-w-[920px] relative z-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-[var(--marigold-400)] mb-5">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-[var(--signal-400)] mb-5">
             <ShieldCheck className="size-3.5" aria-hidden="true" />
             <span>{eyebrow}</span>
           </div>
@@ -75,7 +75,7 @@ export default function LegalDocumentShell({
                   className={cn(
                     'rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors',
                     active
-                      ? 'bg-[var(--marigold-500)] text-[var(--night-950)] font-semibold'
+                      ? 'bg-[var(--signal-500)] text-[var(--night-950)] font-semibold'
                       : 'border border-white/15 bg-white/5 text-white/75 hover:bg-white/10 hover:text-white',
                   )}
                 >
@@ -90,7 +90,7 @@ export default function LegalDocumentShell({
       {/* Clean Moon/Paper Reading Column */}
       <section className="qi-ground-moon py-12 sm:py-16 px-4 sm:px-6 flex-1">
         <div className="qm-container max-w-[920px]">
-          <article className="rounded-3xl border border-[var(--moon-200)] bg-white p-6 sm:p-10 lg:p-14 shadow-[0_14px_40px_-28px_rgba(6,20,29,0.12)]">
+          <article className="rounded-3xl border border-[var(--moon-200)] bg-white p-6 sm:p-10 lg:p-14 shadow-[0_14px_40px_-28px_rgba(9,14,32,0.12)]">
             <div className="qi-legal-prose">{children}</div>
           </article>
 

@@ -184,13 +184,13 @@ export default function Login() {
       ]}
     >
           {invitePreview && (
-            <div className="mb-6 p-4 rounded-xl bg-[#FFF8E8] border border-[#F5A623]/40 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#F5A623]/20 text-[#9A6000] flex items-center justify-center font-black shrink-0">
+            <div className="mb-6 p-4 rounded-xl bg-[#FFF8DC] border border-[#FFC629]/40 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFC629]/20 text-[#14245C] flex items-center justify-center font-black shrink-0">
                 ★
               </div>
               <div className="text-left">
-                <p className="text-[11px] text-[#9A6000] uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-[var(--ink-soft)]">You are signing in to accept your invite to <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
+                <p className="text-[11px] text-[#14245C] uppercase tracking-wider font-bold">Team Invitation Active</p>
+                <p className="text-sm text-[var(--ink-soft)]">You are signing in to accept your invite to <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#14245C]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
               </div>
             </div>
           )}
@@ -266,7 +266,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => router.push('/auth/forgot-password')}
-                    className="text-xs text-[#9A6000] hover:text-[var(--ink)] font-semibold transition-colors cursor-pointer"
+                    className="text-xs text-[#14245C] hover:text-[var(--ink)] font-semibold transition-colors cursor-pointer"
                   >
                     Forgot password?
                   </button>
@@ -329,7 +329,7 @@ export default function Login() {
                   type="button"
                   disabled={resending}
                   onClick={handleResendOtp}
-                  className="text-xs text-[#9A6000] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
+                  className="text-xs text-[#14245C] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
                 >
                   {resending ? 'Sending...' : 'Resend OTP Code'}
                 </button>
@@ -382,7 +382,7 @@ export default function Login() {
 
           <p className="mt-6 text-center text-sm text-[var(--ink-soft)]">
             Don&apos;t have an account?{' '}
-            <Link href="/register" className="text-[var(--ink)] hover:text-[#9A6000] font-semibold transition-colors">
+            <Link href="/register" className="text-[var(--ink)] hover:text-[#14245C] font-semibold transition-colors">
               Start free trial
             </Link>
           </p>

@@ -184,13 +184,13 @@ export default function Register() {
             })}
       >
           {invitePreview && (
-            <div className="mb-5 p-4 rounded-xl bg-[#FFF8E8] border border-[#F5A623]/40 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#F5A623]/20 text-[#9A6000] flex items-center justify-center font-black shrink-0">
+            <div className="mb-5 p-4 rounded-xl bg-[#FFF8DC] border border-[#FFC629]/40 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFC629]/20 text-[#14245C] flex items-center justify-center font-black shrink-0">
                 ★
               </div>
               <div className="text-left">
-                <p className="text-[11px] text-[#9A6000] uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-[var(--ink-soft)]">You are registering to join <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
+                <p className="text-[11px] text-[#14245C] uppercase tracking-wider font-bold">Team Invitation Active</p>
+                <p className="text-sm text-[var(--ink-soft)]">You are registering to join <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#14245C]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
               </div>
             </div>
           )}
@@ -209,7 +209,7 @@ export default function Register() {
               : "We've sent a 6-digit code to your email. Enter it below to continue."}
           </p>
           {signupPlan && !invitePreview && step === 'details' && (
-            <p className="-mt-3 mb-5 inline-flex items-center gap-2 rounded-full border border-[#F5A623]/40 bg-[#FFF8E8] px-3 py-1 text-xs font-semibold text-[#9A6000]">
+            <p className="-mt-3 mb-5 inline-flex items-center gap-2 rounded-full border border-[#FFC629]/40 bg-[#FFF8DC] px-3 py-1 text-xs font-semibold text-[#14245C]">
               {SIGNUP_PLAN_LABELS[signupPlan]} plan · 14-day free trial
             </p>
           )}
@@ -304,11 +304,11 @@ export default function Register() {
                     type="checkbox"
                     checked={termsAccepted}
                     onChange={(e) => setTermsAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-[var(--moon-200)] accent-[#F5A623] cursor-pointer"
+                    className="mt-0.5 w-4 h-4 rounded border-[var(--moon-200)] accent-[#FFC629] cursor-pointer"
                   />
                   <span>
                     I accept the{' '}
-                    <button type="button" onClick={() => setModalType('terms')} className="text-[#9A6000] font-semibold hover:underline cursor-pointer">
+                    <button type="button" onClick={() => setModalType('terms')} className="text-[#14245C] font-semibold hover:underline cursor-pointer">
                       Terms of Service
                     </button>
                   </span>
@@ -318,11 +318,11 @@ export default function Register() {
                     type="checkbox"
                     checked={privacyAccepted}
                     onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-[var(--moon-200)] accent-[#F5A623] cursor-pointer"
+                    className="mt-0.5 w-4 h-4 rounded border-[var(--moon-200)] accent-[#FFC629] cursor-pointer"
                   />
                   <span>
                     I accept the{' '}
-                    <button type="button" onClick={() => setModalType('privacy')} className="text-[#9A6000] font-semibold hover:underline cursor-pointer">
+                    <button type="button" onClick={() => setModalType('privacy')} className="text-[#14245C] font-semibold hover:underline cursor-pointer">
                       Privacy Policy
                     </button>
                   </span>
@@ -374,7 +374,7 @@ export default function Register() {
                   type="button"
                   disabled={resending}
                   onClick={handleResendOtp}
-                  className="text-xs text-[#9A6000] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
+                  className="text-xs text-[#14245C] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
                 >
                   {resending ? 'Sending...' : 'Resend OTP Code'}
                 </button>
@@ -417,7 +417,7 @@ export default function Register() {
 
           <p className="mt-6 text-center text-sm text-[var(--ink-soft)]">
             Already have an account?{' '}
-            <Link href="/login" className="text-[var(--ink)] hover:text-[#9A6000] font-semibold transition-colors">
+            <Link href="/login" className="text-[var(--ink)] hover:text-[#14245C] font-semibold transition-colors">
               Log in
             </Link>
           </p>

@@ -411,7 +411,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                         className={cn(
                           'cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
                           selected
-                            ? 'border-primary bg-primary text-white'
+                            ? 'border-primary bg-primary text-primary-foreground'
                             : 'border-border text-on-surface-variant hover:border-primary/40',
                         )}
                       >
@@ -442,7 +442,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                         className={cn(
                           'cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
                           selected
-                            ? 'border-primary bg-primary text-white'
+                            ? 'border-primary bg-primary text-primary-foreground'
                             : 'border-border text-on-surface-variant hover:border-primary/40',
                         )}
                       >

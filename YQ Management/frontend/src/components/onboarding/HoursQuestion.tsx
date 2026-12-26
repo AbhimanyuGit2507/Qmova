@@ -26,14 +26,14 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
   return (
     <section className="flex flex-col gap-3" aria-labelledby="onb-hours">
       <div>
-        <h2 id="onb-hours" className="text-[15px] font-semibold text-[#0A1E2B]">
+        <h2 id="onb-hours" className="text-[15px] font-semibold text-[#0E1733]">
           When are you open?
         </h2>
-        <p className="text-[13px] text-[#46596A]">
+        <p className="text-[13px] text-[#45506E]">
           Customers can only book and join the line in these hours. You can add lunch breaks and holidays later.
         </p>
       </div>
-      <ul className="divide-y divide-[#E4EBEF] rounded-xl border border-[#D3DDE4] bg-white">
+      <ul className="divide-y divide-[#E4EBEF] rounded-xl border border-[#D5DCEC] bg-white">
         {ROWS.map(({ label, days }) => {
           const hours = readDay(value[days[0]]);
           return (
@@ -45,10 +45,10 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
                   disabled={disabled}
                   aria-label={label}
                 />
-                <span className="text-[13.5px] font-medium text-[#0A1E2B]">{label}</span>
+                <span className="text-[13.5px] font-medium text-[#0E1733]">{label}</span>
               </div>
               {hours ? (
-                <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#46596A]">
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#45506E]">
                   <TimeField
                     aria-label={`${label}, open from`}
                     value={hours.open}
@@ -67,7 +67,7 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
                   {closesNextDay(hours) && (hours.open === hours.close ? 'all day and night' : 'the next day')}
                 </div>
               ) : (
-                <span className="text-[13px] text-[#46596A]">Closed</span>
+                <span className="text-[13px] text-[#45506E]">Closed</span>
               )}
             </li>
           );

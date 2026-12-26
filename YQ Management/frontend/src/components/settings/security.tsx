@@ -404,7 +404,7 @@ export default function SecuritySettings() {
               ) : (
                 <a
                   href={`${getBackendUrl()}/auth/google?intent=link_user`}
-                  className="inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-sky-600"
+                  className="inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
                 >
                   <ExternalLink className="size-3.5" />
                   Connect Google

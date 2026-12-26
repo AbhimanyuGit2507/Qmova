@@ -194,7 +194,7 @@ export function AdvancedPoliciesModal({
                 !hasScrolledToBottom
                   ? 'cursor-not-allowed border-border bg-surface-container'
                   : isChecked
-                    ? 'border-primary bg-primary text-white'
+                    ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-outline-variant bg-surface-container-lowest group-hover:border-primary',
               )}
             >

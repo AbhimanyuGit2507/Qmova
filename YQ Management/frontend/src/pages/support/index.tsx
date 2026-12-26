@@ -79,14 +79,14 @@ export default function SupportHelpCenterPage() {
       {/* Night Hero */}
       <section className="qi-ground-night qi-grain relative pt-36 pb-20 px-6 border-b border-white/10">
         <div className="qm-container max-w-4xl text-center relative z-10">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-400)] mb-4">
             Help Center
           </p>
           <h1
             className="text-5xl sm:text-6xl lg:text-[64px] leading-[1.05] tracking-[-0.02em] text-white"
             style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
           >
-            How can we <span className="italic text-[var(--marigold-400)]">help you?</span>
+            How can we <span className="italic text-[var(--signal-400)]">help you?</span>
           </h1>
           <p className="mt-5 text-[16.5px] leading-[1.65] text-white/75 max-w-2xl mx-auto">
             Search our knowledge base or browse categories below to find the answers you need.
@@ -102,7 +102,7 @@ export default function SupportHelpCenterPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search for articles, guides, and FAQs..."
-              className="w-full rounded-full border border-white/15 bg-white/10 py-4 pl-12 pr-6 text-[15px] text-white placeholder:text-white/50 backdrop-blur-md transition-all focus:outline-none focus:border-[var(--marigold-400)] focus:ring-2 focus:ring-[var(--marigold-500)]/30"
+              className="w-full rounded-full border border-white/15 bg-white/10 py-4 pl-12 pr-6 text-[15px] text-white placeholder:text-white/50 backdrop-blur-md transition-all focus:outline-none focus:border-[var(--signal-400)] focus:ring-2 focus:ring-[var(--signal-500)]/30"
             />
           </div>
         </div>
@@ -118,14 +118,14 @@ export default function SupportHelpCenterPage() {
                 <Link
                   key={cat.title}
                   href={cat.link}
-                  className="qi-card p-6 sm:p-7 group transition-all hover:border-[var(--marigold-500)]/55 flex flex-col"
+                  className="qi-card p-6 sm:p-7 group transition-all hover:border-[var(--signal-500)]/55 flex flex-col"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-[#FFF8E8] border border-[#F5A623]/30 text-[#9A6000] flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+                  <div className="w-12 h-12 rounded-2xl bg-[#FFF8DC] border border-[#FFC629]/30 text-[#14245C] flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
                     <Icon className="w-5 h-5" aria-hidden />
                   </div>
                   <h2 className="text-[18px] font-bold text-[var(--ink)] mb-2 flex items-center justify-between gap-2">
                     {cat.title}
-                    <ArrowUpRight className="w-4 h-4 text-[var(--ink-mute)] group-hover:text-[var(--marigold-600)] transition-colors" aria-hidden />
+                    <ArrowUpRight className="w-4 h-4 text-[var(--ink-mute)] group-hover:text-[var(--signal-600)] transition-colors" aria-hidden />
                   </h2>
                   <p className="text-[14.5px] text-[var(--ink-soft)] leading-[1.6]">{cat.description}</p>
                 </Link>
@@ -144,7 +144,7 @@ export default function SupportHelpCenterPage() {
               {shownFaqs.length === 0 && (
                 <p className="text-center text-[15px] text-[var(--ink-soft)] py-6">
                   No answers match &ldquo;{query}&rdquo;.{' '}
-                  <Link href="/contact" className="font-semibold text-[var(--marigold-600)] hover:underline">
+                  <Link href="/contact" className="font-semibold text-[var(--signal-600)] hover:underline">
                     Ask our team
                   </Link>
                 </p>
@@ -161,7 +161,7 @@ export default function SupportHelpCenterPage() {
           {/* Support CTA */}
           <div className="max-w-4xl mx-auto rounded-3xl qi-ground-night qi-grain border border-white/10 p-10 md:p-14 text-center relative overflow-hidden">
             <div className="relative z-10">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--marigold-500)]/15 border border-[var(--marigold-400)]/30 text-[var(--marigold-400)] flex items-center justify-center mx-auto mb-6">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--signal-500)]/15 border border-[var(--signal-400)]/30 text-[var(--signal-400)] flex items-center justify-center mx-auto mb-6">
                 <MessageSquare className="w-5 h-5" aria-hidden />
               </div>
               <h2

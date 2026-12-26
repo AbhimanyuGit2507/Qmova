@@ -535,7 +535,7 @@ function PaymentStepInner(props: PaymentStepProps) {
           theme: isDark ? 'night' : 'stripe',
           variables: {
             colorPrimary: brand.brandSolid,
-            colorBackground: isDark ? '#121214' : '#ffffff',
+            colorBackground: isDark ? '#121933' : '#ffffff',
             colorText: isDark ? '#fafafa' : '#0f172a',
             colorDanger: '#dc2626',
             borderRadius: '12px',

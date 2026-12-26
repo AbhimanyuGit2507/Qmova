@@ -286,9 +286,9 @@ function EnabledBadge({ on }: { on: boolean }) {
 function BookingChannelNode({ data }: NodeProps) {
   const { allowAppointments, allowWalkins } = data as BookingNodeData;
   return (
-    <div className={cn(NODE_SHELL, 'border-indigo-400/90', selectedClass(false))}>
+    <div className={cn(NODE_SHELL, 'border-primary', selectedClass(false))}>
       <div className="overflow-hidden rounded-t-[10px]">
-        <div className="h-2 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-600" />
+        <div className="h-2 w-full bg-primary" />
       </div>
       <div className="space-y-2.5 p-3.5">
         <div className="flex items-center justify-between">

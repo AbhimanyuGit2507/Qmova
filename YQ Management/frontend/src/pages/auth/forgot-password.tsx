@@ -115,7 +115,7 @@ export default function ForgotPassword() {
         <div role="alert" className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex flex-col gap-1.5">
           <p>{error}</p>
           {error.includes('No account found') && (
-            <Link href="/register" className="text-[#9A6000] font-semibold hover:underline">
+            <Link href="/register" className="text-[#14245C] font-semibold hover:underline">
               Create a new account instead?
             </Link>
           )}
@@ -177,7 +177,7 @@ export default function ForgotPassword() {
               type="button"
               disabled={resending}
               onClick={handleResendOtp}
-              className="text-xs text-[#9A6000] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
+              className="text-xs text-[#14245C] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
             >
               {resending ? 'Sending...' : 'Resend OTP Code'}
             </button>
@@ -256,7 +256,7 @@ export default function ForgotPassword() {
 
       <p className="mt-6 text-center text-sm text-[var(--ink-soft)]">
         Remember your password?{' '}
-        <Link href="/login" className="text-[var(--ink)] hover:text-[#9A6000] font-semibold">
+        <Link href="/login" className="text-[var(--ink)] hover:text-[#14245C] font-semibold">
           Log in
         </Link>
       </p>

@@ -413,7 +413,7 @@ export function CustomDomainPanel({
                       className={cn(
                         'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                         activeRegistrar === tabKey
-                          ? 'bg-primary text-white'
+                          ? 'bg-primary text-primary-foreground'
                           : 'bg-muted/50 text-on-surface-variant hover:text-on-surface',
                       )}
                     >

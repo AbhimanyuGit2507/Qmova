@@ -233,7 +233,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-zinc-800/50">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/20">
+            <div className="p-2.5 rounded-xl bg-info-soft text-primary border border-primary/25 ">
               <QrCode className="w-6 h-6" />
             </div>
             <div>
@@ -253,13 +253,13 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
               type="checkbox"
               checked={isAllSelected}
               onChange={handleSelectAll}
-              className="w-4 h-4 rounded border-gray-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+              className="w-4 h-4 rounded border-gray-300 dark:border-zinc-600 text-primary focus:ring-ring/40 cursor-pointer"
             />
             <span className="text-sm font-semibold text-gray-800 dark:text-zinc-200">
               {isAllSelected ? 'Deselect All Queues' : 'Select All Queues'}
             </span>
           </label>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-500/20">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-info-soft text-primary border border-primary/25 ">
             {selectedIds.size} of {queues.length} selected
           </span>
         </div>
@@ -280,7 +280,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
                   onClick={() => toggleQueue(queue.id)}
                   className={`flex items-center justify-between p-4 rounded-xl border cursor-pointer transition-all select-none ${
                     isChecked
-                      ? 'border-indigo-500/80 bg-indigo-50/50 dark:bg-indigo-500/10 shadow-sm'
+                      ? 'border-primary bg-info-soft shadow-sm'
                       : 'border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-800/40 hover:border-gray-300 dark:hover:border-zinc-700'
                   }`}
                 >
@@ -289,7 +289,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => {}} // Handled by div wrapper onClick
-                      className="w-4 h-4 rounded border-gray-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500 pointer-events-none"
+                      className="w-4 h-4 rounded border-gray-300 dark:border-zinc-600 text-primary focus:ring-ring/40 pointer-events-none"
                     />
                     <div className="truncate">
                       <div className="flex items-center gap-2">
@@ -297,7 +297,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
                         <span className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${
                           queue.status === 'ACTIVE' 
                             ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20' 
-                            : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20'
+                            : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-orange-400 border-amber-200 dark:border-amber-500/20'
                         }`}>
                           {queue.status}
                         </span>
@@ -335,7 +335,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
             <button
               onClick={handlePrint}
               disabled={selectedIds.size === 0}
-              className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all shadow-[0_0_15px_rgba(79,70,229,0.3)] border border-indigo-500/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+              className="flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-primary-foreground bg-primary hover:bg-primary/90 rounded-xl transition-all shadow-sm border border-primary/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Printer className="w-4 h-4" />
               Print {selectedIds.size > 0 ? `${selectedIds.size} QR${selectedIds.size === 1 ? '' : 's'}` : 'Selected QRs'}

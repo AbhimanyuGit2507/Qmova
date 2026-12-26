@@ -1,4 +1,5 @@
 import type React from "react";
+import { SIGNAL } from "@/components/brand/Wordmark";
 
 /**
  * The colours of each industry page, taken from the trade itself. Text on
@@ -18,7 +19,7 @@ export interface Mood {
   tint: string;
   /** Behind product pictures. */
   stage: string;
-  /** Used where a marigold button would disappear into the ground. */
+  /** Used where a yellow button would disappear into the ground. */
   cta?: { fill: string; ink: string; hover: string };
 }
 
@@ -49,12 +50,12 @@ export const MOODS = {
 } satisfies Record<string, Mood>;
 
 /**
- * The logo in the page's own colours. On a dark or strong hero its accent is the
+ * The logo in the page's own colours. On a dark or strong hero its dot is the
  * colour of the button; on a pale one it is the page's accent.
  */
 export function moodLogo(m: Mood) {
   return {
-    hero: { ink: m.heroInk ?? m.ink, accent: m.cta?.fill ?? (m.dark ? "#F5A623" : m.accentInk) },
+    hero: { ink: m.heroInk ?? m.ink, accent: m.cta?.fill ?? (m.dark ? SIGNAL : m.accentInk) },
     scrolled: { ink: m.ink, accent: m.accentInk },
   };
 }

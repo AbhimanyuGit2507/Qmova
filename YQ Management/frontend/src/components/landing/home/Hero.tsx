@@ -52,7 +52,7 @@ export default function Hero() {
             Queues and bookings,
           </span>{" "}
           <span
-            className="qh-rise qh-lamp"
+            className="qh-rise"
             style={{ "--i": 1 } as React.CSSProperties}
           >
             without the crowded room.
@@ -87,11 +87,11 @@ export default function Hero() {
         </div>
 
         <p
-          className="qh-rise mt-3.5 mx-auto w-fit rounded-full px-4 py-1.5 text-[13.5px] text-white/90 max-sm:bg-[rgba(6,20,29,0.72)]"
+          className="qh-rise mt-3.5 mx-auto w-fit rounded-full px-4 py-1.5 text-[13.5px] text-white/90 max-sm:bg-[rgba(9,14,32,0.72)]"
           style={
             {
               "--i": 6,
-              textShadow: "0 1px 12px rgba(6,20,29,0.7)",
+              textShadow: "0 1px 12px rgba(9,14,32,0.7)",
             } as React.CSSProperties
           }
         >

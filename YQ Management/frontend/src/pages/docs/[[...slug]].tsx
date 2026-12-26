@@ -58,7 +58,7 @@ export default function DocPage({ doc, source, sections, prevNext }: DocPageProp
           {doc.status && (
             <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold border
               ${doc.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 
-                doc.status === 'Draft' ? 'bg-[#FFF8E8] text-[#9A6000] border-[#F5A623]/40' : 
+                doc.status === 'Draft' ? 'bg-[#FFF8DC] text-[#14245C] border-[#FFC629]/40' : 
                 'bg-red-50 text-red-700 border-red-200'}`}>
               {doc.status}
             </span>

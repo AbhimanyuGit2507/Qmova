@@ -710,7 +710,7 @@ export default function InboxPage() {
               onClick={() => setTabFilter('all')}
               className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'all'
-                  ? 'bg-primary text-white shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
@@ -722,7 +722,7 @@ export default function InboxPage() {
               onClick={() => setTabFilter('unread')}
               className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'unread'
-                  ? 'bg-primary text-white shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
@@ -730,7 +730,7 @@ export default function InboxPage() {
               {totalUnreadCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 font-mono text-xs font-semibold tabular-nums ${
-                    tabFilter === 'unread' ? 'bg-white/20 text-white' : 'bg-primary text-white'
+                    tabFilter === 'unread' ? 'bg-white/20 text-primary-foreground' : 'bg-primary text-primary-foreground'
                   }`}
                 >
                   {totalUnreadCount}
@@ -765,7 +765,7 @@ export default function InboxPage() {
               onClick={() => setTabFilter('automated')}
               className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'automated'
-                  ? 'bg-primary text-white shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
@@ -1134,7 +1134,7 @@ export default function InboxPage() {
                           <div
                             className={`relative max-w-[85%] rounded-xl px-3.5 py-2 shadow-xs transition-all sm:max-w-[70%] ${
                               isOurSide
-                                ? 'rounded-br-xs bg-primary text-white'
+                                ? 'rounded-br-xs bg-primary text-primary-foreground'
                                 : 'rounded-bl-xs border border-border bg-card text-on-surface'
                             }`}
                           >
@@ -1177,7 +1177,7 @@ export default function InboxPage() {
 
                             <div
                               className={`mt-1 flex items-center justify-end gap-1.5 ${
-                                isOurSide ? 'text-sky-100/90' : 'text-on-surface-variant'
+                                isOurSide ? 'text-primary-foreground/80' : 'text-on-surface-variant'
                               }`}
                             >
                               <span className="font-mono text-[0.6875rem] tabular-nums">

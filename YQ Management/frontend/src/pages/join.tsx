@@ -88,9 +88,9 @@ export default function JoinPage() {
   if (status === 'loading' || authLoading) {
     return (
       <div className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-6 text-[var(--ink)]">
-        <div className="flex w-full max-w-[300px] flex-col items-center gap-4 rounded-3xl border border-[var(--moon-200)] bg-white px-7 py-7 text-center shadow-[0_20px_50px_-24px_rgba(6,20,29,0.14)]">
+        <div className="flex w-full max-w-[300px] flex-col items-center gap-4 rounded-3xl border border-[var(--moon-200)] bg-white px-7 py-7 text-center shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
           <QmovaWordmark tone="light" />
-          <Loader2 className="size-6 animate-spin text-[var(--marigold-600)]" />
+          <Loader2 className="size-6 animate-spin text-[var(--signal-600)]" />
           <p className="text-[13px] font-medium text-[var(--ink-soft)]">Checking invitation...</p>
         </div>
       </div>
@@ -100,8 +100,8 @@ export default function JoinPage() {
   if (status === 'success') {
     return (
       <div className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-4 text-[var(--ink)]">
-        <div className="w-full max-w-md rounded-3xl border border-[var(--moon-200)] bg-white p-10 text-center shadow-[0_20px_50px_-24px_rgba(6,20,29,0.14)]">
-          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF8E8] border border-[#F5A623]/35 text-[#9A6000]">
+        <div className="w-full max-w-md rounded-3xl border border-[var(--moon-200)] bg-white p-10 text-center shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF8DC] border border-[#FFC629]/35 text-[#14245C]">
             <Check className="h-8 w-8" />
           </div>
           <h1
@@ -118,7 +118,7 @@ export default function JoinPage() {
 
   if (!user) {
     return (
-      <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+      <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
         <Head><title>Join Workspace | Qmova</title></Head>
 
         <div className="z-10 w-full max-w-[440px]">
@@ -126,7 +126,7 @@ export default function JoinPage() {
             <div className="mb-6 flex justify-center">
               <QmovaWordmark tone="light" />
             </div>
-            <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-600)] mb-2">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-600)] mb-2">
               Team Invitation
             </p>
             <h1
@@ -137,7 +137,7 @@ export default function JoinPage() {
             </h1>
             <p className="text-[15px] text-[var(--ink-soft)]">Sign in or create an account to accept your invite</p>
           </div>
-          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 shadow-[0_20px_50px_-24px_rgba(6,20,29,0.14)]">
+          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
             <p className="mb-6 text-center text-[14.5px] text-[var(--ink-soft)]">
               You need a Qmova account to join this workspace.
             </p>
@@ -159,8 +159,8 @@ export default function JoinPage() {
               </button>
             </div>
             {inviteCode && (
-              <div className="mt-6 rounded-2xl border border-[#F5A623]/30 bg-[#FFF8E8] p-4 text-center">
-                <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9A6000]">
+              <div className="mt-6 rounded-2xl border border-[#FFC629]/30 bg-[#FFF8DC] p-4 text-center">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#14245C]">
                   Invitation Code
                 </p>
                 <p className="font-mono text-lg font-bold tracking-[0.2em] text-[var(--night-950)]">
@@ -182,7 +182,7 @@ export default function JoinPage() {
   }
 
   return (
-    <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+    <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
       <Head><title>Join Workspace | Qmova</title></Head>
 
       <div className="z-10 w-full max-w-[440px]">
@@ -190,7 +190,7 @@ export default function JoinPage() {
           <div className="mb-6 flex justify-center">
             <QmovaWordmark tone="light" />
           </div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-600)] mb-2">
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-600)] mb-2">
             Team Invitation
           </p>
           <h1
@@ -219,7 +219,7 @@ export default function JoinPage() {
           </div>
         )}
 
-        <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 shadow-[0_20px_50px_-24px_rgba(6,20,29,0.14)]">
+        <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
           <form onSubmit={(e) => { e.preventDefault(); handleJoin(); }} className="space-y-6">
             <div>
               <label className="mb-2 block text-[13px] font-semibold text-[var(--ink)]">Invitation Code</label>

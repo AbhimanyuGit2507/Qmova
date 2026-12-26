@@ -40,7 +40,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
         {/* Modal Header */}
         <div className="p-5 sm:p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/90">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-navy-200/10 border border-navy-200/25 text-navy-200 flex items-center justify-center">
               {type === 'terms' ? <FileText className="w-5 h-5" /> : <Shield className="w-5 h-5" />}
             </div>
             <div>
@@ -74,10 +74,10 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
           style={{ scrollBehavior: 'smooth' }}
         >
           {/* Executive Callout */}
-          <div className="p-4 bg-sky-950/30 border border-sky-500/20 rounded-xl text-sky-200 text-xs sm:text-sm flex items-start gap-3">
-            <Lock className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+          <div className="p-4 bg-navy-200/10 border border-navy-200/25 rounded-xl text-navy-200 text-xs sm:text-sm flex items-start gap-3">
+            <Lock className="w-5 h-5 text-navy-200 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-sky-300">Important Legal Notice & Binding Agreement</p>
+              <p className="font-semibold text-navy-200">Important Legal Notice & Binding Agreement</p>
               <p className="mt-1 opacity-90">
                 Please scroll through and read this agreement in full. By clicking &ldquo;I Accept &amp; Agree&rdquo;, you legally bind your business or organization to these terms.
               </p>
@@ -89,7 +89,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
             <div className="space-y-6 pt-6">
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">1.</span> Commercial B2B SaaS Platform License
+                  <span className="text-navy-200">1.</span> Commercial B2B SaaS Platform License
                 </h3>
                 <p>
                   Qmova (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;) provides multi-tenant visit management, dynamic queue orchestration, appointment booking, digital check-in, and operational workflow software. We grant you (&ldquo;Customer&rdquo; or &ldquo;Tenant&rdquo;) a non-exclusive, non-transferable, revocable, subscription-based commercial license to access and use the Platform for your internal business operations across authorized physical venues and services.
@@ -101,7 +101,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">2.</span> Payment Gateway Facilitation &amp; Non-Merchant Status
+                  <span className="text-navy-200">2.</span> Payment Gateway Facilitation &amp; Non-Merchant Status
                 </h3>
                 <p>
                   Qmova facilitates payments directly between End-Users (patrons, patients, clients) and Tenants using integrated third-party payment gateways, including <strong>Ozow Instant EFT</strong>, <strong>Stripe Connect</strong>, and supported Point-of-Sale / Pay-at-Counter workflows.
@@ -115,7 +115,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">3.</span> Qmova AI Copilot &amp; Autonomous Tools Governance
+                  <span className="text-navy-200">3.</span> Qmova AI Copilot &amp; Autonomous Tools Governance
                 </h3>
                 <p>
                   Qmova incorporates AI Copilot intelligence (powered by dedicated enterprise inference models) to generate operational insights, analyze wait times, draft service catalogs, and propose configuration mutations.
@@ -135,7 +135,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">4.</span> Queue Dynamics, Wait-Time Estimates &amp; Triage Safe Harbor
+                  <span className="text-navy-200">4.</span> Queue Dynamics, Wait-Time Estimates &amp; Triage Safe Harbor
                 </h3>
                 <p>
                   All queue positions, projected wait times, and Smart TV announcements are calculated algorithmically based on statistical estimates. Real-world venue conditions, medical emergency triage, staff shortages, and unexpected customer walkaways remain unpredictable operational realities.
@@ -147,7 +147,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">5.</span> Customer-Owned WhatsApp &amp; Anti-Spam Compliance
+                  <span className="text-navy-200">5.</span> Customer-Owned WhatsApp &amp; Anti-Spam Compliance
                 </h3>
                 <p>
                   Where you connect a WhatsApp instance (through the official WhatsApp Business Platform or by QR code), you connect your own corporate phone identity. You warrant that all messages, queue updates, and notifications sent via WhatsApp strictly comply with Meta&apos;s Business Messaging Policies, the Protection of Personal Information Act (POPIA), GDPR, and applicable anti-spam regulations.
@@ -159,7 +159,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">6.</span> Subscription Billing, 14-Day Trial &amp; Cancellation
+                  <span className="text-navy-200">6.</span> Subscription Billing, 14-Day Trial &amp; Cancellation
                 </h3>
                 <p>
                   Paid subscription plans (Growth, Plus, Enterprise) are billed in advance on a recurring monthly or annual basis. 
@@ -173,7 +173,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
               <section className="space-y-2">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="text-sky-400">7.</span> Limitation of Liability &amp; Dispute Resolution
+                  <span className="text-navy-200">7.</span> Limitation of Liability &amp; Dispute Resolution
                 </h3>
                 <p>
                   TO THE MAXIMUM EXTENT PERMITTED BY LAW, QMOVA&apos;S TOTAL AGGREGATE LIABILITY FOR ALL CLAIMS ARISING OUT OF OR RELATING TO THE SERVICES SHALL BE STRICTLY LIMITED TO THE LESSER OF: (A) THE TOTAL AMOUNT PAID BY CUSTOMER IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM, OR (B) $100 USD (OR ZAR 1,800).
@@ -281,7 +281,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
             <Link 
               href={type === 'terms' ? '/docs/legal/terms-of-service' : '/docs/legal/privacy-policy'} 
               target="_blank" 
-              className="text-sky-400 hover:underline flex items-center gap-1"
+              className="text-navy-200 hover:underline flex items-center gap-1"
             >
               Full Policy Docs <ExternalLink className="w-3 h-3" />
             </Link>
@@ -300,7 +300,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
                 onAccept();
                 onClose();
               }}
-              className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-sky-600 text-white text-sm font-bold hover:bg-sky-500 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-sky-600/20"
+              className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-navy-200 hover:bg-white text-navy-900 text-sm font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed "
             >
               <span>I Accept &amp; Agree</span>
               <CheckCircle2 className="w-4 h-4" />

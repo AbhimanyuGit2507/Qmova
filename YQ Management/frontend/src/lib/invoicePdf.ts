@@ -65,7 +65,7 @@ function buildInvoice(invoice: InvoiceData): jsPDF {
   const currency = invoice.currency || 'ZAR';
 
   // Top primary decorative bar
-  doc.setFillColor(37, 99, 235); // #2563eb
+  doc.setFillColor(20, 36, 92); // navy
   doc.rect(0, 0, pageWidth, 5, 'F');
 
   // Header - Issuer (Left)

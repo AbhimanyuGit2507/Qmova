@@ -93,13 +93,13 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
             <p className="text-xs text-on-surface-variant dark:text-zinc-500">Your current plan</p>
             <p className="text-sm font-bold text-on-surface dark:text-white capitalize">{plan.planName || 'Free'}</p>
           </div>
-          <div className="ml-auto text-xs font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+          <div className="ml-auto text-xs font-semibold text-amber-600 dark:text-orange-400 whitespace-nowrap">
             Upgrade →
           </div>
         </div>
 
         <Link href="/dashboard/settings/billing">
-          <span className="group inline-flex items-center gap-2.5 px-7 py-3.5 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl transition-all shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5">
+          <span className="group inline-flex items-center gap-2.5 px-7 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5">
             View Plans & Upgrade
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </span>

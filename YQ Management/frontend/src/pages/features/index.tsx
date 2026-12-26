@@ -153,7 +153,7 @@ const FAQS = [
 
 function BuilderPicture() {
   const card = (name: string, tone = "bg-white") => (
-    <span className={`rounded-xl ${tone} px-3 py-2.5 text-[12.5px] font-semibold text-[var(--ink)] shadow-[0_1px_3px_rgba(3,12,18,0.15)] whitespace-nowrap`}>
+    <span className={`rounded-xl ${tone} px-3 py-2.5 text-[12.5px] font-semibold text-[var(--ink)] shadow-[0_1px_3px_rgba(5,8,20,0.15)] whitespace-nowrap`}>
       {name}
     </span>
   );
@@ -169,7 +169,7 @@ function BuilderPicture() {
         {arrow}
         {card("Triage")}
         {arrow}
-        {card("Doctor", "bg-[var(--lamp-100)]")}
+        {card("Doctor", "bg-[var(--signal-100)]")}
       </div>
       <div className="mt-4 ml-6 sm:ml-20 border-l border-dashed border-white/40 pl-5 grid gap-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -189,7 +189,7 @@ function BuilderPicture() {
       </div>
       <div className="mt-4 flex items-center gap-2">
         {arrow}
-        {card("Checkout", "bg-[var(--marigold-500)]")}
+        {card("Checkout", "bg-[var(--signal-500)]")}
       </div>
     </div>
   );
@@ -208,7 +208,7 @@ function MessageOrder() {
     <ol className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {steps.map((s, n) => (
         <li key={s.name} className="relative rounded-[18px] border border-white/12 bg-white/[0.04] p-5">
-          <span className="qi-display text-[36px] leading-none text-[var(--marigold-400)]" aria-hidden="true">
+          <span className="qi-display text-[36px] leading-none text-[var(--signal-400)]" aria-hidden="true">
             {n + 1}
           </span>
           <s.icon className="absolute right-5 top-6 w-5 h-5 text-[var(--sky-300)]" strokeWidth={1.75} aria-hidden="true" />
@@ -239,7 +239,7 @@ function SectionLinks() {
   return (
     <nav
       aria-label="On this page"
-      className="sticky top-[72px] z-30 bg-[#06141D]/92 backdrop-blur-lg border-y border-white/10 shadow-[0_10px_30px_-20px_rgba(0,0,0,0.6)]"
+      className="sticky top-[72px] z-30 bg-[#090E20]/92 backdrop-blur-lg border-y border-white/10 shadow-[0_10px_30px_-20px_rgba(0,0,0,0.6)]"
     >
       <div className="h-2.5" aria-hidden="true" />
       <ul className="qm-container flex md:justify-center items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -251,9 +251,9 @@ function SectionLinks() {
                 href={`#${s.id}`}
                 aria-current={active ? "true" : undefined}
                 onClick={() => setCurrent(s.id)}
-                className={`inline-flex h-11 items-center rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5A623]/60 ${
+                className={`inline-flex h-11 items-center rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC629]/60 ${
                   active
-                    ? "bg-[#F5A623] text-[#06141D] font-semibold shadow-[0_6px_18px_-8px_rgba(245,166,35,0.75)]"
+                    ? "bg-[#FFC629] text-[#090E20] font-semibold shadow-[0_6px_18px_-8px_rgba(255,198,41,0.75)]"
                     : "text-white/70 hover:text-white hover:bg-white/[0.08]"
                 }`}
               >
@@ -278,7 +278,7 @@ function IndustrySwitch({ value, onChange }: { value: number; onChange: (n: numb
           role="radio"
           aria-checked={n === value}
           onClick={() => onChange(n)}
-          className="qh-tab !h-11 !px-3.5 text-[13.5px] border border-white/18 !text-white/78 hover:!text-white aria-[checked=true]:!bg-[var(--marigold-500)] aria-[checked=true]:!text-[var(--night-950)] aria-[checked=true]:border-transparent"
+          className="qh-tab !h-11 !px-3.5 text-[13.5px] border border-white/18 !text-white/78 hover:!text-white aria-[checked=true]:!bg-[var(--signal-500)] aria-[checked=true]:!text-[var(--night-950)] aria-[checked=true]:border-transparent"
         >
           {s.label}
         </button>
@@ -317,7 +317,7 @@ export default function FeaturesPage() {
           className="relative isolate overflow-clip text-white"
           style={{
             background:
-              "radial-gradient(65% 65% at 75% 15%, rgba(40,92,118,0.28) 0%, rgba(10,30,43,0.16) 52%, transparent 100%), linear-gradient(180deg, #071822 0%, #06141D 100%)",
+              "radial-gradient(65% 65% at 75% 15%, rgba(52,78,160,0.28) 0%, rgba(14,23,51,0.16) 52%, transparent 100%), linear-gradient(180deg, #0B1228 0%, #090E20 100%)",
           }}
           aria-labelledby="page-title"
         >
@@ -325,14 +325,14 @@ export default function FeaturesPage() {
           <div className="h-[92px]" aria-hidden="true" />
           <div className="qm-container pt-10 pb-14 lg:pt-14 lg:pb-16">
             <div className="max-w-[780px]">
-              <p className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--marigold-500)]" aria-hidden="true" />
+              <p className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-400)] mb-5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-500)]" aria-hidden="true" />
                 Platform features
               </p>
               <h1 id="page-title" className="qh-display text-[clamp(42px,5vw,70px)] leading-[1.03] tracking-[-0.025em] qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
-                The whole visit, <span className="text-[#FFE2A0]">not just the queue.</span>
+                The whole visit, not just the queue.
               </h1>
-              <p className="mt-5 max-w-[54ch] text-[clamp(16px,1.25vw,19px)] leading-[1.58] text-[#CFE0EB] qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
+              <p className="mt-5 max-w-[54ch] text-[clamp(16px,1.25vw,19px)] leading-[1.58] text-[#D3DBF0] qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
                 Booking tools stop at the appointment. Queue tools stop at &ldquo;next&rdquo;. Qmova runs every step from the booking
                 to the final receipt.
               </p>
@@ -475,7 +475,7 @@ export default function FeaturesPage() {
                   "Multi-redemption QR passes for events (door, meals, drinks, swag)",
                 ].map((p) => (
                   <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
-                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#9A6000]" aria-hidden="true" />
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#14245C]" aria-hidden="true" />
                     {p}
                   </li>
                 ))}
@@ -499,7 +499,7 @@ export default function FeaturesPage() {
                   "A booking page per location, with your logo and colours from Growth and your own domain on Enterprise",
                 ].map((p) => (
                   <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
-                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#9A6000]" aria-hidden="true" />
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#14245C]" aria-hidden="true" />
                     {p}
                   </li>
                 ))}
