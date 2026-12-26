@@ -30,6 +30,7 @@ import { WorkspaceGuard } from '../auth/workspace.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { getBranchScope } from '../membership/branch-scope.util';
 
 @Controller('tenant')
 export class TenantController {
@@ -71,10 +72,17 @@ export class TenantController {
   async getMyTenant(@Req() req: AuthenticatedRequest) {
     // Every role reads this; never send credential columns back.
     // The settings form checks GET /whatsapp/meta/health `configured` instead.
+    const tenant = stripTenantSecrets(
+      await this.tenantService.getTenantById(req.user.tenantId),
+    );
+    const branches = getBranchScope(req.user);
+    const mine = (id?: string | null) =>
+      branches.all || !id || branches.locationIds.includes(id);
     return {
-      ...stripTenantSecrets(
-        await this.tenantService.getTenantById(req.user.tenantId),
-      ),
+      ...tenant,
+      locations: tenant.locations.filter(({ id }) => mine(id)),
+      services: tenant.services.filter(({ locationId }) => mine(locationId)),
+      queues: tenant.queues.filter(({ locationId }) => mine(locationId)),
       aiAvailable: Boolean(
         process.env.GEMINI_API_KEY ||
         process.env.GROQ_API_KEY ||

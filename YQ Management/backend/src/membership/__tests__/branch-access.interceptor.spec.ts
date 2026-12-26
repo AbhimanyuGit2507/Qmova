@@ -53,6 +53,7 @@ const send = async (
   await interceptor.intercept(
     {
       getType: () => 'http',
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- only its metadata is read
       getHandler: () => Routes.prototype[handler],
       getClass: () => Routes,
       switchToHttp: () => ({ getRequest: () => ({ user, ...req }) }),

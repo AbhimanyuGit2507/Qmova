@@ -162,6 +162,22 @@ export function branchToSave<T extends string | null | undefined>(
 }
 
 /**
+ * Something without a branch is shared, so changing it reaches every branch.
+ * That is for people who work at all of them.
+ */
+export function assertMayChange(
+  user: BranchScopedUser | null | undefined,
+  record: { locationId?: string | null },
+): void {
+  if (getBranchScope(user).all) return;
+  if (!record.locationId)
+    throw new ForbiddenException(
+      'This is used at every location. Ask an owner or admin to change it.',
+    );
+  assertLocationAllowed(user, record.locationId);
+}
+
+/**
  * Whether someone may hand out, remove or open what reaches these branches.
  * An empty list stands for every branch.
  */

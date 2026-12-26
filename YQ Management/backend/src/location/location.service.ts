@@ -70,9 +70,9 @@ export class LocationService {
     });
   }
 
-  /** A manager sees the branches they were given; no limits means all of them. */
+  /** People see the branches they work at; null means all of them. */
   private branchLimit(reqUser?: BranchScopedUser): string[] | null {
-    if (reqUser?.role !== 'MANAGER') return null;
+    if (!reqUser) return null;
     const scope = getBranchScope(reqUser);
     return scope.all ? null : scope.locationIds;
   }

@@ -166,6 +166,6 @@ export class StaffController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
   remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.staffService.remove(id, req.user.tenantId);
+    return this.staffService.remove(id, req.user.tenantId, req.user);
   }
 }

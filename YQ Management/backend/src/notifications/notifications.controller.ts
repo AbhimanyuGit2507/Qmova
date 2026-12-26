@@ -28,6 +28,10 @@ import { brandOf, loadTenantLook } from '../email/tenant-look';
 import { customerEmail } from '../email/templates/customer-emails';
 import { customerMessage, fillMessage, type MessageFacts } from '@yq/shared';
 import { branchMoment } from '../utils/branch-time';
+import {
+  isBranchRestricted,
+  scopeWhere,
+} from '../membership/branch-scope.util';
 import { messageWords, ownWords } from './message-words';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -161,10 +165,16 @@ export class NotificationsController {
           name: true,
           communicationConfig: true,
           locations: {
+            where: scopeWhere(req.user, {}, 'id'),
             select: { name: true, address: true, timezone: true },
             take: 1,
           },
           services: {
+            where: isBranchRestricted(req.user)
+              ? {
+                  OR: [scopeWhere(req.user, {}), { locationId: null }],
+                }
+              : {},
             select: { name: true, expectedDuration: true },
             take: 1,
           },

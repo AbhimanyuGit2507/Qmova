@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  assertMayChange,
   branchToSave,
   scopeWhere,
   type BranchScopedUser,
@@ -83,6 +84,7 @@ export class ResourceService {
   ) {
     const { tenantId } = user;
     const current = await this.findOne(id, tenantId);
+    assertMayChange(user, current);
     const { serviceIds, ...rest } = updateResourceDto;
     if (rest.locationId !== undefined && rest.locationId !== current.locationId)
       rest.locationId = branchToSave(user, rest.locationId);
@@ -100,8 +102,8 @@ export class ResourceService {
     });
   }
 
-  async remove(id: string, tenantId: string) {
-    await this.findOne(id, tenantId); // verify exists
+  async remove(id: string, user: BranchScopedUser & { tenantId: string }) {
+    assertMayChange(user, await this.findOne(id, user.tenantId));
     return this.prisma.resource.delete({
       where: { id },
     });

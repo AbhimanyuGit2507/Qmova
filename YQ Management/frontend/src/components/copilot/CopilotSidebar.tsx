@@ -58,6 +58,7 @@ interface DraftSummaryCard {
   changes: DiffChangeItem[];
   status: DraftStatus;
   canUndo: boolean;
+  isBooking: boolean;
 }
 
 interface ChatMessageItem {
@@ -154,7 +155,8 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
     return {
       field: String(entry.field ?? 'setting'),
       label: String(entry.humanLabel ?? entry.field ?? 'Setting'),
-      before: formatDiffVal(entry.before, 'None'),
+      // A new booking has nothing before it to cross out.
+      before: formatDiffVal(entry.before, raw.entityType === 'appointment' ? '' : 'None'),
       after: formatDiffVal(entry.after, 'Updated'),
       uiHref: typeof entry.uiHref === 'string' && entry.uiHref.startsWith('/dashboard/') ? entry.uiHref : undefined,
     };
@@ -169,8 +171,10 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
       ? undoableTypes.has(entityType)
       : false;
 
-  const title =
-    entityType === 'settings_batch'
+  const isBooking = entityType === 'appointment';
+  const title = isBooking
+    ? 'Booking'
+    : entityType === 'settings_batch'
       ? 'Settings Batch Draft'
       : entityType === 'whatsapp_template'
       ? 'WhatsApp Template Draft'
@@ -189,6 +193,7 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
     changes,
     status: normalizeDraftStatus(raw.status, initialStatus),
     canUndo,
+    isBooking,
   };
 }
 
@@ -240,6 +245,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const routeConfig = getCopilotRouteConfig(
     router.pathname || '/dashboard',
     router.query as Record<string, string | string[] | undefined>,
+    user?.role,
   );
   const threadKey = routeConfig.activeEntity
     ? `${routeConfig.scope}:${routeConfig.activeEntity.type}:${routeConfig.activeEntity.id}`
@@ -464,6 +470,8 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
         'analytics',
         'visits',
         'appointments',
+        'schedule-view',
+        'waitlist',
         'my-desk',
       ];
       const merged = Array.from(new Set([...baseKeys, ...(extraKeys || [])]));
@@ -492,7 +500,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     });
   };
 
-  const handleConfirmDraft = async (draftId: string) => {
+  const handleConfirmDraft = async ({ id: draftId, isBooking }: DraftSummaryCard) => {
     if (!draftId) return;
     setBusyDraftId(draftId);
     try {
@@ -501,7 +509,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
       })) as { canUndo?: boolean; invalidateQueryKeys?: string[] } | null;
       updateDraftStatus(draftId, 'applied', res?.canUndo);
       await invalidateWorkspaceQueries(res?.invalidateQueryKeys);
-      toast.success('Changes applied to workspace');
+      toast.success(isBooking ? 'Done. The schedule is up to date.' : 'Changes applied to workspace');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to apply draft';
       toast.error(msg);
@@ -921,7 +929,9 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                             size="sm"
                           >
                             {draft.status === 'applied'
-                              ? 'Applied'
+                              ? draft.isBooking
+                                ? 'Done'
+                                : 'Applied'
                               : draft.status === 'rejected'
                               ? 'Discarded'
                               : draft.status === 'undone'
@@ -948,10 +958,12 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                                   )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                                  <span className="text-on-surface-variant line-through">
-                                    {c.before}
-                                  </span>
-                                  <ArrowRight className="size-3 text-outline shrink-0" />
+                                  {c.before && (
+                                    <>
+                                      <span className="text-on-surface-variant line-through">{c.before}</span>
+                                      <ArrowRight className="size-3 text-outline shrink-0" />
+                                    </>
+                                  )}
                                   <span className="font-medium text-success">{c.after}</span>
                                 </div>
                               </div>
@@ -975,10 +987,10 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                                 type="button"
                                 size="xs"
                                 loading={busyDraftId === draft.id}
-                                onClick={() => handleConfirmDraft(draft.id)}
+                                onClick={() => handleConfirmDraft(draft)}
                               >
                                 <Check className="size-3.5" />
-                                Confirm & Apply
+                                {draft.isBooking ? 'Confirm' : 'Confirm & Apply'}
                               </Button>
                             </>
                           )}

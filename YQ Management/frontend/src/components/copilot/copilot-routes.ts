@@ -17,11 +17,52 @@ export interface CopilotRouteConfig {
   starterPrompts: CopilotStarterPrompt[];
 }
 
+const BOOKINGS: CopilotRouteConfig = {
+  scope: 'operations',
+  badge: 'Bookings',
+  heading: 'Bookings assistant',
+  subtitle: 'Find a free time, or book, move and cancel for a customer. Nothing changes until you confirm.',
+  starterPrompts: [
+    {
+      id: 'free-times',
+      icon: 'clock',
+      title: 'Find a free time',
+      description: 'See what is still open for a service.',
+      prompt: 'Which times are still free tomorrow? Ask me for which service.',
+    },
+    {
+      id: 'new-booking',
+      icon: 'sparkles',
+      title: 'Book for a customer',
+      description: 'You check the details before it is booked.',
+      prompt: 'I want to make a booking for a customer. Ask me what you need to know.',
+    },
+    {
+      id: 'move-booking',
+      icon: 'workflow',
+      title: 'Move or cancel a booking',
+      description: 'Find it by name or day.',
+      prompt: 'I want to move or cancel a booking. Show me the coming bookings first.',
+    },
+    {
+      id: 'waiting-now',
+      icon: 'users',
+      title: 'Who is waiting now',
+      description: 'How many people, and who waits longest.',
+      prompt: 'Who is waiting right now, and who has waited the longest?',
+    },
+  ],
+};
+
 /** Derive backend-compatible Copilot scope, entity context, and starter prompts from the current route. */
 export function getCopilotRouteConfig(
   pathname: string,
   query: Record<string, string | string[] | undefined> = {},
+  role?: string,
 ): CopilotRouteConfig {
+  // Staff can use it for bookings and for who is waiting, not for settings.
+  if (role === 'STAFF' || pathname.startsWith('/dashboard/appointments')) return BOOKINGS;
+
   const idParam = typeof query.id === 'string' ? query.id : undefined;
   const locationIdParam = typeof query.locationId === 'string' ? query.locationId : undefined;
 

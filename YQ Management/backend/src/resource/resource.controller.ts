@@ -65,6 +65,6 @@ export class ResourceController {
   @Delete(':id')
   @Roles(Role.OWNER, Role.ADMIN) // Restrict delete to admins
   remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.resourceService.remove(id, req.user.tenantId);
+    return this.resourceService.remove(id, req.user);
   }
 }

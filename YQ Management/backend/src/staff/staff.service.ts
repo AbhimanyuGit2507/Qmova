@@ -22,6 +22,7 @@ import {
 import { RealtimeBus } from '../events/realtime.bus';
 import { SubscriptionService } from '../subscription/subscription.service';
 import {
+  assertMayChange,
   branchToSave,
   coversBranches,
   scopeWhere,
@@ -430,8 +431,10 @@ export class StaffService {
     });
   }
 
-  async remove(id: string, tenantId: string) {
-    const { userId } = await this.findOne(id, tenantId);
+  async remove(id: string, tenantId: string, viewer: Viewer) {
+    const current = await this.findOne(id, tenantId);
+    assertMayChange(viewer, current);
+    const { userId } = current;
     const removed = await this.prisma.staff.delete({ where: { id } });
     this.realtime?.accessChanged(id, userId);
     return removed;

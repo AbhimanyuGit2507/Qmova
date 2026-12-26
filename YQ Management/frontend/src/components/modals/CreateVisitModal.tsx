@@ -7,7 +7,7 @@ import { HEALTH_URGENCY, URGENT_PRIORITY } from '@yq/shared';
 import type { Country } from 'react-phone-number-input';
 import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
-import { inScope } from '@/lib/access-scope';
+import { inScope, worksAt } from '@/lib/access-scope';
 import { normalizeSlots } from '@/lib/slots';
 import { useAuth } from '../AuthContext';
 import PhoneInput from '../PhoneInput';
@@ -114,7 +114,7 @@ export function CreateVisitModal({
   const seesAll = ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user?.role ?? '');
   const branch = defaultLocationId && defaultLocationId !== 'all' ? defaultLocationId : null;
   const locations = (Array.isArray(allLocations) ? allLocations : []).filter(
-    (l) => seesAll || inScope(user?.allowedLocationIds, l.id),
+    (l) => worksAt(user, l.id),
   );
   const services = (Array.isArray(allServices) ? allServices : []).filter(
     (s) =>

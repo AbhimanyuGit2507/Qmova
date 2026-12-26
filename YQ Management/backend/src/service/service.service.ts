@@ -11,6 +11,7 @@ import { tooLateToJoin } from '../location/smart-rules';
 import { whyLinesClosed } from '../queue/line-open';
 import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
+  assertMayChange,
   scopeWhere,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
@@ -497,6 +498,18 @@ export class ServiceService {
       zoned.getDay(),
       zoned.getHours() * 60 + zoned.getMinutes(),
     );
+  }
+
+  async assertMayChange(
+    user: BranchScopedUser & { tenantId: string },
+    id: string,
+  ) {
+    const service = await this.prisma.service.findFirst({
+      where: { id, tenantId: user.tenantId },
+      select: { locationId: true },
+    });
+    // An unknown id gets the usual "not found" from the change itself.
+    if (service) assertMayChange(user, service);
   }
 
   async update(
