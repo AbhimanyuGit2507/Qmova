@@ -99,4 +99,11 @@ export class AppointmentController {
   remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.appointmentService.remove(id, req.user.tenantId);
   }
+
+  /** The desk may clear time it blocked itself; never a booking. */
+  @RequirePagePermission('appointments', 'service-desk')
+  @Delete(':id/blocked-time')
+  removeBlockedTime(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.appointmentService.removeBlockedTime(id, req.user);
+  }
 }

@@ -1,5 +1,5 @@
 import { addMonths, format } from 'date-fns';
-import { closedDatesOf, workingRangesForDay } from '../components/calendar/calendar-logic.ts';
+import { closedDatesOf, personRangesForDay, workingRangesForDay } from '../components/calendar/calendar-logic.ts';
 import { toBranchWall } from './branch-time.ts';
 
 export type CalendarView = 'day' | 'week' | 'month';
@@ -36,16 +36,50 @@ interface Branch {
   exceptionDates?: unknown;
 }
 
+/** The days someone on the waitlist can come, in words. */
+export function waitingFor(
+  entry: { windowStart?: string | null; windowEnd?: string | null },
+  zone?: string | null,
+): string {
+  const day = (at: Date) => format(toBranchWall(at, zone), 'EEE d MMM');
+  const from = entry.windowStart && day(new Date(entry.windowStart));
+  // The end is midnight after the last day.
+  const until = entry.windowEnd && day(new Date(new Date(entry.windowEnd).getTime() - 1));
+  if (from && until) return from === until ? from : `${from} to ${until}`;
+  if (from) return `${from} or later`;
+  return until ? `${until} or earlier` : 'any day';
+}
+
+const hoursText = (hours: Array<[number, number]>) =>
+  hours.map(([open, close]) => `${clock(open)} to ${clock(close)}`).join(' and ');
+
+interface Person {
+  name: string;
+  weeklySchedule?: unknown;
+  exceptionDates?: unknown;
+}
+
+/** Why this person would not be there, or null. `wall` is by the branch clock. */
+export function awayText(person: Person, wall: Date, minutes: number): string | null {
+  const from = wall.getHours() * 60 + wall.getMinutes();
+  const hours = personRangesForDay(person, wall.getDay(), format(wall, 'yyyy-MM-dd'));
+  if (!hours || hours.some(([start, end]) => from >= start && from + minutes <= end)) return null;
+  if (!hours.length) return `${person.name} is off on ${format(wall, 'EEEE d MMMM')}.`;
+  return `${person.name} works ${hoursText(hours)} on ${format(wall, 'EEEE')}s.`;
+}
+
 /** What to tell staff about a time they typed. They may still book it. */
 export function bookingWarnings({
   start,
   minutes,
   branch,
+  person,
   now = new Date(),
 }: {
   start: Date;
   minutes: number;
   branch?: Branch | null;
+  person?: Person | null;
   now?: Date;
 }): string[] {
   if (Number.isNaN(start.getTime())) return [];
@@ -61,8 +95,10 @@ export function bookingWarnings({
     out.push(`${name} is closed on ${format(wall, 'EEEE d MMMM')}.`);
   } else if (hours && !hours.some(([open, close]) => from >= open && from + minutes <= close)) {
     out.push(
-      `${name} is open ${hours.map(([open, close]) => `${clock(open)} to ${clock(close)}`).join(' and ')} on ${format(wall, 'EEEE')}s.`,
+      `${name} is open ${hoursText(hours)} on ${format(wall, 'EEEE')}s.`,
     );
   }
+  const away = person && awayText(person, wall, minutes);
+  if (away) out.push(away);
   return out;
 }

@@ -81,7 +81,7 @@ describe('WaitlistService.createEntry', () => {
     ).rejects.toThrow(BadRequestException);
     await expect(
       service.createEntry('t1', 'u1', { ...base, windowEnd: future(-2) }),
-    ).rejects.toThrow('already over');
+    ).rejects.toThrow('already passed');
   });
 
   it('does not add the same customer twice for a service and location', async () => {
@@ -223,5 +223,104 @@ describe('WaitlistService.cancelEntry', () => {
     await expect(service.cancelEntry('t1', 'e1')).rejects.toThrow(
       ConflictException,
     );
+  });
+});
+
+describe('WaitlistService.book', () => {
+  const owner = { tenantId: 't1', role: 'OWNER' };
+  const entry = {
+    id: 'e1',
+    status: 'WAITING',
+    customerId: 'c1',
+    serviceId: 's1',
+    locationId: 'l1',
+    staffId: null,
+    notes: 'prefers mornings',
+  };
+  const slot = {
+    scheduledStart: '2027-01-05T08:00:00.000Z',
+    scheduledEnd: '2027-01-05T08:30:00.000Z',
+    staffId: 'p1',
+  };
+
+  it('books the chosen time for the waiting customer and closes the entry', async () => {
+    const { service, prisma, appointments, offers } = build();
+    prisma.waitlistEntry.findFirst.mockResolvedValue(entry);
+    const res = await service.book(owner, 'e1', slot);
+    expect(appointments.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 't1',
+        customerId: 'c1',
+        serviceId: 's1',
+        locationId: 'l1',
+        staffId: 'p1',
+        status: 'CONFIRMED',
+      }),
+    );
+    expect(prisma.waitlistEntry.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'e1', tenantId: 't1' },
+      data: { bookedAppointmentId: 'appt1' },
+    });
+    expect(offers.cancelOffersForEntry).toHaveBeenCalledWith('t1', 'e1');
+    expect(res).toMatchObject({ id: 'appt1' });
+  });
+
+  it('lets only one of two people book the same entry', async () => {
+    const { service, prisma, appointments } = build();
+    prisma.waitlistEntry.findFirst.mockResolvedValue(entry);
+    prisma.waitlistEntry.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.book(owner, 'e1', slot)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the customer waiting when the time is taken', async () => {
+    const { service, prisma, appointments, offers } = build();
+    prisma.waitlistEntry.findFirst.mockResolvedValue(entry);
+    appointments.create.mockRejectedValue(new ConflictException('taken'));
+    await expect(service.book(owner, 'e1', slot)).rejects.toThrow('taken');
+    expect(prisma.waitlistEntry.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'e1', tenantId: 't1', status: 'BOOKED' },
+      data: { status: 'WAITING' },
+    });
+    expect(offers.cancelOffersForEntry).not.toHaveBeenCalled();
+  });
+
+  it('is closed to people of another branch', async () => {
+    const { service, prisma, appointments } = build();
+    prisma.waitlistEntry.findFirst.mockResolvedValue(entry);
+    const manager = {
+      tenantId: 't1',
+      role: 'MANAGER',
+      allowedLocationIds: ['l2'],
+    };
+    await expect(service.book(manager, 'e1', slot)).rejects.toThrow(
+      'do not have access',
+    );
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('WaitlistService.list', () => {
+  it('names the customers, for the branches of the person looking', async () => {
+    const { service, prisma } = build();
+    prisma.waitlistEntry.findMany.mockResolvedValue([
+      { id: 'e1', customerId: 'c1' },
+      { id: 'e2', customerId: 'gone' },
+    ]);
+    prisma.customer.findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: 'c1', name: 'Thabo', phone: '+27' }]);
+    const res = await service.list({
+      tenantId: 't1',
+      role: 'MANAGER',
+      allowedLocationIds: ['l2'],
+    });
+    expect(prisma.waitlistEntry.findMany.mock.calls[0][0].where).toMatchObject({
+      tenantId: 't1',
+      locationId: { in: ['l2'] },
+    });
+    expect(res.map((e) => e.customer?.name)).toEqual(['Thabo', undefined]);
   });
 });

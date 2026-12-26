@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
@@ -24,11 +24,13 @@ import { stepDate, viewRange, type CalendarView } from '@/lib/booking-time';
 import { locationZone, toBranchWall, daySpan, onWallDay } from '@/lib/branch-time';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
-import { CreateAppointmentModal, type MadeBooking } from '../../../components/modals/CreateAppointmentModal';
-import { CalendarV2 } from '../../../components/calendar/CalendarV2';
+import { CreateAppointmentModal, type MadeBooking, type WaitingCustomer } from '../../../components/modals/CreateAppointmentModal';
+import { CalendarV2, type CalendarHandle } from '../../../components/calendar/CalendarV2';
 import { ScheduleSidebar } from '../../../components/ScheduleSidebar';
 import { format } from 'date-fns';
 import { getStatusChipClasses, getStatusMeta } from '@/lib/visit-status';
+import { useAuth } from '@/components/AuthContext';
+import { isExecutiveRole } from '@/lib/navigation';
 import { useLocation } from '../../../components/LocationContext';
 import { Button, Input, Tabs, fieldBase } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -42,6 +44,10 @@ export default function AppointmentsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { activeLocationId, setActiveLocationId } = useLocation();
+  const { user } = useAuth();
+  const calendar = useRef<CalendarHandle>(null);
+  /** Someone from the waitlist the form is open for. */
+  const [waiting, setWaiting] = useState<WaitingCustomer | null>(null);
 
   const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -169,7 +175,7 @@ export default function AppointmentsPage() {
       const oLen = Array.isArray(offers) ? offers.length : 0;
       return wLen + oLen;
     },
-    enabled: view === 'day',
+    enabled: view !== 'month',
     staleTime: 20_000,
   });
 
@@ -324,6 +330,39 @@ export default function AppointmentsPage() {
     return true;
   };
 
+  const waitingCustomer = (entry: AnyFixMe): WaitingCustomer => ({
+    ...entry,
+    name: entry.customer?.name || 'Customer',
+    phone: entry.customer?.phone,
+  });
+  const bookWaiting = (entry: AnyFixMe) => {
+    setWaiting(waitingCustomer(entry));
+    // Start on the day on screen, or the first day they asked for when that is later.
+    const wanted = entry.windowStart && wallTime(entry.windowStart, entry.locationId);
+    const day = wanted && wanted > currentDate ? wanted : currentDate;
+    setCreateAt({ date: format(day, 'yyyy-MM-dd'), time: '' });
+    setIsModalOpen(true);
+  };
+  const dragWaiting = (e: React.PointerEvent, entry: AnyFixMe) => {
+    const who = waitingCustomer(entry);
+    const service = services.find((s) => s.id === entry.serviceId);
+    calendar.current?.dragIn(
+      e,
+      {
+        id: entry.id,
+        name: who.name,
+        service: service?.name ?? '',
+        minutes: service?.expectedDuration || 15,
+        locationId: entry.locationId,
+        staffId: entry.staffId,
+      },
+      (start, column) => {
+        setWaiting(who);
+        openCreateAt(start, column);
+      },
+    );
+  };
+
   const handleCardClick = (apt: AnyFixMe) => {
     setHighlightId(null);
     setDossierVisit(apt);
@@ -379,6 +418,19 @@ export default function AppointmentsPage() {
     setStatusFilter('ALL');
     setServiceFilter('ALL');
   };
+
+  const waitlistPanel = (
+    <ScheduleSidebar
+      services={services}
+      appointments={appointmentsData.filter((a) => isSameDay(wallTime(a.scheduledStart, a.locationId), currentDate))}
+      locations={locationsData}
+      staff={staffData}
+      currentDate={currentDate}
+      onClose={() => setShowSidebar(false)}
+      onBook={bookWaiting}
+      onDragEntry={dragWaiting}
+    />
+  );
 
   return (
     <AdminLayout pageTitle="Schedule" noPadding>
@@ -486,13 +538,15 @@ export default function AppointmentsPage() {
 
             {calendarUnavailable && <LoadProblem what="the calendar" onRetry={handleRefresh} className="flex flex-1 items-center justify-center" />}
 
-          {!calendarUnavailable && view === 'day' && (
+          {!calendarUnavailable && view !== 'month' && (
               <Button
                 type="button"
                 variant={showSidebar ? 'secondary' : 'outline'}
                 size="sm"
                 onClick={() => setShowSidebar((s) => !s)}
-                title="Toggle Waitlist & Capacity drawer"
+                title="Waitlist and capacity"
+                aria-label={waitlistBadgeCount > 0 ? `Waitlist, ${waitlistBadgeCount} waiting` : 'Waitlist'}
+                aria-pressed={showSidebar}
               >
                 <Clock className="size-3.5" />
                 <span className="hidden sm:inline">Waitlist</span>
@@ -514,6 +568,7 @@ export default function AppointmentsPage() {
               size="sm"
               onClick={() => {
                 setCreateAt(null);
+                setWaiting(null);
                 setIsModalOpen(true);
               }}
             >
@@ -561,6 +616,8 @@ export default function AppointmentsPage() {
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
                   highlightId={highlightId}
+                  canBlock={isExecutiveRole(user?.role)}
+                  handle={calendar}
                   serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
@@ -578,13 +635,7 @@ export default function AppointmentsPage() {
                   />
                 </div>
               ) : showSidebar ? (
-                <ScheduleSidebar
-                  services={services}
-                  appointments={scheduleDay?.appointments ?? appointmentsData}
-                  locations={locationsData}
-                  currentDate={currentDate}
-                  onClose={() => setShowSidebar(false)}
-                />
+                waitlistPanel
               ) : null}
             </div>
           )}
@@ -609,6 +660,8 @@ export default function AppointmentsPage() {
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
                   highlightId={highlightId}
+                  canBlock={isExecutiveRole(user?.role)}
+                  handle={calendar}
                   serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
@@ -616,7 +669,7 @@ export default function AppointmentsPage() {
                 />
               </div>
 
-              {dossierVisit && (
+              {dossierVisit ? (
                 <div className="shrink-0 md:flex md:h-full md:min-h-0">
                   <VisitSheet
                     key={dossierVisit.id}
@@ -625,7 +678,9 @@ export default function AppointmentsPage() {
                     onClose={() => setDossierVisit(null)}
                   />
                 </div>
-              )}
+              ) : showSidebar ? (
+                waitlistPanel
+              ) : null}
             </div>
           )}
 
@@ -724,6 +779,7 @@ export default function AppointmentsPage() {
         onClose={() => {
           setIsModalOpen(false);
           setCreateAt(null);
+          setWaiting(null);
         }}
         initialDate={createAt?.date ?? dateStr}
         initialTime={createAt?.time}
@@ -732,6 +788,7 @@ export default function AppointmentsPage() {
         staff={staffData}
         resources={resourcesData}
         onCreated={onCreated}
+        waiting={waiting}
         initialLocationId={activeLocationId}
       />
     </AdminLayout>

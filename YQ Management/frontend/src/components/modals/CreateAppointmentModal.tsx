@@ -2,6 +2,7 @@ import { normalizeSlots } from '../../lib/slots';
 import React, { useEffect, useRef, useState } from 'react';
 import { ListOrdered, QrCode, Repeat, TriangleAlert } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { addDays, format, parseISO } from 'date-fns';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import PhoneInput from 'react-phone-number-input';
@@ -30,7 +31,7 @@ import {
   fieldBase,
 } from '../ui';
 import { branchInstant, formatBranchTime, isOtherZone, locationZone, zoneCity } from '@/lib/branch-time';
-import { bookedText, bookingWarnings } from '@/lib/booking-time';
+import { bookedText, bookingWarnings, waitingFor } from '@/lib/booking-time';
 import { bookingHref, bookingToastId, markBookedHere } from '@/lib/booked-here';
 
 export interface MadeBooking {
@@ -53,6 +54,21 @@ interface CreateAppointmentModalProps {
   resources?: AnyFixMe[];
   /** Show the booking on the page behind. Return false when it cannot be shown there. */
   onCreated?: (booking: MadeBooking) => boolean;
+  /** Book this person from the waitlist, instead of somebody new. */
+  waiting?: WaitingCustomer | null;
+}
+
+/** Someone on the waitlist who is being given a time. */
+export interface WaitingCustomer {
+  id: string;
+  name: string;
+  phone?: string | null;
+  serviceId: string;
+  locationId: string;
+  staffId?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  notes?: string | null;
 }
 
 const NO_ONE: AnyFixMe[] = [];
@@ -72,6 +88,7 @@ export function CreateAppointmentModal({
   staff = NO_ONE,
   resources = NO_ONE,
   onCreated,
+  waiting = null,
 }: CreateAppointmentModalProps) {
   const router = useRouter();
   const [name, setName] = useState('');
@@ -118,6 +135,13 @@ export function CreateAppointmentModal({
       setStaffId(initialStaffId ?? '');
       setResourceId(initialResourceId ?? '');
       if (initialLocationId && initialLocationId !== 'all') setLocationId(initialLocationId);
+      if (waiting) {
+        setName(waiting.name);
+        setLocationId(waiting.locationId);
+        setServiceId(waiting.serviceId);
+        setStaffId(initialStaffId ?? waiting.staffId ?? '');
+        setNotes(waiting.notes ?? '');
+      }
     }
   }
 
@@ -183,7 +207,7 @@ export function CreateAppointmentModal({
   const availableSlots = normalizeSlots(rawSlots).filter((s) => s.available);
 
   const refreshCalendar = () => {
-    for (const key of ['visits', 'appointments', 'schedule-view', 'slots', 'customers'])
+    for (const key of ['visits', 'appointments', 'schedule-view', 'slots', 'customers', 'waitlist', 'waitlist-offers', 'waitlist-count'])
       queryClient.invalidateQueries({ queryKey: [key] });
   };
 
@@ -277,12 +301,19 @@ export function CreateAppointmentModal({
   const range = scheduledDate && scheduledTime && serviceId && locationId ? resolveScheduledRange() : null;
   const chosenStart = range && !Number.isNaN(range.scheduledStart.getTime()) ? range.scheduledStart : null;
   const chosenEnd = chosenStart ? range!.scheduledEnd : null;
-  const warnings = chosenStart ? bookingWarnings({ start: chosenStart, minutes: range!.duration, branch }) : [];
 
   const does = (s: AnyFixMe) => !serviceId || !s.services?.length || s.services.some((x: AnyFixMe) => x.id === serviceId);
   const people = staff.filter((s) => s.id === staffId || (atBranch(s, locationId) && does(s)));
   const spaces = resources.filter((x) => x.id === resourceId || atBranch(x, locationId));
   const chosenPerson = staff.find((s) => s.id === staffId);
+  const warnings = chosenStart
+    ? bookingWarnings({ start: chosenStart, minutes: range!.duration, branch, person: chosenPerson })
+    : [];
+  if (waiting && chosenStart) {
+    const early = waiting.windowStart && chosenStart < new Date(waiting.windowStart);
+    const late = waiting.windowEnd && chosenEnd! > new Date(waiting.windowEnd);
+    if (early || late) warnings.push(`${waiting.name} asked for ${waitingFor(waiting, tz)}.`);
+  }
   const cannotDo = chosenPerson && !does(chosenPerson) ? chosenPerson.name : null;
 
   const flowSteps =
@@ -296,11 +327,22 @@ export function CreateAppointmentModal({
     setIsSaving(true);
     try {
       const { duration, scheduledStart, scheduledEnd } = resolveScheduledRange();
-      const customerId = isBlockMode ? undefined : await customerFor();
+      const customerId = isBlockMode || waiting ? undefined : await customerFor();
       const isSeries = !isBlockMode && repeatSeries;
 
       const res = await createMutation.mutateAsync(
-        isSeries
+        waiting
+          ? {
+              path: `/waitlist/${waiting.id}/book`,
+              body: {
+                scheduledStart: scheduledStart.toISOString(),
+                scheduledEnd: scheduledEnd.toISOString(),
+                ...(staffId ? { staffId } : {}),
+                ...(resourceId ? { resourceId } : {}),
+                notes: notes || undefined,
+              },
+            }
+          : isSeries
           ? {
               path: '/appointment-series',
               body: {
@@ -343,6 +385,36 @@ export function CreateAppointmentModal({
       queryClient.invalidateQueries({ queryKey: ['slots'] });
       dropChosenSlot();
       toast.error(isBlockMode ? 'This time was not blocked' : 'The appointment was not booked', {
+        description: err instanceof Error && err.message ? err.message : 'Please try again.',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const putOnWaitlist = async () => {
+    setIsSaving(true);
+    try {
+      await fetchApi('/waitlist', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId: await customerFor(),
+          serviceId,
+          locationId,
+          ...(staffId ? { staffId } : {}),
+          // The day they asked for, so a cancellation then is offered to them.
+          windowStart: branchInstant(scheduledDate, '00:00', tz).toISOString(),
+          windowEnd: branchInstant(format(addDays(parseISO(scheduledDate), 1), 'yyyy-MM-dd'), '00:00', tz).toISOString(),
+          notes: notes.trim() || undefined,
+        }),
+      });
+      toast.success(`${name.trim()} is on the waitlist`, {
+        description: 'Open the waitlist on the Schedule to give them a time.',
+      });
+      refreshCalendar();
+      handleClose();
+    } catch (err: unknown) {
+      toast.error('Not added to the waitlist', {
         description: err instanceof Error && err.message ? err.message : 'Please try again.',
       });
     } finally {
@@ -415,10 +487,14 @@ export function CreateAppointmentModal({
       <DialogHeader onClose={handleClose}>
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <DialogTitle>New Appointment</DialogTitle>
-            <DialogDescription>Schedule a booking or block time on the calendar.</DialogDescription>
+            <DialogTitle>{waiting ? `Book ${waiting.name}` : 'New Appointment'}</DialogTitle>
+            <DialogDescription>
+              {waiting
+                ? `From the waitlist. Asked for ${waitingFor(waiting, tz)}.`
+                : 'Schedule a booking or block time on the calendar.'}
+            </DialogDescription>
           </div>
-          <Button
+          {!waiting && (<Button
             type="button"
             size="sm"
             variant="outline"
@@ -428,13 +504,13 @@ export function CreateAppointmentModal({
             }}
           >
             <QrCode className="size-3.5" /> Scan QR
-          </Button>
+          </Button>)}
         </div>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <DialogBody className="space-y-4">
-          <Tabs
+          {!waiting && (<Tabs
             variant="pills"
             aria-label="Booking type"
             value={isBlockMode ? 'block' : 'appointment'}
@@ -443,9 +519,9 @@ export function CreateAppointmentModal({
               { id: 'appointment', label: 'Appointment' },
               { id: 'block', label: 'Block Time' },
             ]}
-          />
+          />)}
 
-          {!isBlockMode && (
+          {!isBlockMode && !waiting && (
             <div className="space-y-3.5">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <Field label="Name" required>
@@ -517,6 +593,7 @@ export function CreateAppointmentModal({
                 }}
                 className={cn(fieldBase, 'h-9 cursor-pointer')}
                 required
+                disabled={!!waiting}
               >
                 <option value="">Select a location</option>
                 {locations.map((l: AnyFixMe) => (
@@ -537,7 +614,7 @@ export function CreateAppointmentModal({
                 }}
                 className={cn(fieldBase, 'h-9 cursor-pointer')}
                 required
-                disabled={!locationId}
+                disabled={!locationId || !!waiting}
               >
                 <option value="">Select a service</option>
                 {services
@@ -613,7 +690,7 @@ export function CreateAppointmentModal({
               </div>
           )}
 
-          {lines.length > 1 && (
+          {lines.length > 1 && !waiting && (
             <Field label="Line">
               <select
                 value={queueId}
@@ -645,13 +722,14 @@ export function CreateAppointmentModal({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-on-surface">
-                  Time <span className="text-danger">*</span>
+                <label className="text-sm font-medium text-on-surface">
+                  Time<span className="ml-0.5 text-danger">*</span>
                 </label>
                 <Button
                   type="button"
                   variant="link"
                   size="xs"
+                  className="h-5 px-0"
                   onClick={() => {
                     setIsCustomTime(!isCustomTime);
                     setScheduledTime('');
@@ -673,6 +751,18 @@ export function CreateAppointmentModal({
                         ? slotsError.message
                         : `No free times${staffId ? ` for ${people.find((s) => s.id === staffId)?.name ?? 'this person'}` : ''} on this day.`}{' '}
                       Pick another day, or enter a custom time.
+                      {!slotsError && !waiting && !isBlockMode && name.trim() && locationId && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          className="mt-1 block px-0"
+                          disabled={isSaving}
+                          onClick={putOnWaitlist}
+                        >
+                          Put {name.trim()} on the waitlist
+                        </Button>
+                      )}
                     </p>
                   ) : (
                     availableSlots.map(({ time: slot }) => (
@@ -703,7 +793,7 @@ export function CreateAppointmentModal({
             </div>
           </div>
 
-          {!isBlockMode && (
+          {!isBlockMode && !waiting && (
             <div className="space-y-3 rounded-xl border border-border bg-surface-container-low p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2 text-xs font-semibold text-on-surface">
@@ -859,7 +949,9 @@ export function CreateAppointmentModal({
           >
             {isSaving
               ? 'Saving...'
-              : isBlockMode
+              : waiting
+                ? 'Book this time'
+                : isBlockMode
                 ? 'Block this time'
                 : repeatSeries
                   ? `Create ${seriesOccurrences} Appointments`

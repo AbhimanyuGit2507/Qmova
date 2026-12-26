@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { capacityUsed, csvCell, matchesStatus, scheduleDayStats } from '../../src/lib/schedule-stats';
-import { bookedText, bookingWarnings, viewRange, stepDate } from '../../src/lib/booking-time';
-import { mergeWorkingRangesForLocations } from '../../src/components/calendar/calendar-logic';
+import { awayText, bookedText, bookingWarnings, viewRange, stepDate } from '../../src/lib/booking-time';
+import { bothRanges, mergeWorkingRangesForLocations, personRangesForDay } from '../../src/components/calendar/calendar-logic';
 
 const JHB = 'Africa/Johannesburg';
 const nineToFive = {
@@ -86,4 +86,38 @@ test('an exported cell is quoted and cannot start a formula', () => {
   expect(csvCell('Say "hi"')).toBe('"Say ""hi"""');
   expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
   expect(csvCell('+27821110000')).toBe('"+27821110000"');
+});
+
+test.describe('when a provider works', () => {
+  const morning = [{ start: '08:00', end: '12:00' }];
+  const doctor = {
+    name: 'Dr Zungu',
+    weeklySchedule: { ...nineToFive, wednesday: morning, thursday: [{ start: '09:00', end: '12:00' }, { start: '13:00', end: '17:00' }] },
+    exceptionDates: ['2027-01-04'],
+  };
+
+  test('their own hours, a day off, and nothing when no hours were set', () => {
+    expect(personRangesForDay(doctor, 3, '2026-12-30')).toEqual([[480, 720]]);
+    expect(personRangesForDay(doctor, 1, '2027-01-04')).toEqual([]);
+    expect(personRangesForDay(doctor, 6, '2027-01-02')).toEqual([]);
+    expect(personRangesForDay({ weeklySchedule: null }, 1, '2026-12-28')).toBeNull();
+    expect(personRangesForDay({ weeklySchedule: null, exceptionDates: ['2026-12-28'] }, 1, '2026-12-28')).toEqual([]);
+  });
+  test('only the time both the branch and the person are there counts', () => {
+    expect(bothRanges([[540, 1020]], [[480, 720]])).toEqual([[540, 720]]);
+    expect(bothRanges([[540, 1020]], [[480, 600], [900, 1100]])).toEqual([[540, 600], [900, 1020]]);
+    expect(bothRanges(null, [[480, 720]])).toEqual([[480, 720]]);
+    expect(bothRanges([[540, 1020]], null)).toEqual([[540, 1020]]);
+    expect(bothRanges(null, null)).toBeNull();
+    expect(bothRanges([], [[480, 720]])).toEqual([]);
+  });
+  test('the form says why they are not there', () => {
+    const wall = (d: number, h: number, m = 0, month = 11) => new Date(month === 11 ? 2026 : 2027, month, d, h, m);
+    expect(awayText(doctor, wall(30, 11), 60)).toBeNull();
+    expect(awayText(doctor, wall(30, 11, 30), 60)).toBe('Dr Zungu works 08:00 to 12:00 on Wednesdays.');
+    expect(awayText(doctor, wall(31, 12), 30)).toBe('Dr Zungu works 09:00 to 12:00 and 13:00 to 17:00 on Thursdays.');
+    expect(awayText(doctor, wall(4, 10, 0, 0), 30)).toBe('Dr Zungu is off on Monday 4 January.');
+    const both = bookingWarnings({ start: new Date('2027-01-04T18:00:00+02:00'), minutes: 30, branch, person: doctor, now: new Date('2026-12-26') });
+    expect(both).toHaveLength(2);
+  });
 });

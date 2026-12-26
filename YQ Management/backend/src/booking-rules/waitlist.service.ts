@@ -4,12 +4,19 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, VisitSource } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppointmentService } from '../appointment/appointment.service';
 import type { CreateAppointmentDto } from '../appointment/dto/create-appointment.dto';
 import { assertTenantOwns } from '../common/tenant-ownership';
+import { RealtimeBus } from '../events/realtime.bus';
+import {
+  assertLocationAllowed,
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { WaitlistOfferService } from './waitlist-offer.service';
 
 const entrySelect = {
@@ -36,6 +43,8 @@ export interface CreateEntryInput {
   notes?: string;
 }
 
+type Viewer = BranchScopedUser & { tenantId: string };
+
 @Injectable()
 export class WaitlistService {
   private readonly logger = new Logger(WaitlistService.name);
@@ -44,7 +53,35 @@ export class WaitlistService {
     private readonly prisma: PrismaService,
     private readonly appointments: AppointmentService,
     private readonly offers: WaitlistOfferService,
+    @Optional() private readonly realtime?: RealtimeBus,
   ) {}
+
+  /** Other open Schedule pages show the same list. */
+  private changed(tenantId: string, locationId?: string | null) {
+    this.realtime?.broadcastTenantUpdate(tenantId, 'WAITLIST_UPDATED', {
+      locationId,
+    });
+  }
+
+  /** Refuses an entry or offer of a branch this person does not work at. */
+  async assertAllowed(
+    user: Viewer,
+    of: { entryId: string } | { offerId: string },
+  ): Promise<void> {
+    const select = { locationId: true } as const;
+    const found =
+      'entryId' in of
+        ? await this.prisma.waitlistEntry.findFirst({
+            where: { id: of.entryId, tenantId: user.tenantId },
+            select,
+          })
+        : await this.prisma.waitlistOffer.findFirst({
+            where: { id: of.offerId, tenantId: user.tenantId },
+            select,
+          });
+    if (!found) throw new NotFoundException('Waitlist entry not found');
+    assertLocationAllowed(user, found.locationId);
+  }
 
   async createEntry(
     tenantId: string,
@@ -54,10 +91,12 @@ export class WaitlistService {
     const windowStart = input.windowStart ? new Date(input.windowStart) : null;
     const windowEnd = input.windowEnd ? new Date(input.windowEnd) : null;
     if (windowStart && windowEnd && windowEnd <= windowStart) {
-      throw new BadRequestException('windowEnd must be after windowStart');
+      throw new BadRequestException(
+        'The last day must not be before the first.',
+      );
     }
     if (windowEnd && windowEnd.getTime() <= Date.now()) {
-      throw new BadRequestException('The preferred window is already over');
+      throw new BadRequestException('Those days have already passed.');
     }
     await assertTenantOwns(this.prisma, tenantId, {
       customerId: input.customerId,
@@ -82,7 +121,7 @@ export class WaitlistService {
       );
     }
 
-    return this.prisma.waitlistEntry.create({
+    const entry = await this.prisma.waitlistEntry.create({
       data: {
         tenantId,
         serviceId: input.serviceId,
@@ -96,27 +135,109 @@ export class WaitlistService {
       },
       select: entrySelect,
     });
+    this.changed(tenantId, input.locationId);
+    return entry;
   }
 
-  list(
-    tenantId: string,
+  async list(
+    user: Viewer,
     filter: {
       status?: 'WAITING' | 'OFFERED' | 'BOOKED' | 'CANCELLED' | 'EXPIRED';
       serviceId?: string;
       locationId?: string;
     } = {},
   ) {
-    return this.prisma.waitlistEntry.findMany({
-      where: {
+    const { tenantId } = user;
+    const entries = await this.prisma.waitlistEntry.findMany({
+      where: scopeWhere(user, {
         tenantId,
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.serviceId ? { serviceId: filter.serviceId } : {}),
         ...(filter.locationId ? { locationId: filter.locationId } : {}),
-      },
+      }),
       select: entrySelect,
       orderBy: { createdAt: 'asc' },
       take: 500,
     });
+    if (!entries.length) return [];
+    const customers = await this.prisma.customer.findMany({
+      where: {
+        tenantId,
+        id: { in: [...new Set(entries.map((e) => e.customerId))] },
+      },
+      select: { id: true, name: true, phone: true },
+    });
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    return entries.map((e) => ({
+      ...e,
+      customer: byId.get(e.customerId) ?? null,
+    }));
+  }
+
+  /**
+   * Staff give a waiting customer a time they picked on the calendar. The
+   * entry is claimed first, so two people cannot book the same customer, and
+   * goes back on the list if the time turns out to be taken.
+   */
+  async book(
+    user: Viewer,
+    entryId: string,
+    slot: {
+      scheduledStart: string;
+      scheduledEnd: string;
+      staffId?: string;
+      resourceId?: string;
+      notes?: string;
+    },
+  ) {
+    const { tenantId } = user;
+    const entry = await this.prisma.waitlistEntry.findFirst({
+      where: { id: entryId, tenantId },
+      select: entrySelect,
+    });
+    if (!entry) throw new NotFoundException('Waitlist entry not found');
+    assertLocationAllowed(user, entry.locationId);
+
+    const claimed = await this.prisma.waitlistEntry.updateMany({
+      where: { id: entryId, tenantId, status: { in: ['WAITING', 'OFFERED'] } },
+      data: { status: 'BOOKED' },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException(
+        'This customer has already been booked or taken off the waitlist.',
+      );
+    }
+
+    let appointment: Awaited<ReturnType<AppointmentService['create']>>;
+    try {
+      appointment = await this.appointments.create({
+        tenantId,
+        customerId: entry.customerId,
+        locationId: entry.locationId,
+        serviceId: entry.serviceId,
+        staffId: slot.staffId,
+        resourceId: slot.resourceId,
+        scheduledStart: new Date(slot.scheduledStart),
+        scheduledEnd: new Date(slot.scheduledEnd),
+        bookingSource: VisitSource.APPOINTMENT,
+        status: 'CONFIRMED',
+        customerNotes: slot.notes,
+      });
+    } catch (e) {
+      await this.prisma.waitlistEntry.updateMany({
+        where: { id: entryId, tenantId, status: 'BOOKED' },
+        data: { status: entry.status },
+      });
+      throw e;
+    }
+
+    await this.offers.cancelOffersForEntry(tenantId, entryId);
+    await this.prisma.waitlistEntry.updateMany({
+      where: { id: entryId, tenantId },
+      data: { bookedAppointmentId: appointment.id },
+    });
+    this.changed(tenantId, entry.locationId);
+    return appointment;
   }
 
   /** Withdraws a customer from the waitlist and cancels any open offer. */
@@ -134,16 +255,17 @@ export class WaitlistService {
       throw new ConflictException('This waitlist entry is already closed');
     }
     await this.offers.cancelOffersForEntry(tenantId, entryId);
+    this.changed(tenantId);
   }
 
   listOffers(
-    tenantId: string,
+    user: Viewer,
     filter: {
       status?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED';
       entryId?: string;
     } = {},
   ) {
-    return this.offers.list(tenantId, filter);
+    return this.offers.list(user.tenantId, filter, user);
   }
 
   declineOffer(tenantId: string, offerId: string) {
@@ -233,6 +355,7 @@ export class WaitlistService {
       where: { id: offer.entryId, tenantId },
       data: { status: 'BOOKED', bookedAppointmentId: appointmentId },
     });
+    this.changed(tenantId, offer.locationId);
     return { offerId, appointmentId };
   }
 }

@@ -37,7 +37,7 @@ export function closedDates(service: HoursSource): string[] {
   );
 }
 
-const datesIn = (saved: unknown): string[] =>
+export const datesIn = (saved: unknown): string[] =>
   Array.isArray(saved)
     ? saved.flatMap((d: string | { date?: string } | null) =>
         typeof d === 'string' ? [d] : d?.date ? [d.date] : [],

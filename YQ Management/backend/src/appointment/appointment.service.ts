@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   forwardRef,
@@ -14,6 +15,7 @@ import {
   APPOINTMENT_STATUSES_FREEING_SLOT,
   claimSlot,
 } from '../booking/slot-capacity';
+import { datesIn } from '../service/service-hours';
 import { findOrCreatePerson } from '../customer/same-person';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
@@ -24,6 +26,7 @@ import { BOOKING_TX } from '../common/tx-options';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { BookingVisitService, UPCOMING_VISIT } from './booking-visit.service';
 import {
+  assertLocationAllowed,
   type BranchScopedUser,
   scopeWhere,
 } from '../membership/branch-scope.util';
@@ -657,6 +660,18 @@ export class AppointmentService {
     return updated;
   }
 
+  /** Time the desk blocked on the calendar. A booking is refused. */
+  async removeBlockedTime(
+    id: string,
+    user: BranchScopedUser & { tenantId: string },
+  ) {
+    const blocked = await this.findOne(id, user.tenantId);
+    assertLocationAllowed(user, blocked.locationId);
+    if (blocked.status !== 'BLOCKED')
+      throw new ForbiddenException('This is a booking, not blocked time.');
+    return this.remove(id, user.tenantId);
+  }
+
   async remove(id: string, tenantId: string) {
     const appointment = await this.findOne(id, tenantId);
 
@@ -800,6 +815,8 @@ export class AppointmentService {
           color: true,
           locationId: true,
           services: { select: { id: true } },
+          weeklySchedule: true,
+          exceptionDates: true,
         },
         orderBy: { name: 'asc' },
       }),
@@ -858,7 +875,11 @@ export class AppointmentService {
       services,
       serviceStats,
       blockOffs,
-      staff,
+      // The calendar needs the days someone is away, not why.
+      staff: staff.map(({ exceptionDates, ...person }) => ({
+        ...person,
+        exceptionDates: datesIn(exceptionDates),
+      })),
       resources,
     };
   }
