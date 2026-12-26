@@ -100,7 +100,7 @@ describe('a rule nobody has set', () => {
     const { values } = await tools.getSettingsValues('t1', {
       keys: [key],
       locationId: 'l1',
-    } as any);
+    });
     return (values[0] as { currentValue: unknown }).currentValue;
   };
 
