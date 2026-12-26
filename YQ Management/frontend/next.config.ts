@@ -15,6 +15,9 @@ const withPWA = withPWAInit({
   // The default reloads the page when the connection returns, which would drop unsaved text and unsent work.
   reloadOnOnline: false,
   extendDefaultRuntimeCaching: true,
+  // Films stream when someone watches them. Kept with the offline files, every
+  // visitor downloaded every copy of every film.
+  publicExcludes: ['!noprecache/**/*', '!media/landing/*.{mp4,webm}'],
   workboxOptions: {
     // These replace the default rules of the same cache name, which would keep API
     // answers (customers, clinical notes) on the device after sign-out.
