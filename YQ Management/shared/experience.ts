@@ -22,13 +22,16 @@ export interface PortalTemplateSpec {
   previewCard: string;
 }
 
+/** The colour of a business that has not picked one: Qmova navy. */
+export const DEFAULT_PRIMARY = '#14245C';
+
 export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   {
     id: 'studio',
     name: 'Modern',
     tagline: 'Clean and simple',
     vibe: 'Salons, clinics, offices & modern retail',
-    defaultColor: '#1571FF',
+    defaultColor: DEFAULT_PRIMARY,
     corners: 'rounded',
     motion: 'smooth',
     headingFont: 'sans',
@@ -327,7 +330,7 @@ export function formatDistanceKm(km: number): string {
 
 /** Returns accessible foreground ('#FFFFFF' or '#0F172A') with maximum WCAG 2.1 contrast for any hex brand color. */
 export function getContrastForeground(hexColor?: string | null): string {
-  const raw = (hexColor || '#1571FF').replace('#', '').trim();
+  const raw = (hexColor || DEFAULT_PRIMARY).replace('#', '').trim();
   const full =
     raw.length === 3
       ? raw

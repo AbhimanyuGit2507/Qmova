@@ -381,7 +381,7 @@ export const COPILOT_SETTINGS_REGISTRY: readonly CopilotSettingSpec[] = [
     key: 'experience.branding.primaryColor',
     title: 'Brand primary color',
     group: 'Customer Experience',
-    description: 'Hex color (e.g. #1571FF) for customer booking buttons and highlights.',
+    description: 'Hex color (e.g. #0F766E) for customer booking buttons and highlights.',
     synonyms: ['brand color', 'theme color', 'accent hex'],
     scope: 'tenant',
     storagePath: 'branding.primaryColor',
@@ -1072,7 +1072,7 @@ export function validateSettingValue(
     case 'color': {
       const s = String(raw ?? '').trim();
       if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s)) {
-        return { ok: false, error: `${spec.title} must be a hex color like #1571FF.` };
+        return { ok: false, error: `${spec.title} must be a hex color like #0F766E.` };
       }
       return { ok: true, value: s.toUpperCase() };
     }

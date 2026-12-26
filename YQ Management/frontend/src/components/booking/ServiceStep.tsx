@@ -17,7 +17,6 @@ interface ServiceStepProps {
   toggleService: (serviceId: string) => void;
   onNext: (e: React.FormEvent) => void;
   errorMsg: string;
-  primaryColor: string;
   onViewTickets?: () => void;
 }
 
@@ -30,7 +29,6 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
   toggleService,
   onNext,
   errorMsg,
-  primaryColor,
   onViewTickets,
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -182,7 +180,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                   type="checkbox"
                   checked={selectedServiceIds.includes(service.id)}
                   onChange={() => toggleService(service.id)}
-                  accentColor={primaryColor}
+                  accentColor="var(--brand)"
                   className="min-h-[68px]"
                 >
                   <div className="flex items-start justify-between gap-3">

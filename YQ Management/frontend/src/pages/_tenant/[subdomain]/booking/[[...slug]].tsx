@@ -1273,7 +1273,6 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               toggleService={toggleService}
               onNext={handleNextStep1}
               errorMsg={errorMsg}
-              primaryColor={primaryColor}
               onViewTickets={() => {
                 router.push(
                   {

@@ -1,5 +1,5 @@
 import ical, { ICalCalendarMethod } from 'ical-generator';
-import { customerMessage } from '@yq/shared';
+import { customerMessage, DEFAULT_PRIMARY } from '@yq/shared';
 import { systemEmail } from '../../config/public-identity';
 import { branchMoment } from '../../utils/branch-time';
 import { createBrandEmailLayout, emailText } from '../email-layout';
@@ -12,7 +12,7 @@ import type {
 } from './template-types';
 
 /** Message text as HTML: *bold*, new lines and links are kept. */
-export const textToHtml = (text: string, linkColor = '#1d4ed8'): string =>
+export const textToHtml = (text: string, linkColor = DEFAULT_PRIMARY): string =>
   escapeHtml(text)
     .replace(/\*(\S(?:.*?\S)?)\*/g, '<strong>$1</strong>')
     .replace(
@@ -31,7 +31,7 @@ const card = (rows: Row[]): string => {
     const line = i ? 'border-top: 1px solid #e2e8f0; ' : '';
     return `<tr>
   <td class="subdued-text border-line" style="${line}padding: 10px 12px 10px 0; vertical-align: top; width: 90px; font-size: 14px; line-height: 1.6; color: #64748b;">${label}</td>
-  <td class="heading-text border-line" style="${line}padding: 10px 0; vertical-align: top; font-size: 15px; line-height: 1.5; font-weight: 600; color: #0f172a;">${escapeHtml(value).replace(/\n/g, '<br/>')}</td>
+  <td class="heading-text border-line" style="${line}padding: 10px 0; vertical-align: top; font-size: 15px; line-height: 1.5; font-weight: 600; color: #0E1733;">${escapeHtml(value).replace(/\n/g, '<br/>')}</td>
 </tr>`;
   });
   return `<table class="card-box" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 20px 0; padding: 6px 18px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #f8fafc;">${cells.join('')}</table>`;
@@ -39,7 +39,7 @@ const card = (rows: Row[]): string => {
 
 const ticketBox = (ticket: string): string =>
   `<div class="card-box" style="margin: 20px 0; padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #f8fafc; text-align: center;">
-  <span class="heading-text" style="font-size: 36px; line-height: 1.2; font-weight: 700; color: #0f172a;">${escapeHtml(ticket)}</span>
+  <span class="heading-text" style="font-size: 36px; line-height: 1.2; font-weight: 700; color: #0E1733;">${escapeHtml(ticket)}</span>
 </div>`;
 
 const stars = (link: string): string => {

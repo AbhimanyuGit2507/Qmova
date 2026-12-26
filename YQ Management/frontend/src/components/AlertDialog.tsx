@@ -42,10 +42,10 @@ export default function AlertDialog({
               onConfirm();
               onClose();
             }}
-            className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors ${
+            className={`px-4 py-2 text-sm font-medium text-primary-foreground rounded-lg transition-colors ${
               variant === 'danger'
                 ? 'bg-red-600 hover:bg-red-500'
-                : 'bg-indigo-600 hover:bg-indigo-500'
+                : 'bg-primary hover:bg-primary/90'
             }`}
           >
             {confirmText}

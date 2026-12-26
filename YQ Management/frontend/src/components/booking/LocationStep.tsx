@@ -245,7 +245,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
                 name="location"
                 checked={selectedLocationId === loc.id}
                 onChange={() => setSelectedLocationId(loc.id)}
-                accentColor={primaryColor}
+                accentColor="var(--brand)"
                 className="min-h-[68px]"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">

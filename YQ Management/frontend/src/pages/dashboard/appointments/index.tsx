@@ -475,9 +475,9 @@ export default function AppointmentsPage() {
               ) : dayStats ? (
                 <div className="hidden flex-wrap items-center gap-1.5 md:flex">
                   {[
-                    { label: 'Booked', value: dayStats.booked, color: 'text-sky-600 dark:text-sky-400', Icon: Calendar },
-                    { label: 'Walk-ins', value: dayStats.walkins, color: 'text-emerald-600 dark:text-emerald-400', Icon: Users },
-                    { label: 'Active', value: dayStats.inProgress, color: 'text-amber-600 dark:text-amber-400', Icon: Zap },
+                    { label: 'Booked', value: dayStats.booked, color: 'text-info', Icon: Calendar },
+                    { label: 'Walk-ins', value: dayStats.walkins, color: 'text-success', Icon: Users },
+                    { label: 'Active', value: dayStats.inProgress, color: 'text-amber-600 dark:text-orange-400', Icon: Zap },
                     { label: 'Done', value: dayStats.completed, color: 'text-on-surface-variant', Icon: CheckCircle2 },
                   ].map((stat) => (
                     <span
@@ -570,7 +570,7 @@ export default function AppointmentsPage() {
                 <Clock className="size-3.5" />
                 <span className="hidden sm:inline">Waitlist</span>
                 {waitlistBadgeCount > 0 && (
-                  <span className="ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-xs font-semibold leading-none text-white tabular-nums">
+                  <span className="ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-xs font-semibold leading-none text-primary-foreground tabular-nums">
                     {waitlistBadgeCount}
                   </span>
                 )}
@@ -736,7 +736,7 @@ export default function AppointmentsPage() {
                         <div
                           className={cn(
                             'mb-1 flex size-6 items-center justify-center rounded-md text-xs font-semibold tabular-nums transition-colors',
-                            isT ? 'bg-primary text-white shadow-xs' : 'text-on-surface hover:bg-primary/10',
+                            isT ? 'bg-primary text-primary-foreground shadow-xs' : 'text-on-surface hover:bg-primary/10',
                           )}
                         >
                           {format(day, 'd')}

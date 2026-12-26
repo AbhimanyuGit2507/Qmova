@@ -4,24 +4,22 @@ import { Wordmark } from '@/components/brand/Wordmark';
 
 interface LogoProps {
   className?: string;
-  width?: number;
   height?: number;
   href?: string;
   forceTheme?: 'light' | 'dark';
 }
 
 const INK = {
-  light: 'text-[#0B0F14]',
+  light: 'text-navy-900',
   dark: 'text-white',
-  auto: 'text-[#0B0F14] dark:text-white',
+  auto: 'text-navy-900 dark:text-white',
 };
 
-/** The logo inside the product: brand blue, with letters that follow the theme. */
-export const Logo: React.FC<LogoProps> = ({ className = '', width = 151, height = 24, href = '/', forceTheme }) => {
-  const resolvedHeight = height || Math.round((width * 124) / 800);
+/** The logo inside the product, with letters that follow the theme. */
+export const Logo: React.FC<LogoProps> = ({ className = '', height = 30, href = '/', forceTheme }) => {
   const content = (
-    <span className={`relative flex items-center ${INK[forceTheme ?? 'auto']} ${className}`} style={{ height: resolvedHeight }}>
-      <Wordmark height={resolvedHeight} />
+    <span className={`relative flex items-center ${INK[forceTheme ?? 'auto']} ${className}`} style={{ height }}>
+      <Wordmark height={height} />
     </span>
   );
 

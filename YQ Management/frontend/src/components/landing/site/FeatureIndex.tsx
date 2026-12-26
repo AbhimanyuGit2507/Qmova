@@ -121,7 +121,7 @@ export default function FeatureIndex() {
               >
                 <span>{it.name}</span>
                 {it.plan && (
-                  <span className="shrink-0 mt-0.5 rounded-full bg-[var(--lamp-100)] px-2 py-0.5 text-[11.5px] font-semibold text-[#734700]">
+                  <span className="shrink-0 mt-0.5 rounded-full bg-[var(--signal-100)] px-2 py-0.5 text-[11.5px] font-semibold text-[#734700]">
                     {it.plan}
                   </span>
                 )}

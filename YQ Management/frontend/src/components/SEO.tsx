@@ -57,7 +57,7 @@ export default function SEO({
       "@id": `${baseUrl}/#organization`,
       "name": "Qmova",
       "url": baseUrl,
-      "logo": `${baseUrl}/qmova-dark-logo.png`,
+      "logo": `${baseUrl}/qmova-light-logo.png`,
       "sameAs": [
         "https://yqbuddy.com"
       ]
@@ -195,7 +195,7 @@ export default function SEO({
       />
 
       {/* Theme */}
-      <meta name="theme-color" content="#09090b" />
+      <meta name="theme-color" content="#0E1733" />
       <link rel="icon" href="/favicon.ico" />
       <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
       <link key="portal-manifest" rel="manifest" href="/api/manifest" />

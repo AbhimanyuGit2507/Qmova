@@ -20,9 +20,9 @@ export default function VersionHistory({ updates = [] }: VersionHistoryProps) {
       <div className="space-y-4 border-l border-[var(--moon-200)] ml-3">
         {list.map((update, idx) => (
           <div key={idx} className="relative pl-6">
-            <div className="absolute w-2.5 h-2.5 bg-[var(--marigold-500)] rounded-full left-[-5.5px] top-1.5" />
+            <div className="absolute w-2.5 h-2.5 bg-[var(--signal-500)] rounded-full left-[-5.5px] top-1.5" />
             <div className="flex items-center gap-3 mb-1">
-              <span className="font-mono text-xs font-semibold bg-[#FFF8E8] text-[#9A6000] border border-[#F5A623]/30 px-2 py-0.5 rounded-full">
+              <span className="font-mono text-xs font-semibold bg-[#FFF8DC] text-[#14245C] border border-[#FFC629]/30 px-2 py-0.5 rounded-full">
                 v{update.version}
               </span>
               <span className="text-xs text-[var(--ink-mute)]">{update.date}</span>

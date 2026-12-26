@@ -116,7 +116,7 @@ export default function LandingFooter() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 80, opacity: 0 }}
             transition={{ duration: 0.22, ease: LANDING_EASE }}
-            className="md:hidden fixed bottom-0 left-0 right-0 z-[55] py-3 px-4 bg-[rgba(243,246,248,0.94)] backdrop-blur-xl border-t border-[var(--moon-200)] shadow-[0_-8px_24px_rgba(10,30,43,0.12)]"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-[55] py-3 px-4 bg-[rgba(246,248,252,0.94)] backdrop-blur-xl border-t border-[var(--moon-200)] shadow-[0_-8px_24px_rgba(14,23,51,0.12)]"
           >
             <Link
               href="/register"

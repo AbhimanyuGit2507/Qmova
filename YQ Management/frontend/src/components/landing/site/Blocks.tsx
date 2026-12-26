@@ -132,7 +132,7 @@ export function FinalCta({
         <img src={still} alt="" loading="lazy" decoding="async" className="absolute inset-0 -z-10 w-full h-full object-cover opacity-55" />
       )}
       <span
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-[rgba(6,20,29,0.92)] via-[rgba(10,30,43,0.7)] to-[rgba(6,20,29,0.9)]"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-[rgba(9,14,32,0.92)] via-[rgba(14,23,51,0.7)] to-[rgba(9,14,32,0.9)]"
         aria-hidden="true"
       />
       <div className="qm-container text-center py-[clamp(96px,12vw,180px)]">
@@ -156,7 +156,7 @@ export function FinalCta({
 
 export function ProofStrip({ items }: { items: ProofStatSpec[] }) {
   return (
-    <section className="qh-proof bg-[#06141D] border-t border-white/10 text-white" aria-label="Published benchmarks">
+    <section className="qh-proof bg-[#090E20] border-t border-white/10 text-white" aria-label="Published benchmarks">
       <div className="h-5 md:h-6" aria-hidden="true" />
       <div className="qm-container">
         <ul className="grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-8">
@@ -195,7 +195,7 @@ function DeskCard({ desk, accent, icon }: { desk: DeskViewSpec; accent?: boolean
     <article
       className={`rounded-[24px] p-7 sm:p-9 flex flex-col ${
         accent
-          ? "bg-[var(--night-900)] text-white border border-white/12 shadow-[0_30px_60px_-34px_rgba(6,20,29,0.55)]"
+          ? "bg-[var(--night-900)] text-white border border-white/12 shadow-[0_30px_60px_-34px_rgba(9,14,32,0.55)]"
           : "qi-card qi-card-accent"
       }`}
     >
@@ -321,7 +321,7 @@ export function LegacyVsQmova({ spec }: { spec: LegacyComparisonSpec }) {
               ))}
             </ul>
           </div>
-          <div className="rounded-[22px] bg-[var(--night-900)] text-white border border-white/12 p-7 sm:p-8 shadow-[0_28px_56px_-32px_rgba(6,20,29,0.5)]">
+          <div className="rounded-[22px] bg-[var(--night-900)] text-white border border-white/12 p-7 sm:p-8 shadow-[0_28px_56px_-32px_rgba(9,14,32,0.5)]">
             <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] qi-accent">With Qmova</p>
             <ul className="mt-6 grid gap-4">
               {spec.qmovaPoints.map((pt) => (

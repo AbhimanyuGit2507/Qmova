@@ -102,7 +102,7 @@ export function FilmToggle({
       type="button"
       onClick={onToggle}
       aria-label={playing ? "Pause background film" : "Play background film"}
-      className={`absolute grid place-items-center w-11 h-11 rounded-full border border-white/30 bg-[rgba(10,30,43,0.45)] text-white/85 backdrop-blur-md hover:bg-[rgba(10,30,43,0.7)] hover:text-white transition-colors cursor-pointer ${className}`}
+      className={`absolute grid place-items-center w-11 h-11 rounded-full border border-white/30 bg-[rgba(14,23,51,0.45)] text-white/85 backdrop-blur-md hover:bg-[rgba(14,23,51,0.7)] hover:text-white transition-colors cursor-pointer ${className}`}
     >
       {playing ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
     </button>

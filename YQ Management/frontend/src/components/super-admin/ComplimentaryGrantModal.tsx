@@ -192,7 +192,7 @@ export function ComplimentaryGrantModal({
                       </p>
                     </div>
                     {active && !blocked && (
-                      <span className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-white">
+                      <span className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
                         <Check className="size-3" />
                       </span>
                     )}

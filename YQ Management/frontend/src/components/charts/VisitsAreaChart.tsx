@@ -38,7 +38,7 @@ function CustomTooltip({ active, payload, label, hasScheduled }: AnyFixMe) {
         <p className="text-zinc-400 font-semibold border-b border-zinc-800 pb-1">{label}</p>
         <div className="flex items-center justify-between gap-3 text-white">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#1571ff]" />
+            <span className="w-2 h-2 rounded-full bg-navy-200" />
             <span>Actual Visits:</span>
           </span>
           <span className="font-mono font-bold text-sm">{actual}</span>
@@ -66,7 +66,7 @@ export function VisitsAreaChart({ data }: VisitsAreaChartProps) {
       {hasScheduled && (
         <div className="flex items-center justify-end gap-4 mb-2 text-xs">
           <div className="flex items-center gap-1.5 text-on-surface dark:text-zinc-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#1571ff]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-chart-1" />
             <span className="font-medium">Actual Visits (Arrived / Served)</span>
           </div>
           <div className="flex items-center gap-1.5 text-purple-600 dark:text-purple-400">
@@ -80,8 +80,8 @@ export function VisitsAreaChart({ data }: VisitsAreaChartProps) {
           <AreaChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
             <defs>
               <linearGradient id="colorVisits" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#1571ff" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="#1571ff" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.25} />
+                <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.0} />
               </linearGradient>
               <linearGradient id="colorScheduled" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.2} />
@@ -100,7 +100,7 @@ export function VisitsAreaChart({ data }: VisitsAreaChartProps) {
               type="monotone"
               dataKey="visits"
               name="Actual Visits"
-              stroke="#1571ff"
+              stroke="var(--chart-1)"
               strokeWidth={2.5}
               fill="url(#colorVisits)"
             />

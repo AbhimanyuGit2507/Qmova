@@ -89,16 +89,16 @@ export function StepPlan({
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
           Step 4 of 5
         </p>
         <h1
-          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
           style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
         >
           Start free, scale when ready
         </h1>
-        <p className="text-[14.5px] text-[#46596A]">
+        <p className="text-[14.5px] text-[#45506E]">
           Every workspace starts with a <strong>14-day free trial</strong> — no card needed today.
           {` Your setup so far: ${locationsCount} ${locationsCount === 1 ? 'branch' : 'branches'} and ${servicesCount} ${servicesCount === 1 ? 'service' : 'services'}.`}
         </p>
@@ -110,22 +110,22 @@ export function StepPlan({
         onClick={() => onSelectPlanKey(null)}
         className={`flex cursor-pointer items-start justify-between gap-4 rounded-2xl border p-5 text-left transition-all ${
           selectedPlanKey === null
-            ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-            : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+            ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+            : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
         }`}
       >
         <div className="flex flex-col gap-1">
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#06141D] px-2.5 py-0.5 text-[11px] font-semibold text-[#F5A623]">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#090E20] px-2.5 py-0.5 text-[11px] font-semibold text-[#FFC629]">
             <Sparkles className="size-3" aria-hidden /> Recommended · 14 days free
           </span>
-          <p className="mt-1 text-[17px] font-bold text-[#0A1E2B]">Start with Free Trial</p>
-          <p className="text-[13.5px] text-[#46596A]">
+          <p className="mt-1 text-[17px] font-bold text-[#0E1733]">Start with Free Trial</p>
+          <p className="text-[13.5px] text-[#45506E]">
             Try the Service Desk, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
           </p>
         </div>
         <div className="text-right shrink-0">
-          <p className="text-xl font-bold text-[#0A1E2B]">Free</p>
-          <p className="text-[11.5px] text-[#6F8494]">No card today</p>
+          <p className="text-xl font-bold text-[#0E1733]">Free</p>
+          <p className="text-[11.5px] text-[#5F6B8C]">No card today</p>
         </div>
       </button>
 
@@ -137,7 +137,7 @@ export function StepPlan({
         </div>
       ) : plans.filter((p) => !p.isTrial).length > 0 ? (
         <div className="flex flex-col gap-2.5">
-          <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#6F8494]">
+          <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#5F6B8C]">
             Plans to grow into (optional bookmark)
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -158,32 +158,32 @@ export function StepPlan({
                     onClick={() => onSelectPlanKey(active ? null : key)}
                     className={`flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all ${
                       active
-                        ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-                        : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                        ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                        : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[15px] font-bold text-[#0A1E2B]">{entry.plan.name}</span>
+                        <span className="text-[15px] font-bold text-[#0E1733]">{entry.plan.name}</span>
                         {entry.fits ? (
                           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 border border-emerald-200/80">
                             {isRec ? 'Best fit' : 'Fits setup'}
                           </span>
                         ) : (
-                          <span className="rounded-full bg-[#F3F6F8] px-2 py-0.5 text-[10.5px] font-medium text-[#6F8494]">
+                          <span className="rounded-full bg-[#F6F8FC] px-2 py-0.5 text-[10.5px] font-medium text-[#5F6B8C]">
                             {maxLocs ? `Up to ${maxLocs} branch${maxLocs === 1 ? '' : 'es'}` : 'Smaller tier'}
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-lg font-bold text-[#0A1E2B]">
+                      <p className="mt-1 text-lg font-bold text-[#0E1733]">
                         {formatPlanPrice(entry.plan.price, entry.plan.currency)}
-                        <span className="text-xs font-normal text-[#6F8494]"> / month</span>
+                        <span className="text-xs font-normal text-[#5F6B8C]"> / month</span>
                       </p>
                       {features.length > 0 && (
-                        <ul className="mt-2.5 space-y-1 text-xs text-[#46596A]">
+                        <ul className="mt-2.5 space-y-1 text-xs text-[#45506E]">
                           {features.map((f) => (
                             <li key={f} className="flex items-start gap-1.5">
-                              <Check className="mt-0.5 size-3 shrink-0 text-[#C97F06]" aria-hidden />
+                              <Check className="mt-0.5 size-3 shrink-0 text-[#14245C]" aria-hidden />
                               <span className="line-clamp-1">{f}</span>
                             </li>
                           ))}
@@ -191,7 +191,7 @@ export function StepPlan({
                       )}
                     </div>
                     {active && (
-                      <span className="text-[11.5px] font-semibold text-[#C97F06]">
+                      <span className="text-[11.5px] font-semibold text-[#14245C]">
                         Saved for after your trial &rarr;
                       </span>
                     )}
@@ -202,8 +202,8 @@ export function StepPlan({
         </div>
       ) : null}
 
-      <p className="flex items-center gap-2 text-[12.5px] text-[#6F8494]">
-        <ShieldCheck className="size-4 shrink-0 text-[#C97F06]" aria-hidden />
+      <p className="flex items-center gap-2 text-[12.5px] text-[#5F6B8C]">
+        <ShieldCheck className="size-4 shrink-0 text-[#14245C]" aria-hidden />
         No card charged today. Switch, upgrade, or cancel anytime from Billing.
       </p>
 

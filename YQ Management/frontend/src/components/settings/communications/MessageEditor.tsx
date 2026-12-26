@@ -14,6 +14,7 @@ import {
   type MessageWording,
 } from '@yq/shared';
 import { fetchApi } from '@/lib/api';
+import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import {
   Button,
   Dialog,
@@ -122,7 +123,7 @@ export function MessageEditor({
     stepName: 'Check-up',
     trackingUrl: 'https://…',
   };
-  const color = business.color || '#1571FF';
+  const color = business.color || DEFAULT_BRAND_COLOR;
   const title = fillMessage(channel === 'alert' ? shown.alertTitle : shown.emailSubject, facts);
   const body = fillMessage(
     channel === 'whatsapp' ? shown.whatsapp : withoutLink(channel === 'email' ? shown.emailBody : shown.alertBody),

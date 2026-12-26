@@ -79,7 +79,7 @@ export class ErrorBoundary extends Component<Props, State> {
               </p>
               <button
                 onClick={() => window.location.reload()}
-                className="w-full py-3 px-4 bg-primary text-white font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm"
+                className="w-full py-3 px-4 bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm"
               >
                 Reload Now
               </button>
@@ -102,12 +102,12 @@ export class ErrorBoundary extends Component<Props, State> {
         return (
           <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-50 dark:bg-zinc-950 p-6 text-center">
             <div className="max-w-md w-full bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-3xl p-8 shadow-2xl flex flex-col items-center space-y-4">
-              <div className="w-16 h-16 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center">
+              <div className="w-16 h-16 bg-amber-500/10 text-amber-600 dark:text-orange-400 rounded-2xl flex items-center justify-center">
                 <LifeBuoy className="w-8 h-8" />
               </div>
               
               <div className="space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-1 rounded-full border border-amber-200 dark:border-amber-900/40">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-orange-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-1 rounded-full border border-amber-200 dark:border-amber-900/40">
                   Customer Assistance
                 </span>
                 <h1 className="text-2xl font-black text-gray-900 dark:text-white tracking-tight">
@@ -121,7 +121,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <div className="w-full space-y-2 pt-2">
                 <button
                   onClick={this.handleReset}
-                  className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-2"
+                  className="w-full py-3 px-4 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Try Again</span>
@@ -169,7 +169,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <div className="w-full space-y-2">
               <button
                 onClick={this.handleReset}
-                className="w-full py-3 px-4 bg-primary text-white font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm flex items-center justify-center gap-2"
+                className="w-full py-3 px-4 bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm flex items-center justify-center gap-2"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Try Again</span>

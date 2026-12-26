@@ -27,7 +27,7 @@ export function WorkspaceLoader({
       )}
     >
       <div className="flex w-full max-w-[290px] flex-col items-center gap-4 rounded-2xl border border-border bg-card px-7 py-6 text-center shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none">
-        <Logo width={126} height={20} href="" />
+        <Logo height={30} href="" />
         <Spinner className="size-6 text-primary" label={label} />
         <p className="text-xs font-medium text-on-surface-variant">{label}</p>
       </div>

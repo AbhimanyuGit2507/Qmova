@@ -85,7 +85,7 @@ export class UpdateEmailSettingsDto {
 
   @Transform(emptyToNull)
   @ValidateIf((o: UpdateEmailSettingsDto) => filled(o, o.brandColor))
-  @Matches(/^#[0-9a-f]{6}$/i, { message: 'Choose a colour like #1571FF.' })
+  @Matches(/^#[0-9a-f]{6}$/i, { message: 'Choose a colour like #0F766E.' })
   brandColor?: string | null;
 
   @Transform(emptyToNull)

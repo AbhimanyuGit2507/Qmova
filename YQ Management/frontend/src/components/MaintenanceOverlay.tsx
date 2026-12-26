@@ -49,7 +49,7 @@ export function MaintenanceOverlay() {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="w-full py-3 px-4 bg-primary text-white font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm"
+              className="w-full py-3 px-4 bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 transition-colors shadow-sm"
             >
               Reload Page
             </button>

@@ -12,6 +12,9 @@ import { buildBrandTheme } from '@/lib/brand-theme';
 import { cn } from '@/lib/utils';
 import { BRAND_COLOR, type TabProps } from './form';
 
+/** Saved for businesses that never picked a colour, before Qmova turned navy. */
+const OLD_BRAND_COLOR = '#1571FF';
+
 const THEMES: { id: PortalThemeMode; label: ReactNode }[] = [
   { id: 'light', label: <><Sun className="size-3.5" /> Light</> },
   { id: 'dark', label: <><Moon className="size-3.5" /> Dark</> },
@@ -101,7 +104,7 @@ export function StylePicker({ form, setForm, tenant, showsQmova }: Omit<TabProps
         portal: { ...portal, templateId: next.id, cornerStyle: next.corners, motionStyle: next.motion },
       },
       // Keep a colour the owner chose; move along with a style's own colour.
-      ...(PORTAL_TEMPLATES.some((t) => t.defaultColor === color) || color === BRAND_COLOR
+      ...([BRAND_COLOR, OLD_BRAND_COLOR, ...PORTAL_TEMPLATES.map((t) => t.defaultColor)].includes(color)
         ? { branding: { ...form.branding, primaryColor: next.defaultColor } }
         : {}),
     });

@@ -106,7 +106,7 @@ export default function ChangelogPage() {
       {/* Night Hero */}
       <section className="qi-ground-night qi-grain relative pt-36 pb-16 px-6 border-b border-white/10">
         <div className="qm-container max-w-5xl relative z-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold uppercase tracking-[0.12em] bg-[var(--marigold-500)]/15 text-[var(--marigold-400)] border border-[var(--marigold-400)]/30 mb-5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold uppercase tracking-[0.12em] bg-[var(--signal-500)]/15 text-[var(--signal-400)] border border-[var(--signal-400)]/30 mb-5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden />
             Product updates
           </span>
@@ -114,7 +114,7 @@ export default function ChangelogPage() {
             className="text-5xl sm:text-6xl leading-[1.05] tracking-[-0.02em] text-white"
             style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
           >
-            Product <span className="italic text-[var(--marigold-400)]">changelog.</span>
+            Product <span className="italic text-[var(--signal-400)]">changelog.</span>
           </h1>
           <p className="mt-5 text-[16.5px] text-white/75 max-w-2xl leading-[1.65]">
             What has changed in queues, bookings, journeys, WhatsApp and payments.
@@ -131,7 +131,7 @@ export default function ChangelogPage() {
                   onClick={() => setSelectedTag(tag)}
                   className={`min-h-11 px-4 rounded-full text-[13.5px] font-semibold transition-all cursor-pointer border ${
                     active
-                      ? 'bg-[var(--marigold-500)] text-[var(--night-950)] border-[var(--marigold-500)]'
+                      ? 'bg-[var(--signal-500)] text-[var(--night-950)] border-[var(--signal-500)]'
                       : 'bg-white/5 text-white/75 border-white/15 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -149,14 +149,14 @@ export default function ChangelogPage() {
           <div className="space-y-8 relative before:absolute before:inset-0 before:left-3.5 before:w-px before:bg-[var(--moon-200)]">
             {filteredReleases.map((release) => (
               <article key={release.version} className="relative pl-11 group">
-                <div className="absolute left-0 top-1.5 w-7 h-7 rounded-full bg-white border-2 border-[var(--marigold-500)] flex items-center justify-center text-[#9A6000] shadow-xs">
+                <div className="absolute left-0 top-1.5 w-7 h-7 rounded-full bg-white border-2 border-[var(--signal-500)] flex items-center justify-center text-[#14245C] shadow-xs">
                   <GitCommit className="w-3.5 h-3.5" aria-hidden />
                 </div>
 
-                <div className="qi-card p-7 sm:p-8 transition-all hover:border-[var(--marigold-500)]/45">
+                <div className="qi-card p-7 sm:p-8 transition-all hover:border-[var(--signal-500)]/45">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <div className="flex items-center gap-3">
-                      <span className="font-mono text-[12px] font-bold px-2.5 py-1 rounded-full bg-[#FFF8E8] text-[#9A6000] border border-[#F5A623]/35">
+                      <span className="font-mono text-[12px] font-bold px-2.5 py-1 rounded-full bg-[#FFF8DC] text-[#14245C] border border-[#FFC629]/35">
                         {release.version}
                       </span>
                       <span className="text-[13px] text-[var(--ink-mute)] flex items-center gap-1.5">
@@ -192,7 +192,7 @@ export default function ChangelogPage() {
                     <ul className="space-y-2 text-[14px] text-[var(--ink-soft)]">
                       {release.highlights.map((item) => (
                         <li key={item} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-[#9A6000] shrink-0 mt-1" aria-hidden />
+                          <Check className="w-4 h-4 text-[#14245C] shrink-0 mt-1" aria-hidden />
                           <span>{item}</span>
                         </li>
                       ))}

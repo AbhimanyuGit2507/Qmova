@@ -26,7 +26,7 @@ export function AccessDeniedOverlay() {
             Go Back
           </button>
           
-          <Link href="/dashboard" className="flex-1 px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-medium transition-colors shadow-[0_0_15px_rgba(79,70,229,0.3)]">
+          <Link href="/dashboard" className="flex-1 px-5 py-3 bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl font-medium transition-colors shadow-sm">
             Dashboard
           </Link>
         </div>

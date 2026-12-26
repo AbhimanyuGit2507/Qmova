@@ -155,7 +155,7 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
             className={cn(
               'mt-5 rounded-2xl px-4 py-3 text-center text-body-md font-semibold border',
               data.state === 'CALLED'
-                ? 'bg-warning-soft text-warning border-warning/30'
+                ? 'bg-call text-call-foreground border-call'
                 : 'bg-success-soft text-success border-success/30',
             )}
           >

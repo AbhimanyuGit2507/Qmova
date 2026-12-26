@@ -16,9 +16,9 @@ export default function RelatedDocs({ docs }: RelatedDocsProps) {
           <Link
             key={idx}
             href={doc.href}
-            className="block p-4 rounded-xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[var(--marigold-500)]/55 transition-all"
+            className="block p-4 rounded-xl border border-[var(--moon-200)] bg-[var(--moon-50)] hover:bg-white hover:border-[var(--signal-500)]/55 transition-all"
           >
-            <div className="font-semibold text-[#9A6000] mb-1">{doc.title}</div>
+            <div className="font-semibold text-[#14245C] mb-1">{doc.title}</div>
             {doc.description && (
               <div className="text-sm text-[var(--ink-soft)]">{doc.description}</div>
             )}

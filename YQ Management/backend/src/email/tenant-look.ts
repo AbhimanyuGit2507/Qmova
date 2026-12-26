@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PRIMARY,
   getContrastForeground,
   planFeaturesOf,
   wantsNoBadge,
@@ -6,7 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import type { TenantBrandConfig } from './templates/template-types';
 
-export const DEFAULT_COLOR = '#1571FF';
+export const DEFAULT_COLOR = DEFAULT_PRIMARY;
 
 export interface TenantLook {
   /** Who customers see as the sender. */

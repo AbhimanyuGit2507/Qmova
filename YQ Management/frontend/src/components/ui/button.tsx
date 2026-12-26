@@ -14,13 +14,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 active:bg-primary/80',
+        // Signal yellow: only for calling someone, so it always means "your turn".
+        call: 'bg-call text-call-foreground shadow-xs hover:bg-call-hover',
         secondary: 'bg-surface-container text-on-surface hover:bg-surface-container-high',
         outline:
           'border-border bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container-low',
         ghost: 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container',
         destructive: 'bg-red-600 text-white shadow-xs hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500',
         'destructive-soft': 'bg-danger-soft text-danger hover:opacity-90',
-        success: 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500',
+        success: 'bg-emerald-700 text-white shadow-xs hover:bg-emerald-800',
         link: 'h-auto px-0 text-[var(--brand-ink,var(--primary))] underline-offset-4 hover:underline',
       },
       size: {

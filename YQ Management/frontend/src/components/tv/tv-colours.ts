@@ -1,4 +1,4 @@
-import { buildBrandTheme, ensureContrastAgainst, getContrastRatio } from '@/lib/brand-theme';
+import { buildBrandTheme, DEFAULT_BRAND_COLOR, ensureContrastAgainst, getContrastRatio, normalizeHexColor } from '@/lib/brand-theme';
 
 /** The three backgrounds under Settings, Lobby screen and voice. */
 export const TV_THEMES: Record<string, { bg: string; panel: string; line: string; text: string; muted: string }> = {
@@ -7,8 +7,12 @@ export const TV_THEMES: Record<string, { bg: string; panel: string; line: string
   daylight: { bg: '#FFFFFF', panel: '#F1F4F8', line: '#D5DBE4', text: '#111827', muted: '#4B5563' },
 };
 
-/** The business colour behind the number being called, made to stand out from the screen. */
+/**
+ * Behind the number being called: the business's own colour, made to stand out
+ * from the screen, or signal yellow when it has not picked one.
+ */
 export function callColours(brand: string | null | undefined, bg: string): { fill: string; text: string } {
+  if (normalizeHexColor(brand) === DEFAULT_BRAND_COLOR) return { fill: '#FFC629', text: '#0E1733' };
   const { brandSolid, brandFg } = buildBrandTheme(brand);
   if (getContrastRatio(brandSolid, bg) >= 2) return { fill: brandSolid, text: brandFg };
   const onDark = getContrastRatio('#FFFFFF', bg) > 4.5;

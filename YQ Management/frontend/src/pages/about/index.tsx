@@ -13,7 +13,7 @@ export default function AboutPage() {
       {/* Night Hero */}
       <section className="qi-ground-night qi-grain relative pt-36 pb-20 px-6 border-b border-white/10">
         <div className="qm-container max-w-4xl text-center relative z-10">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--signal-400)] mb-4">
             Our mission
           </p>
           <h1
@@ -31,7 +31,7 @@ export default function AboutPage() {
       {/* Story Section */}
       <section className="qi-ground-moon py-16 sm:py-20 px-4 sm:px-6">
         <div className="qm-container max-w-4xl">
-          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 sm:p-12 lg:p-16 shadow-[0_14px_40px_-28px_rgba(6,20,29,0.12)] qi-legal-prose max-w-none">
+          <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 sm:p-12 lg:p-16 shadow-[0_14px_40px_-28px_rgba(9,14,32,0.12)] qi-legal-prose max-w-none">
             <h2 style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>Our story</h2>
             <p>
               In many clinics, salons, banks and service centres the waiting room works the way it always has. You walk in, take a paper slip or write your name on a clipboard, and sit.
@@ -74,7 +74,7 @@ export default function AboutPage() {
               },
             ].map(({ icon: Icon, title, body }) => (
               <div key={title} className="qi-card p-7">
-                <div className="w-12 h-12 rounded-2xl bg-[#FFF8E8] border border-[#F5A623]/30 text-[#9A6000] flex items-center justify-center mb-5">
+                <div className="w-12 h-12 rounded-2xl bg-[#FFF8DC] border border-[#FFC629]/30 text-[#14245C] flex items-center justify-center mb-5">
                   <Icon className="size-5" aria-hidden />
                 </div>
                 <h3 className="text-[18px] font-bold text-[var(--ink)] mb-2">{title}</h3>

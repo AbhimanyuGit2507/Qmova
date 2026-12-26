@@ -135,12 +135,12 @@ export function StepBusiness({
   };
 
   const domainHint = form.companyName.trim() ? (
-    <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[11.5px] text-[#46596A]">
+    <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[11.5px] text-[#45506E]">
       <span className="truncate">
         {derivedSubdomain || 'your-business'}.{domainBase}
       </span>
       {subdomain.checking ? (
-        <span className="inline-flex shrink-0 items-center gap-1 text-[#6F8494]">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[#5F6B8C]">
           <Loader2 className="size-3 animate-spin" aria-hidden /> checking
         </span>
       ) : subdomain.error ? (
@@ -158,16 +158,16 @@ export function StepBusiness({
   return (
     <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
       <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
           {inviteMode ? 'Team Invitation' : 'Step 1 of 5'}
         </p>
         <h1
-          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
           style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
         >
           {inviteMode ? 'Join your team' : 'Tell us about your business'}
         </h1>
-        <p className="text-[14.5px] text-[#46596A]">
+        <p className="text-[14.5px] text-[#45506E]">
           {inviteMode
             ? `Confirm your details before joining ${inviteInfo?.workspaceName || 'the workspace'}.`
             : 'We tailor your branches, default services, and staff desks from these picks.'}
@@ -199,7 +199,7 @@ export function StepBusiness({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onb-phone" className="text-sm font-medium text-[#0A1E2B]">
+            <label htmlFor="onb-phone" className="text-sm font-medium text-[#0E1733]">
               Phone number
             </label>
             <div className="flex gap-2">
@@ -244,10 +244,10 @@ export function StepBusiness({
         <>
           <section className="flex flex-col gap-3" aria-labelledby="onb-industry-heading">
             <div>
-              <h2 id="onb-industry-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
+              <h2 id="onb-industry-heading" className="text-[15px] font-semibold text-[#0E1733]">
                 Industry
               </h2>
-              <p className="text-[13px] text-[#46596A]">
+              <p className="text-[13px] text-[#45506E]">
                 Pick the closest fit to unlock pre-built services, stages, and staff views.
               </p>
             </div>
@@ -293,12 +293,12 @@ export function StepBusiness({
                       onChange={() => pickIndustry(i.key)}
                       className={`items-center rounded-xl p-3 transition-all ${
                         active
-                          ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-                          : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                          ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                          : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                       }`}
                     >
-                      <span className="flex items-center gap-2 text-[13.5px] font-medium text-[#0A1E2B]">
-                        <Icon className={`size-4 shrink-0 ${active ? 'text-[#C97F06]' : 'text-[#6F8494]'}`} />
+                      <span className="flex items-center gap-2 text-[13.5px] font-medium text-[#0E1733]">
+                        <Icon className={`size-4 shrink-0 ${active ? 'text-[#14245C]' : 'text-[#5F6B8C]'}`} />
                         <span className="truncate">{String(i.name).split(' &')[0].split(' and')[0]}</span>
                       </span>
                     </ChoiceCard>
@@ -314,7 +314,7 @@ export function StepBusiness({
 
             {form.industryKey && form.industryKey !== 'other' && subTypes.length > 0 && (
               <fieldset className="mt-1 flex flex-col gap-2.5">
-                <legend className="mb-1 text-[14px] font-semibold text-[#0A1E2B]">
+                <legend className="mb-1 text-[14px] font-semibold text-[#0E1733]">
                   Which one is closest? <span className="text-destructive" aria-hidden>*</span>
                   <span className="sr-only">(required)</span>
                 </legend>
@@ -331,13 +331,13 @@ export function StepBusiness({
                         onChange={() => set({ subTypeKey: s.key })}
                         className={`rounded-xl p-3.5 transition-all ${
                           active
-                            ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-                            : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                            ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                            : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                         }`}
                       >
-                        <p className="text-sm font-semibold text-[#0A1E2B]">{s.name}</p>
+                        <p className="text-sm font-semibold text-[#0E1733]">{s.name}</p>
                         {s.description && (
-                          <p className="mt-0.5 line-clamp-2 text-xs text-[#46596A]">{s.description}</p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-[#45506E]">{s.description}</p>
                         )}
                       </ChoiceCard>
                     );
@@ -366,10 +366,10 @@ export function StepBusiness({
           {/* Branch count selector */}
           <section className="flex flex-col gap-2.5" aria-labelledby="onb-branches-heading">
             <div>
-              <h2 id="onb-branches-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
+              <h2 id="onb-branches-heading" className="text-[15px] font-semibold text-[#0E1733]">
                 How many branches or locations?
               </h2>
-              <p className="text-[13px] text-[#46596A]">
+              <p className="text-[13px] text-[#45506E]">
                 Helps us recommend the right plan. You can add or remove branches anytime.
               </p>
             </div>
@@ -391,12 +391,12 @@ export function StepBusiness({
                     onClick={() => set({ branchCount: opt.value })}
                     className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
                       selected
-                        ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-                        : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                        ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                        : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                     } disabled:opacity-60`}
                   >
-                    <p className="text-[13.5px] font-semibold text-[#0A1E2B]">{opt.label}</p>
-                    <p className="text-[11.5px] text-[#6F8494]">{opt.sub}</p>
+                    <p className="text-[13.5px] font-semibold text-[#0E1733]">{opt.label}</p>
+                    <p className="text-[11.5px] text-[#5F6B8C]">{opt.sub}</p>
                   </button>
                 );
               })}

@@ -501,7 +501,7 @@ export default function AdminLayout({
           </p>
           <Link
             href="/dashboard/settings/billing"
-            className="block w-full rounded-lg bg-primary py-1.5 text-center text-xs font-medium text-white hover:bg-sky-600 transition-colors"
+            className="block w-full rounded-lg bg-primary py-1.5 text-center text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             View plans
           </Link>
@@ -563,7 +563,7 @@ export default function AdminLayout({
             onClick={onCloseMobile}
             className="flex min-w-0 flex-col focus:outline-none"
           >
-            <Logo width={122} height={20} href="" />
+            <Logo height={28} href="" />
           </Link>
         )}
 

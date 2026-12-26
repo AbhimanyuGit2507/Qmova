@@ -53,7 +53,7 @@ export default function TableOfContents() {
               heading.level === 3 ? 'ml-2 text-xs' : 'text-[13px]'
             } ${
               activeId === heading.id
-                ? 'border-[#F5A623] text-[#9A6000] font-semibold'
+                ? 'border-[#FFC629] text-[#14245C] font-semibold'
                 : 'border-transparent text-[var(--ink-mute)] hover:text-[var(--ink)]'
             }`}
           >

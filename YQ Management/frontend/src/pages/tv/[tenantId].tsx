@@ -559,7 +559,7 @@ export default function TVDisplay() {
             <p className={css.message}>{tvDisplay.tickerMessage}</p>
             {showsQmova && (
               <span className={css.by}>
-                Runs on <Logo width={86} height={16} forceTheme={isDaylight ? 'light' : 'dark'} />
+                Runs on <Logo height={22} forceTheme={isDaylight ? 'light' : 'dark'} />
               </span>
             )}
           </footer>

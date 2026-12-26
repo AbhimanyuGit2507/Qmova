@@ -75,7 +75,7 @@ export function QueuePicture({ demo }: { demo: Demo }) {
             <p className="text-[16px] font-bold leading-tight">{demo.wait}</p>
           </div>
         </div>
-        <p className="mt-4 rounded-xl bg-[var(--lamp-100)] p-3 text-[12px] leading-[1.45] text-[var(--night-900)]">
+        <p className="mt-4 rounded-xl bg-[var(--signal-100)] p-3 text-[12px] leading-[1.45] text-[var(--night-900)]">
           We&rsquo;ll message you before your turn. Step out if you like.
         </p>
       </Phone>
@@ -86,7 +86,7 @@ export function QueuePicture({ demo }: { demo: Demo }) {
             <li
               key={row.id}
               className={`flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-lg ${
-                i === demo.rows.length - 1 ? "bg-[var(--lamp-100)]" : ""
+                i === demo.rows.length - 1 ? "bg-[var(--signal-100)]" : ""
               }`}
             >
               <span className="qh-ticket text-[13.5px] font-semibold whitespace-nowrap shrink-0">{row.id}</span>
@@ -95,7 +95,7 @@ export function QueuePicture({ demo }: { demo: Demo }) {
             </li>
           ))}
         </ul>
-        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[var(--night-900)] text-white text-[12.5px] font-semibold">
+        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[var(--signal-500)] text-[var(--night-950)] text-[12.5px] font-semibold">
           Call next
         </span>
       </Card>
@@ -136,7 +136,7 @@ export function CalendarPicture({ demo }: { demo: Demo }) {
             <span
               key={s}
               className={`rounded-lg py-2 text-center text-[12px] font-semibold ${
-                i === 4 ? "bg-[var(--marigold-500)] text-[var(--night-950)]" : i === 1 ? "bg-white text-[var(--ink-mute)] line-through" : "bg-white"
+                i === 4 ? "bg-[var(--signal-500)] text-[var(--night-950)]" : i === 1 ? "bg-white text-[var(--ink-mute)] line-through" : "bg-white"
               }`}
             >
               {s}
@@ -173,7 +173,7 @@ export function TrackerPicture({ demo, stages, current = 2 }: { demo: Demo; stag
                       done
                         ? "bg-[var(--night-900)] text-white"
                         : now
-                          ? "bg-[var(--marigold-500)] text-[var(--night-950)]"
+                          ? "bg-[var(--signal-500)] text-[var(--night-950)]"
                           : "bg-white border border-[var(--moon-200)]"
                     }`}
                   >
@@ -248,7 +248,7 @@ export function PaymentPicture({ demo }: { demo: Demo }) {
           <li key={t} className="flex items-center gap-3">
             <span
               className={`w-7 h-7 shrink-0 rounded-full grid place-items-center text-[11px] font-bold ${
-                i === 0 ? "bg-[var(--marigold-500)] text-[var(--night-950)]" : "bg-[var(--moon-50)] text-[var(--ink-soft)]"
+                i === 0 ? "bg-[var(--signal-500)] text-[var(--night-950)]" : "bg-[var(--moon-50)] text-[var(--ink-soft)]"
               }`}
             >
               {i + 1}
@@ -285,7 +285,7 @@ export function LobbyPicture({ demo, defaultMode = "ticket" }: { demo: Demo; def
   const name = mode === "full" ? demo.customer : mode === "initials" ? initials : null;
   return (
     <div className="w-full max-w-[560px] mx-auto">
-      <div className="rounded-[18px] border-[10px] border-[#111A22] bg-[var(--night-900)] text-white p-5 shadow-[0_30px_60px_-30px_rgba(3,12,18,0.8)]">
+      <div className="rounded-[18px] border-[10px] border-[#111A22] bg-[var(--night-900)] text-white p-5 shadow-[0_30px_60px_-30px_rgba(5,8,20,0.8)]">
         <div className="flex items-center justify-between text-[12px] text-[var(--sky-300)]">
           <span>{demo.business}</span>
           <span className="qh-ticket">10:42</span>
@@ -298,7 +298,7 @@ export function LobbyPicture({ demo, defaultMode = "ticket" }: { demo: Demo; def
               {name}
             </span>
           </span>
-          <span className="rounded-full bg-[var(--marigold-500)] text-[var(--night-950)] px-3 py-1.5 text-[14px] font-bold">
+          <span className="rounded-full bg-[var(--signal-500)] text-[var(--night-950)] px-3 py-1.5 text-[14px] font-bold">
             {demo.point}
           </span>
         </div>
@@ -349,7 +349,7 @@ export function DeskPicture({ demo }: { demo: Demo }) {
         <div className="mt-3 grid grid-cols-3 gap-2 text-[12px] font-semibold text-center">
           <span className="rounded-full bg-white/12 py-2">Call</span>
           <span className="rounded-full bg-white/12 py-2">Start</span>
-          <span className="rounded-full bg-[var(--marigold-500)] text-[var(--night-950)] py-2">Done</span>
+          <span className="rounded-full bg-[var(--signal-500)] text-[var(--night-950)] py-2">Done</span>
         </div>
       </div>
       <ul className="mt-2">
@@ -383,7 +383,7 @@ export function QrPicture({ demo }: { demo: Demo }) {
         <p className="mt-3 text-[14px] font-bold">Join the line</p>
         <div className="mt-3 rounded-xl bg-white p-3 text-[12px] text-[var(--ink-mute)]">Your name</div>
         <div className="mt-2 rounded-xl bg-white p-3 text-[12px] text-[var(--ink-mute)]">WhatsApp number</div>
-        <span className="mt-3 flex h-10 items-center justify-center rounded-full bg-[var(--marigold-500)] text-[var(--night-950)] text-[12.5px] font-bold">
+        <span className="mt-3 flex h-10 items-center justify-center rounded-full bg-[var(--signal-500)] text-[var(--night-950)] text-[12.5px] font-bold">
           Join, {demo.ahead} ahead
         </span>
       </Phone>
@@ -421,7 +421,7 @@ export function WristbandPicture({ demo }: { demo: Demo }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 rounded-xl bg-[var(--lamp-100)] p-3 text-[12px] text-[var(--night-900)]">
+      <p className="mt-3 rounded-xl bg-[var(--signal-100)] p-3 text-[12px] text-[var(--night-900)]">
         Scanned again at the gift table: &ldquo;Already collected at 20:14.&rdquo;
       </p>
     </Card>
@@ -443,7 +443,7 @@ export function ScannerPicture({ demo }: { demo: Demo }) {
           <p className="px-4 pt-4 text-[12px] text-white/75">{demo.staff}, scanning</p>
           <div className="relative mx-auto my-5 w-[136px] h-[136px] grid place-items-center">
             {["left-0 top-0 border-l-4 border-t-4", "right-0 top-0 border-r-4 border-t-4", "left-0 bottom-0 border-l-4 border-b-4", "right-0 bottom-0 border-r-4 border-b-4"].map((c) => (
-              <span key={c} className={`absolute w-7 h-7 border-[var(--marigold-500)] ${c}`} aria-hidden="true" />
+              <span key={c} className={`absolute w-7 h-7 border-[var(--signal-500)] ${c}`} aria-hidden="true" />
             ))}
             <span className="rounded-lg bg-white p-2 text-[#14181C]">
               <QrCode className="w-[84px] h-[84px]" strokeWidth={1.25} aria-hidden="true" />
@@ -489,7 +489,7 @@ export function JobCardPicture({ demo, stages }: { demo: Demo; stages: string[] 
       <ol className="mt-5 grid grid-cols-5 gap-1.5">
         {stages.slice(-5).map((s, i) => (
           <li key={s}>
-            <span className={`block h-1.5 rounded-full ${i < 4 ? "bg-[var(--night-900)]" : "bg-[var(--marigold-500)]"}`} />
+            <span className={`block h-1.5 rounded-full ${i < 4 ? "bg-[var(--night-900)]" : "bg-[var(--signal-500)]"}`} />
             <span className="block mt-1.5 text-[10.5px] leading-[1.25] text-[var(--ink-soft)]">{s}</span>
           </li>
         ))}
@@ -512,7 +512,7 @@ export function CounterPicture({ demo }: { demo: Demo }) {
         {demo.rows.slice(0, 4).map((r, i) => (
           <li
             key={r.id}
-            className={`flex items-center justify-between rounded-xl px-4 py-3 ${i === 0 ? "bg-[var(--marigold-500)] text-[var(--night-950)]" : "bg-white/8"}`}
+            className={`flex items-center justify-between rounded-xl px-4 py-3 ${i === 0 ? "bg-[var(--signal-500)] text-[var(--night-950)]" : "bg-white/8"}`}
           >
             <span className="qh-ticket text-[28px] font-semibold leading-none">{r.id}</span>
             <span className="text-[13px] font-semibold opacity-80">{r.who}</span>
@@ -565,7 +565,7 @@ export function SecurityPicture() {
   return (
     <Card className="w-full max-w-[480px] mx-auto">
       <div className="flex items-center gap-3">
-        <span className="w-12 h-12 rounded-2xl bg-[var(--night-900)] text-[var(--marigold-400)] grid place-items-center">
+        <span className="w-12 h-12 rounded-2xl bg-[var(--night-900)] text-[var(--signal-400)] grid place-items-center">
           <ShieldCheck className="w-6 h-6" strokeWidth={1.75} aria-hidden="true" />
         </span>
         <p className="text-[15px] font-bold">What your security team will ask about</p>

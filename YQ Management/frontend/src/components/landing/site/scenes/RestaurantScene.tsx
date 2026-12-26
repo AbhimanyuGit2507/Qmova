@@ -96,7 +96,7 @@ export default function RestaurantScene() {
             type="button"
             onClick={next}
             className="iv-act mt-4 w-full"
-            style={{ "--iv-act": calling ? "#F5A623" : "#2B1A12", "--iv-act-ink": calling ? "#2B1A12" : "#FFFFFF" } as React.CSSProperties}
+            style={{ "--iv-act": calling ? "#FFC629" : "#2B1A12", "--iv-act-ink": calling ? "#2B1A12" : "#FFFFFF" } as React.CSSProperties}
           >
             {done ? "Run Friday again" : calling ? `Call ${party.name}` : `Clear table ${FREES[round]}`}
           </button>

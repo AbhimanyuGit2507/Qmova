@@ -28,7 +28,7 @@ export default function SiteShell({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="qmova-landing min-h-screen flex flex-col selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+      <div className="qmova-landing min-h-screen flex flex-col selection:bg-[#FFC629]/30 selection:text-[#090E20]">
         <a href="#main" className="qh-skip">
           Skip to the main content
         </a>

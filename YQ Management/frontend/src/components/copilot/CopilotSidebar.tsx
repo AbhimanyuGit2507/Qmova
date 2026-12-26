@@ -887,7 +887,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                 className={cn('space-y-2', msg.sender === 'user' ? 'flex flex-col items-end' : '')}
               >
                 {msg.sender === 'user' ? (
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-[13px] leading-relaxed text-white shadow-xs [overflow-wrap:anywhere]">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-[13px] leading-relaxed text-primary-foreground shadow-xs [overflow-wrap:anywhere]">
                     {msg.text}
                   </div>
                 ) : (

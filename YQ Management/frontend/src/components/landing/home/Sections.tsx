@@ -207,7 +207,7 @@ export function Roles() {
   };
 
   return (
-    <section className="qh-section bg-[var(--lamp-50)]">
+    <section className="qh-section bg-[var(--signal-50)]">
       <div className="qm-container">
         <h2 className="qh-display qh-h2 max-w-[20ch]">
           Made for everyone in the room, including the people waiting.
@@ -299,8 +299,8 @@ const CONNECTIONS = [
   },
   {
     icon: Code2,
-    name: "API and webhooks",
-    does: "Webhooks from Plus, API on Enterprise",
+    name: "Your other software",
+    does: "Instant updates from Plus, full access on Enterprise",
   },
 ];
 
@@ -389,7 +389,7 @@ export function GettingStarted() {
           {STEPS.map((s, i) => (
             <li key={s.title} className="border-t border-white/18 pt-6">
               <span
-                className="qh-display block text-[64px] leading-none text-[var(--marigold-400)]"
+                className="qh-display block text-[64px] leading-none text-[var(--signal-400)]"
                 aria-hidden="true"
               >
                 {i + 1}
@@ -496,7 +496,7 @@ export function FinalCta() {
         className="absolute inset-0 -z-10 w-full h-full object-cover object-[58%_100%]"
       />
       <span
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-[var(--sky-700)] from-25% via-[rgba(26,59,81,0.7)] via-55% to-[rgba(10,30,43,0.15)]"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-[var(--sky-700)] from-25% via-[rgba(29,45,102,0.7)] via-55% to-[rgba(14,23,51,0.15)]"
         aria-hidden="true"
       />
       <div className="qm-container">

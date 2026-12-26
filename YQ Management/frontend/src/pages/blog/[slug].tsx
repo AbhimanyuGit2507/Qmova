@@ -11,7 +11,7 @@ import { BLOG_POSTS, type BlogPost } from '@/content/blog';
 
 type Post = Pick<BlogPost, 'slug' | 'title' | 'content'> & Partial<BlogPost>;
 
-const SHARE_LINK = 'inline-flex min-h-11 items-center underline underline-offset-4 decoration-white/40 hover:decoration-[var(--marigold-400)]';
+const SHARE_LINK = 'inline-flex min-h-11 items-center underline underline-offset-4 decoration-white/40 hover:decoration-[var(--signal-400)]';
 
 export default function BlogPostPage({ blog }: { blog: Post }) {
   const url = `${SITE.url}/blog/${blog.slug}`;

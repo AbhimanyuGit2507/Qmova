@@ -32,7 +32,7 @@ export function QuotaExhaustedModal({ isOpen, onClose, type, usage, limit, planN
           <div className="flex items-start justify-between mb-5">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/10 flex items-center justify-center">
-                <TrendingUp className="w-5 h-5 text-amber-600 dark:text-amber-400" strokeWidth={1.5} />
+                <TrendingUp className="w-5 h-5 text-amber-600 dark:text-orange-400" strokeWidth={1.5} />
               </div>
               <h2 className="text-lg font-bold text-on-surface dark:text-white">{title}</h2>
             </div>
@@ -51,7 +51,7 @@ export function QuotaExhaustedModal({ isOpen, onClose, type, usage, limit, planN
           <div className="mb-6">
             <div className="flex justify-between text-xs font-medium text-on-surface-variant dark:text-zinc-400 mb-2">
               <span>{isQueue ? 'Queues' : 'Tickets today'}</span>
-              <span className="text-amber-600 dark:text-amber-400 font-semibold">{usage} / {limit}</span>
+              <span className="text-amber-600 dark:text-orange-400 font-semibold">{usage} / {limit}</span>
             </div>
             <div className="h-2.5 bg-surface-container-low dark:bg-white/10 rounded-full overflow-hidden">
               <div
@@ -74,7 +74,7 @@ export function QuotaExhaustedModal({ isOpen, onClose, type, usage, limit, planN
             <Link
               href="/dashboard/settings/billing"
               onClick={onClose}
-              className="flex items-center justify-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-white rounded-xl font-semibold transition-all hover:-translate-y-0.5 shadow-sm"
+              className="flex items-center justify-center gap-2 px-5 py-3 bg-primary hover:bg-primary-container text-primary-foreground rounded-xl font-semibold transition-all hover:-translate-y-0.5 shadow-sm"
             >
               <Zap className="w-4 h-4" strokeWidth={1.5} />
               Upgrade Plan

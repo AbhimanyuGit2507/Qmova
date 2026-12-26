@@ -263,7 +263,7 @@ export function ServiceCatalogManager({
 
   if (!serviceId) {
     return (
-      <div className="p-4 bg-indigo-50/50 dark:bg-indigo-950/20 rounded-xl border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-700 dark:text-indigo-300">
+      <div className="p-4 bg-info-soft rounded-xl border border-primary/25 text-xs text-primary ">
         <p className="font-semibold mb-1">Catalog ready on save</p>
         <p>Save this service first to start adding and customizing menu items, products, and images.</p>
       </div>
@@ -273,7 +273,7 @@ export function ServiceCatalogManager({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
       </div>
     );
   }
@@ -297,7 +297,7 @@ export function ServiceCatalogManager({
       {/* Top action bar */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
-          <div className="p-2 bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded-lg">
+          <div className="p-2 bg-info-soft text-primary rounded-lg">
             <ShoppingBag className="w-4 h-4" />
           </div>
           <div>
@@ -306,7 +306,7 @@ export function ServiceCatalogManager({
                 Service Catalog ({items.length} items)
               </h4>
               {!canManageCatalog && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800 flex items-center gap-1 font-semibold">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-orange-400 border border-amber-200 dark:border-amber-800 flex items-center gap-1 font-semibold">
                   <Lock className="w-3 h-3" /> Operations Authority Required
                 </span>
               )}
@@ -329,7 +329,7 @@ export function ServiceCatalogManager({
             <button
               type="button"
               onClick={() => setIsAddingItem(true)}
-              className="px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-1.5 shadow-sm"
+              className="px-3 py-1.5 text-xs font-bold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-1.5 shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Add Product / Dish
             </button>
@@ -360,7 +360,7 @@ export function ServiceCatalogManager({
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder={`Double Smash Cheeseburger, Burgers & Mains, 95.00, Two smashed beef patties with American cheese\nLoaded Bacon Fries, Sides, 55.00, Crinkle-cut fries with cheese & bacon\nVanilla Milkshake, Beverages, 45.00, Thick hand-spun ice cream shake`}
-            className="w-full text-xs p-3 font-mono rounded-lg border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/30"
+            className="w-full text-xs p-3 font-mono rounded-lg border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-ring/40"
           />
           <div className="flex justify-end gap-2">
             <button
@@ -374,7 +374,7 @@ export function ServiceCatalogManager({
               type="button"
               onClick={handleParseCsv}
               disabled={importItemsMutation.isPending || !csvText.trim()}
-              className="px-4 py-1.5 text-xs font-bold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-1.5 text-xs font-bold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 flex items-center gap-1.5"
             >
               {importItemsMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
               Import Items
@@ -401,10 +401,10 @@ export function ServiceCatalogManager({
               handleAddItem(e);
             }
           }}
-          className="p-4 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-3 animate-in fade-in duration-150"
+          className="p-4 bg-info-soft border border-primary/25 rounded-xl space-y-3 animate-in fade-in duration-150"
         >
           <div className="flex justify-between items-center">
-            <h5 className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+            <h5 className="text-xs font-bold text-primary ">
               New Product / Menu Item
             </h5>
             <button
@@ -427,7 +427,7 @@ export function ServiceCatalogManager({
                 value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
                 placeholder="e.g. Classic Smash Double Cheeseburger"
-                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
               />
             </div>
 
@@ -440,7 +440,7 @@ export function ServiceCatalogManager({
                 value={newItemCategory}
                 onChange={(e) => setNewItemCategory(e.target.value)}
                 placeholder="e.g. Burgers, Sides, Beverages, Desserts"
-                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
               />
             </div>
 
@@ -456,7 +456,7 @@ export function ServiceCatalogManager({
                 value={newItemPrice}
                 onChange={(e) => setNewItemPrice(e.target.value)}
                 placeholder="e.g. 95.00"
-                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
               />
             </div>
 
@@ -470,7 +470,7 @@ export function ServiceCatalogManager({
                 max="50"
                 value={newItemMaxQty}
                 onChange={(e) => setNewItemMaxQty(e.target.value)}
-                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
               />
             </div>
 
@@ -483,7 +483,7 @@ export function ServiceCatalogManager({
                 value={newItemDescription}
                 onChange={(e) => setNewItemDescription(e.target.value)}
                 placeholder="e.g. Two smashed beef patties, melted American cheese, secret burger sauce & brioche bun"
-                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
               />
             </div>
 
@@ -498,7 +498,7 @@ export function ServiceCatalogManager({
                   value={newItemImageUrl}
                   onChange={(e) => setNewItemImageUrl(e.target.value)}
                   placeholder="https://... or upload an image file"
-                  className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
                 <button
                   type="button"
@@ -548,7 +548,7 @@ export function ServiceCatalogManager({
               type="button"
               onClick={handleAddItem}
               disabled={addItemMutation.isPending}
-              className="px-4 py-1.5 text-xs font-bold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+              className="px-4 py-1.5 text-xs font-bold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
             >
               {addItemMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
               Save Product
@@ -580,7 +580,7 @@ export function ServiceCatalogManager({
           >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-zinc-800">
               <div className="flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <Pencil className="w-4 h-4 text-primary " />
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white">
                   Edit Product / Customization
                 </h4>
@@ -604,7 +604,7 @@ export function ServiceCatalogManager({
                   required
                   value={editingItem.name}
                   onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
               </div>
 
@@ -616,7 +616,7 @@ export function ServiceCatalogManager({
                   type="text"
                   value={editingItem.category || ''}
                   onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
               </div>
 
@@ -631,7 +631,7 @@ export function ServiceCatalogManager({
                   required
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
               </div>
 
@@ -645,7 +645,7 @@ export function ServiceCatalogManager({
                   max="50"
                   value={editingItem.maxQty || 10}
                   onChange={(e) => setEditingItem({ ...editingItem, maxQty: parseInt(e.target.value, 10) || 10 })}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
               </div>
 
@@ -657,7 +657,7 @@ export function ServiceCatalogManager({
                   rows={2}
                   value={editingItem.description || ''}
                   onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                 />
               </div>
 
@@ -671,7 +671,7 @@ export function ServiceCatalogManager({
                     value={editingItem.imageUrl || ''}
                     onChange={(e) => setEditingItem({ ...editingItem, imageUrl: e.target.value })}
                     placeholder="https://... or upload image"
-                    className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                    className="flex-1 text-xs px-3 py-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-ring/40 outline-none"
                   />
                   <button
                     type="button"
@@ -736,7 +736,7 @@ export function ServiceCatalogManager({
                 type="button"
                 onClick={handleSaveEdit}
                 disabled={updateItemMutation.isPending}
-                className="px-5 py-2 text-xs font-bold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                className="px-5 py-2 text-xs font-bold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
               >
                 {updateItemMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
                 Save Customizations
@@ -757,7 +757,7 @@ export function ServiceCatalogManager({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search products, descriptions, or categories..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white outline-none focus:ring-1 focus:ring-ring/40"
               />
             </div>
           </div>
@@ -770,7 +770,7 @@ export function ServiceCatalogManager({
                 onClick={() => setActiveCategory('ALL')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg shrink-0 transition-colors ${
                   activeCategory === 'ALL'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-primary text-primary-foreground'
                     : 'bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700'
                 }`}
               >
@@ -785,7 +785,7 @@ export function ServiceCatalogManager({
                     onClick={() => setActiveCategory(cat)}
                     className={`px-2.5 py-1 text-xs font-semibold rounded-lg shrink-0 transition-colors ${
                       activeCategory === cat
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-primary text-primary-foreground'
                         : 'bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700'
                     }`}
                   >
@@ -841,12 +841,12 @@ export function ServiceCatalogManager({
                     {item.name}
                   </span>
                   {item.category && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 shrink-0">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-info-soft text-primary shrink-0">
                       {item.category}
                     </span>
                   )}
                   {!item.isAvailable && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 shrink-0">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-orange-300 shrink-0">
                       Sold Out
                     </span>
                   )}
@@ -891,7 +891,7 @@ export function ServiceCatalogManager({
                         setEditingItem(item);
                         setEditPrice((item.unitPrice / 100).toFixed(2));
                       }}
-                      className="p-1.5 text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-md hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors"
+                      className="p-1.5 text-gray-500 hover:text-primary rounded-md hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors"
                       title="Edit customizations & photo"
                     >
                       <Pencil className="w-3.5 h-3.5" />

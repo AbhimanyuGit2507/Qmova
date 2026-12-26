@@ -177,18 +177,18 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
   const error = (generate.error || apply.error) as AnyFixMe;
 
   return (
-    <div className="rounded-2xl border border-[#F5A623]/35 bg-[#FFFBF2] p-5">
+    <div className="rounded-2xl border border-[#FFC629]/35 bg-[#FFFCF0] p-5">
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06141D] text-[#F5A623]">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#090E20] text-[#FFC629]">
               <Sparkles className="size-4" aria-hidden />
             </span>
             <div>
-              <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#0A1E2B]">
+              <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#0E1733]">
                 Let AI draft your visit stages <Badge size="sm">Optional</Badge>
               </h2>
-              <p className="mt-0.5 text-[13px] text-[#46596A]">
+              <p className="mt-0.5 text-[13px] text-[#45506E]">
                 Pick a template below or describe your floor in plain English.
               </p>
             </div>
@@ -206,9 +206,9 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
                   key={p}
                   type="button"
                   onClick={() => setPrompt(p)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#F5A623]/40 bg-white px-3 py-1.5 text-left text-xs font-medium text-[#0A1E2B] transition-colors hover:border-[#F5A623] hover:bg-[#FFF8E8]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FFC629]/40 bg-white px-3 py-1.5 text-left text-xs font-medium text-[#0E1733] transition-colors hover:border-[#FFC629] hover:bg-[#FFF8DC]"
                 >
-                  <Wand2 className="size-3 shrink-0 text-[#C97F06]" aria-hidden />
+                  <Wand2 className="size-3 shrink-0 text-[#14245C]" aria-hidden />
                   <span className="line-clamp-1">{p}</span>
                 </button>
               ))}
@@ -235,26 +235,26 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
           </>
         ) : (
           <div className="flex flex-col gap-3">
-            <p className="text-sm font-semibold text-[#0A1E2B]">
+            <p className="text-sm font-semibold text-[#0E1733]">
               Suggested flow{draft.name ? `: ${draft.name}` : ''}
             </p>
             <ol className="flex flex-col gap-1.5">
               {draft.steps.map((s, i) => (
                 <li
                   key={`${s.name}-${i}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#D3DDE4] bg-white px-3.5 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#D5DCEC] bg-white px-3.5 py-2.5 text-sm"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <span
                       aria-hidden
-                      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#06141D] text-[10px] font-bold text-[#F5A623]"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#090E20] text-[10px] font-bold text-[#FFC629]"
                     >
                       {i + 1}
                     </span>
-                    <span className="truncate font-medium text-[#0A1E2B]">{s.name}</span>
+                    <span className="truncate font-medium text-[#0E1733]">{s.name}</span>
                   </span>
                   {s.type && (
-                    <span className="shrink-0 rounded-full bg-[#F3F6F8] px-2.5 py-0.5 font-mono text-[10px] uppercase text-[#46596A]">
+                    <span className="shrink-0 rounded-full bg-[#F6F8FC] px-2.5 py-0.5 font-mono text-[10px] uppercase text-[#45506E]">
                       {s.type.replace('_', ' ')}
                     </span>
                   )}
@@ -262,8 +262,8 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
               ))}
             </ol>
             {draft.suggestedPaymentTiming && draft.suggestedPaymentTiming !== 'NONE' && (
-              <p className="flex items-start gap-2 rounded-xl border border-[#D3DDE4] bg-white px-3 py-2 text-xs text-[#46596A]">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-[#C97F06]" aria-hidden />
+              <p className="flex items-start gap-2 rounded-xl border border-[#D5DCEC] bg-white px-3 py-2 text-xs text-[#45506E]">
+                <Info className="mt-0.5 size-3.5 shrink-0 text-[#14245C]" aria-hidden />
                 <span>
                   Payment isn&apos;t a separate stage — turn on payment at{' '}
                   <strong>{draft.suggestedPaymentTiming === 'CHECK_IN' ? 'check-in' : 'check-out'}</strong> under

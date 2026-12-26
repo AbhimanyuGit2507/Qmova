@@ -61,7 +61,8 @@ export default function UiGallery() {
         <section className="flex flex-col gap-3">
           <h2 className="text-label-caps uppercase text-on-surface-variant">Buttons</h2>
           <div className="flex flex-wrap gap-3">
-            <Button>Call next</Button>
+            <Button>Start</Button>
+            <Button variant="call">Call next</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>

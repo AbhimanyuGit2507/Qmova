@@ -691,7 +691,7 @@ function CallNextButton({
   const [open, setOpen] = useState(false);
   if (queues.length === 1) {
     return (
-      <Button variant="outline" size="sm" loading={pending} onClick={() => onCall(queues[0].id)}>
+      <Button variant="call" size="sm" loading={pending} onClick={() => onCall(queues[0].id)}>
         <Megaphone className="size-4" /> Call next
       </Button>
     );
@@ -699,7 +699,7 @@ function CallNextButton({
   return (
     <div className="relative">
       <Button
-        variant="outline"
+        variant="call"
         size="sm"
         loading={pending}
         aria-haspopup="menu"

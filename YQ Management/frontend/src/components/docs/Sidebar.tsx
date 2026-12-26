@@ -23,7 +23,7 @@ export default function Sidebar({ sections }: SidebarProps) {
             href={`/docs/${section.slug}`}
             className={`block text-sm py-1.5 px-3 -ml-3 rounded-lg transition-colors ${
               currentSlug === section.slug
-                ? 'bg-[#FFF8E8] text-[#9A6000] font-semibold'
+                ? 'bg-[#FFF8DC] text-[#14245C] font-semibold'
                 : 'text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--moon-50)]'
             }`}
           >
@@ -39,7 +39,7 @@ export default function Sidebar({ sections }: SidebarProps) {
                   href={`/docs/${item.slug}`}
                   className={`block text-sm py-1.5 px-3 -ml-3 rounded-lg transition-colors ${
                     isActive
-                      ? 'bg-[#FFF8E8] text-[#9A6000] font-semibold'
+                      ? 'bg-[#FFF8DC] text-[#14245C] font-semibold'
                       : 'text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--moon-50)]'
                   }`}
                 >

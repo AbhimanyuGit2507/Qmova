@@ -71,16 +71,16 @@ export function StepLocation({
   return (
     <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
       <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
           Step 2 of 5
         </p>
         <h1
-          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0E1733]"
           style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
         >
           Set up your first branch
         </h1>
-        <p className="text-[14.5px] text-[#46596A]">
+        <p className="text-[14.5px] text-[#45506E]">
           The place customers come to. You can add more branches later.
         </p>
       </header>
@@ -105,7 +105,7 @@ export function StepLocation({
           <Field label="Address or area" hint="Optional. Helps customers find you.">
             <div className="relative">
               <MapPin
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6F8494]"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5F6B8C]"
                 aria-hidden
               />
               <Input
@@ -139,10 +139,10 @@ export function StepLocation({
       {/* Check-in style */}
       <section className="flex flex-col gap-3" aria-labelledby="onb-checkin-style">
         <div>
-          <h2 id="onb-checkin-style" className="text-[15px] font-semibold text-[#0A1E2B]">
+          <h2 id="onb-checkin-style" className="text-[15px] font-semibold text-[#0E1733]">
             How do customers visit this branch?
           </h2>
-          <p className="text-[13px] text-[#46596A]">You can switch this per service later.</p>
+          <p className="text-[13px] text-[#45506E]">You can switch this per service later.</p>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           {STYLES.map((s) => {
@@ -156,20 +156,20 @@ export function StepLocation({
                 onClick={() => onChange({ checkInStyle: s.id })}
                 className={`flex cursor-pointer flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all ${
                   active
-                    ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
-                    : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                    ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                    : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                 } disabled:opacity-60`}
               >
                 <span
                   className={`flex size-8 items-center justify-center rounded-lg ${
-                    active ? 'bg-[#06141D] text-[#F5A623]' : 'bg-[#F3F6F8] text-[#46596A]'
+                    active ? 'bg-[#090E20] text-[#FFC629]' : 'bg-[#F6F8FC] text-[#45506E]'
                   }`}
                 >
                   <Icon className="size-4" aria-hidden />
                 </span>
                 <div>
-                  <p className="text-[13.5px] font-semibold text-[#0A1E2B]">{s.title}</p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-[#46596A]">{s.desc}</p>
+                  <p className="text-[13.5px] font-semibold text-[#0E1733]">{s.title}</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[#45506E]">{s.desc}</p>
                 </div>
               </button>
             );
@@ -179,11 +179,11 @@ export function StepLocation({
 
       {/* Optional extra branches */}
       {showExtraBranches && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/70 p-4">
+        <section className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/70 p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-[14px] font-semibold text-[#0A1E2B]">Other branch names (optional)</h2>
-              <p className="text-[12.5px] text-[#46596A]">
+              <h2 className="text-[14px] font-semibold text-[#0E1733]">Other branch names (optional)</h2>
+              <p className="text-[12.5px] text-[#45506E]">
                 You indicated {branchCount}+ branches. Add them now if your plan includes them, or skip and add later.
               </p>
             </div>
@@ -209,7 +209,7 @@ export function StepLocation({
                   onChange({ extraBranches: value.extraBranches.filter((_, j) => j !== idx) })
                 }
               >
-                <Trash2 className="size-4 text-[#6F8494]" />
+                <Trash2 className="size-4 text-[#5F6B8C]" />
               </Button>
             </div>
           ))}

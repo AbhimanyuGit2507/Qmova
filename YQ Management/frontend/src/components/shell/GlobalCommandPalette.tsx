@@ -487,7 +487,7 @@ function PaletteContent({
               className={cn(
                 'cursor-pointer rounded-md px-2 py-0.5 text-[0.6875rem] font-medium transition-colors',
                 scope === opt.id
-                  ? 'bg-primary text-white shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
               )}
             >

@@ -993,7 +993,7 @@ export function CalendarV2({
                   onClick={() => setGroupBy(g)}
                   className={cn(
                     'rounded-md px-2 py-1 text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                    groupBy === g ? 'bg-primary text-white shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
+                    groupBy === g ? 'bg-primary text-primary-foreground shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
                   )}
                 >
                   By {g}
@@ -1021,7 +1021,7 @@ export function CalendarV2({
                 className={cn(
                   'rounded-md px-2 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                   hoursMode === opt.id
-                    ? 'bg-primary text-white shadow-xs'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-on-surface-variant hover:text-on-surface',
                 )}
               >
@@ -1043,7 +1043,7 @@ export function CalendarV2({
                     }}
                     className={cn(
                       'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                      snap === s ? 'bg-primary text-white shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
+                      snap === s ? 'bg-primary text-primary-foreground shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
                     )}
                   >
                     {s}m

@@ -511,7 +511,7 @@ export default function Analytics() {
                           className={cn(
                             'flex size-8 shrink-0 items-center justify-center rounded-lg border text-xs font-semibold tabular-nums',
                             i === 0
-                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              ? 'border-amber-500/30 bg-amber-500/10 text-warning'
                               : i === 1
                               ? 'border-border bg-muted text-on-surface'
                               : i === 2

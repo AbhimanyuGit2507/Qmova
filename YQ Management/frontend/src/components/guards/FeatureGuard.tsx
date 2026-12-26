@@ -53,12 +53,12 @@ export function FeatureGuard({ featureKey, featureName, description, children, f
       {user?.role === 'ADMIN' || user?.role === 'OWNER' ? (
         <Link 
           href="/dashboard/settings/billing" 
-          className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors shadow-sm"
+          className="px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-xl transition-colors shadow-sm"
         >
           View Plans & Upgrade
         </Link>
       ) : (
-        <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
+        <p className="text-sm font-medium text-primary ">
           Please contact your administrator to upgrade.
         </p>
       )}
