@@ -130,6 +130,14 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env): EnvCheckResult {
   if (has(env, 'METRICS_TOKEN') && env.METRICS_TOKEN!.trim().length < 24) {
     warnings.push('METRICS_TOKEN is short: use at least 24 characters');
   }
+  if (
+    has(env, 'DIAGNOSTICS_TOKEN') &&
+    env.DIAGNOSTICS_TOKEN!.trim().length < 32
+  ) {
+    warnings.push(
+      'DIAGNOSTICS_TOKEN is ignored: it needs at least 32 characters',
+    );
+  }
   if (/:\/\/[^:]+:postgres@/.test(env.DATABASE_URL ?? '')) {
     warnings.push('DATABASE_URL uses the default database password');
   }
