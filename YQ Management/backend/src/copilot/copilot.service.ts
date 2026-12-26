@@ -26,6 +26,12 @@ import {
 } from './tools/records.tools';
 import { getSettingsAndRecordsToolDeclarations } from './tools/declarations';
 import {
+  askModels,
+  backupModels,
+  NoModelAnswered,
+  type ChatModel,
+} from './copilot-models';
+import {
   OperationsTools,
   GetLocationDetailsSchema,
   GetServiceFullConfigSchema,
@@ -122,7 +128,6 @@ const MAX_TOOL_HOPS = 4;
 const CONTEXT_CACHE_TTL_MS = 30_000;
 const CONTEXT_CACHE_MAX_ENTRIES = 200;
 const LLM_TIMEOUT_MS = 25_000;
-const MAX_RETRY_WAIT_SECS = 8;
 
 const ASSISTANT_BUSY =
   'The assistant is busy right now and could not answer. Nothing was changed. Please try again in a minute.';
@@ -252,9 +257,7 @@ export class CopilotService {
   }
 
   private async runOpenAiCompatTurn(params: {
-    endpoint: string;
-    apiKey: string;
-    model: string;
+    models: ChatModel[];
     systemInstruction: string;
     priorTurns: Array<{ role: 'user' | 'assistant'; text: string }>;
     userMessage: string;
@@ -269,6 +272,8 @@ export class CopilotService {
     replyText: string;
     inputTokens: number;
     outputTokens: number;
+    /** The model that gave the last answer. */
+    model: ChatModel;
     /** The reply only says that there is no answer. */
     failed: boolean;
   }> {
@@ -300,44 +305,30 @@ export class CopilotService {
     let replyText = '';
     let inputTokens = 0;
     let outputTokens = 0;
-    let busy = false;
+    let models = params.models;
     let failed = false;
 
     try {
       for (let hop = 0; hop < MAX_TOOL_HOPS; hop++) {
-        const ask = () =>
-          fetch(params.endpoint, {
-            method: 'POST',
-            signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${params.apiKey}`,
-            },
-            body: JSON.stringify({
-              model: params.model,
-              messages,
-              tools: openAiTools,
-              tool_choice: 'auto',
-              temperature: 0.2,
-              stream: true,
-              stream_options: { include_usage: true },
-            }),
-          });
-        let res = await ask();
-        // Small plans allow few words a minute: a short wait often is enough.
-        const pause = Number(res.headers.get('retry-after'));
-        if (res.status === 429 && pause > 0 && pause <= MAX_RETRY_WAIT_SECS) {
-          params.onEvent?.({ type: 'status', text: 'One moment…' });
-          await new Promise((done) => setTimeout(done, pause * 1000));
-          res = await ask();
-        }
+        const { res, model } = await askModels(
+          models,
+          {
+            messages,
+            tools: openAiTools,
+            tool_choice: 'auto',
+            temperature: 0.2,
+            stream: true,
+            stream_options: { include_usage: true },
+          },
+          {
+            onWait: () =>
+              params.onEvent?.({ type: 'status', text: 'One moment…' }),
+          },
+        );
+        // Stay with the one that had room for the rest of this question.
+        models = [model, ...models.filter((m) => m !== model)];
 
-        if (!res.ok || !res.body) {
-          busy = res.status === 429;
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const reader = res.body.getReader();
+        const reader = res.body!.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
         let turnText = '';
@@ -453,7 +444,10 @@ export class CopilotService {
       this.logger.error(`OpenAI-compat provider error: ${err?.message}`);
       if (!replyText && params.toolDrafts.length === 0) {
         failed = true;
-        replyText = busy ? ASSISTANT_BUSY : ASSISTANT_DOWN;
+        replyText =
+          err instanceof NoModelAnswered && err.busy
+            ? ASSISTANT_BUSY
+            : ASSISTANT_DOWN;
         params.onEvent?.({ type: 'delta', text: replyText });
       }
     }
@@ -473,7 +467,7 @@ export class CopilotService {
       params.onEvent?.({ type: 'delta', text: replyText });
     }
 
-    return { replyText, inputTokens, outputTokens, failed };
+    return { replyText, inputTokens, outputTokens, model: models[0], failed };
   }
 
   // ── ROUTE-SCOPED TOOL DECLARATIONS ───────────────────────────────────────
@@ -1565,21 +1559,23 @@ ${scopeRules}
         openRouterKey &&
         (useOpenRouter || dto.preferredProvider === 'openrouter' || !groqKey),
       );
-      const endpoint = targetOpenRouter
-        ? 'https://openrouter.ai/api/v1/chat/completions'
-        : 'https://api.groq.com/openai/v1/chat/completions';
-      const apiKey = targetOpenRouter ? openRouterKey! : groqKey!;
-      const chosenModel = targetOpenRouter ? openRouterModel : groqModel;
-      modelName = targetOpenRouter
-        ? `openrouter/${chosenModel}`
-        : `groq/${chosenModel}`;
-      selectedTier = targetOpenRouter ? 2 : 1;
+      const openRouter: ChatModel[] = openRouterKey
+        ? [
+            {
+              endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+              apiKey: openRouterKey,
+              model: openRouterModel,
+            },
+          ]
+        : [];
+      const groq = groqKey ? backupModels(groqKey, groqModel) : [];
+      const models = targetOpenRouter
+        ? [...openRouter, ...groq]
+        : [...groq, ...openRouter];
 
-      if (apiKey) {
+      if (models.length > 0) {
         const compat = await this.runOpenAiCompatTurn({
-          endpoint,
-          apiKey,
-          model: chosenModel,
+          models,
           systemInstruction,
           priorTurns,
           userMessage: dto.message,
@@ -1595,6 +1591,9 @@ ${scopeRules}
         inputTokens += compat.inputTokens;
         outputTokens += compat.outputTokens;
         failed = compat.failed;
+        const viaOpenRouter = openRouter.includes(compat.model);
+        modelName = `${viaOpenRouter ? 'openrouter' : 'groq'}/${compat.model.model}`;
+        selectedTier = viaOpenRouter ? 2 : 1;
       }
     }
 
