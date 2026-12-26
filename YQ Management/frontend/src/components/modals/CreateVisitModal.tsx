@@ -3,11 +3,12 @@ import { ChevronDown } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { addDays, format } from 'date-fns';
-import { HEALTH_URGENCY, URGENT_PRIORITY } from '@yq/shared';
+import { HEALTH_URGENCY, URGENT_PRIORITY, clockMinutes } from '@yq/shared';
 import type { Country } from 'react-phone-number-input';
 import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
-import { inScope } from '@/lib/access-scope';
+import { inScope, worksAt } from '@/lib/access-scope';
+import { openRangesOn } from '@/lib/service-day';
 import { normalizeSlots } from '@/lib/slots';
 import { useAuth } from '../AuthContext';
 import PhoneInput from '../PhoneInput';
@@ -20,6 +21,7 @@ import {
   DialogTitle,
   Field,
   Input,
+  Notice,
   Spinner,
   Tabs,
   Textarea,
@@ -29,6 +31,7 @@ import { branchInstant, formatBranchTime, locationZone } from '@/lib/branch-time
 import { countryForZone } from '../../lib/country-codes';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useIndustry } from '@/hooks/useIndustry';
+import { useLineOutlook, walkInWarning } from '@/hooks/useLineOutlook';
 import { useKnownCustomers } from '@/hooks/useKnownCustomers';
 import { KnownCustomers } from './KnownCustomers';
 
@@ -114,7 +117,7 @@ export function CreateVisitModal({
   const seesAll = ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user?.role ?? '');
   const branch = defaultLocationId && defaultLocationId !== 'all' ? defaultLocationId : null;
   const locations = (Array.isArray(allLocations) ? allLocations : []).filter(
-    (l) => seesAll || inScope(user?.allowedLocationIds, l.id),
+    (l) => worksAt(user, l.id),
   );
   const services = (Array.isArray(allServices) ? allServices : []).filter(
     (s) =>
@@ -137,6 +140,9 @@ export function CreateVisitModal({
   const lines = (Array.isArray(queues) ? queues : []).filter((q) =>
     q.services?.some((s: AnyFixMe) => s.id === service?.id),
   );
+
+  const outlook = useLineOutlook(locationId, isOpen && mode === 'walkin' && !!locationId);
+  const warning = mode === 'walkin' ? walkInWarning(outlook, service?.id, draft.queueId || undefined) : null;
 
   const { data: rawSlots, isLoading: loadingSlots } = useQuery({
     queryKey: ['available-slots', service?.id, draft.day],
@@ -209,6 +215,16 @@ export function CreateVisitModal({
     onError: (err: Error) =>
       toast.error(err.message || (mode === 'walkin' ? 'Could not add them to the line' : 'Could not book this time')),
   });
+
+  // A time typed by hand can be any time: say so when nobody is there.
+  const closedThen = Boolean(
+    draft.ownTime &&
+      draft.time &&
+      service &&
+      !openRangesOn(service, locations.find((l) => l.id === locationId), draft.day).some(
+        (r) => clockMinutes(draft.time)! >= r.from && clockMinutes(draft.time)! < r.to,
+      ),
+  );
 
   const ready = Boolean(draft.name.trim() && service && (mode === 'walkin' || start));
   const today = new Date();
@@ -296,6 +312,8 @@ export function CreateVisitModal({
             </Field>
           )}
 
+          {warning && <Notice tone="warning">{warning}</Notice>}
+
           {mode === 'appointment' && (
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-on-surface">Day and time</legend>
@@ -354,6 +372,7 @@ export function CreateVisitModal({
                   ))}
                 </div>
               )}
+              {closedThen && <Notice tone="warning">This is outside opening hours.</Notice>}
               <button
                 type="button"
                 onClick={() => set({ ownTime: !draft.ownTime, time: '' })}
@@ -491,7 +510,7 @@ export function CreateVisitModal({
             Cancel
           </Button>
           <Button type="submit" loading={save.isPending} disabled={!ready}>
-            {mode === 'walkin' ? 'Add to the line' : start ? `Book ${formatBranchTime(start, tz)}` : 'Book'}
+            {mode === 'walkin' ? (warning ? 'Add anyway' : 'Add to the line') : start ? `Book ${formatBranchTime(start, tz)}` : 'Book'}
           </Button>
         </DialogFooter>
       </form>

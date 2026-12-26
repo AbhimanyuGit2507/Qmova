@@ -18,7 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AppointmentStatusChangedEvent,
   DomainEvents,
-  RealtimeBroadcastEvent,
+  RealtimePeopleEvent,
 } from '../events/domain-events';
 import { queuePlace } from './queue-place';
 import { getPhoneVariants } from '../common/phone.util';
@@ -1114,16 +1114,21 @@ export class VisitPublicService {
         .catch(() => null);
       if (createdMsg) {
         this.events.emit(
-          DomainEvents.RealtimeTenant,
-          new RealtimeBroadcastEvent(visit.tenantId, 'INTERNAL_MESSAGE', {
-            ...createdMsg,
-            visit: {
-              id: visit.id,
-              displayId: visit.displayId,
-              customerName: custName,
-              serviceName: null,
+          DomainEvents.RealtimePeople,
+          new RealtimePeopleEvent(
+            visit.tenantId,
+            { managers: true },
+            'INTERNAL_MESSAGE',
+            {
+              ...createdMsg,
+              visit: {
+                id: visit.id,
+                displayId: visit.displayId,
+                customerName: custName,
+                serviceName: null,
+              },
             },
-          }),
+          ),
         );
       }
     }

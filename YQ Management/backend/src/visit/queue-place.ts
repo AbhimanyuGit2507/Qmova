@@ -8,6 +8,7 @@ import {
   WaitingTicket,
 } from '@yq/shared';
 import {
+  asDoer,
   doerOf,
   mayDo,
   stageAt,
@@ -35,6 +36,8 @@ export interface Line {
   booked: { id: string; at: number; minutes: number; forWhom: string }[];
   /** Who does the first stage: the people a newcomer waits for. */
   entry: string;
+  /** How many of the team can help this line, whoever is busy right now. */
+  team: number;
 }
 
 /** What `stageAt` needs from a visit's stages. */
@@ -98,7 +101,7 @@ export async function loadLines(
   const lines = new Map<string, Line>(
     queueIds.map((id) => [
       id,
-      { waiting: [], serving: [], booked: [], entry: '' },
+      { waiting: [], serving: [], booked: [], entry: '', team: 1 },
     ]),
   );
   if (queueIds.length === 0) return lines;
@@ -130,11 +133,21 @@ export async function loadLines(
       service: { select: { expectedDuration: true } },
       visitSteps: STAGE_IN_LINE,
       tenantId: true,
+      locationId: true,
     },
   });
   if (inLine.length === 0) return lines;
 
-  const finished = await prisma.visit.findMany({
+  const staffAsked = prisma.staff.findMany({
+    where: { tenantId: inLine[0].tenantId, status: 'ACTIVE' },
+    select: {
+      title: true,
+      skills: true,
+      locationId: true,
+      services: { select: { id: true } },
+    },
+  });
+  const finishedAsked = prisma.visit.findMany({
     where: {
       queueId: { in: queueIds },
       currentState: 'COMPLETED',
@@ -150,6 +163,7 @@ export async function loadLines(
       completedAt: true,
     },
   });
+  const [staff, finished] = await Promise.all([staffAsked, finishedAsked]);
   const typical = new Map<string, number>();
   const minutesFor = (v: (typeof inLine)[number]) => {
     const known = typical.get(v.serviceId);
@@ -167,13 +181,22 @@ export async function loadLines(
   };
 
   // A stage done by a nurse and one done by a doctor are two lines.
-  const split = inLine.some((v) =>
-    v.visitSteps.some((s) => s.templateStep?.allowedStaffRoles?.length),
-  );
-  const team = split ? await teamOf(prisma, inLine[0].tenantId) : [];
-  const whoDoes = (
+  const team = staff.map(asDoer);
+  const wantedFor = (
     stage: (typeof inLine)[number]['visitSteps'][number] | undefined,
-  ) => stageFor(stage?.templateStep?.allowedStaffRoles, team).sort().join();
+  ) => stageFor(stage?.templateStep?.allowedStaffRoles, team);
+  const whoDoes = (stage: Parameters<typeof wantedFor>[0]) =>
+    wantedFor(stage).sort().join();
+  // Someone without services of their own helps with all of them.
+  const canHelp = (v: (typeof inLine)[number]) => {
+    const wanted = wantedFor(v.visitSteps[0]);
+    return staff.filter(
+      (s, i) =>
+        (!s.locationId || s.locationId === v.locationId) &&
+        (!s.services.length || s.services.some((x) => x.id === v.serviceId)) &&
+        mayDo(team[i], wanted),
+    ).length;
+  };
 
   for (const v of inLine.sort(compareWaiting)) {
     const line = lines.get(v.queueId!);
@@ -181,6 +204,7 @@ export async function loadLines(
     const stage = stageAt(v.visitSteps);
     const forWhom = whoDoes(stage);
     line.entry ||= whoDoes(v.visitSteps[0]);
+    line.team = Math.max(line.team, canHelp(v));
     const minutes =
       (forWhom && stage?.templateStep?.expectedDuration) || minutesFor(v);
     const here = IN_LINE.includes(v.currentState);
@@ -206,11 +230,14 @@ export async function loadLines(
 }
 
 /** For someone who joins the end of the line now: who is ahead, how long. */
-export const joinPlace = (line: Line): { waiting: number; wait: number } => {
+export const joinPlace = (
+  line: Line,
+): { waiting: number; wait: number; team: number } => {
   const ahead = line.waiting.filter((v) => v.forWhom === line.entry);
   return {
     waiting: ahead.length,
     wait: waitBehind(line, ahead, line.entry),
+    team: line.team,
   };
 };
 

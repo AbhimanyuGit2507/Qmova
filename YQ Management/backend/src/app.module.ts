@@ -71,6 +71,7 @@ import { PaystackWebhookModule } from './paystack-webhook/paystack-webhook.modul
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { CopilotModule } from './copilot/copilot.module';
+import { BranchAccessInterceptor } from './membership/branch-access.interceptor';
 import { MembershipModule } from './membership/membership.module';
 import { TtsModule } from './tts/tts.module';
 
@@ -210,6 +211,10 @@ import { TtsModule } from './tts/tts.module';
     {
       provide: APP_INTERCEPTOR,
       useClass: AuditInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: BranchAccessInterceptor,
     },
     {
       provide: APP_FILTER,

@@ -173,6 +173,7 @@ describe('public service list', () => {
         },
         queue: { findMany: jest.fn().mockResolvedValue([]) },
         blockOff: { findMany: jest.fn().mockResolvedValue([]) },
+        staff: { findMany: jest.fn().mockResolvedValue([]) },
         visit: {
           findMany: jest
             .fn()

@@ -62,7 +62,16 @@ export class VisitQueryService {
     if (queueId) {
       where.queueId = queueId;
     }
-    if (serviceId) {
+    const mine: string[] | undefined =
+      ['STAFF', 'MANAGER'].includes(userTokenPayload.role) &&
+      userTokenPayload.allowedServiceIds?.length
+        ? userTokenPayload.allowedServiceIds
+        : undefined;
+    if (mine) {
+      where.serviceId = {
+        in: serviceId ? mine.filter((id) => id === serviceId) : mine,
+      };
+    } else if (serviceId) {
       where.serviceId = serviceId;
     }
     if (department) {
@@ -80,18 +89,6 @@ export class VisitQueryService {
 
     // Role-based scoping for STAFF / Kiosk desk sessions
     if (userTokenPayload.role === 'STAFF' || userTokenPayload.isDeskToken) {
-      if (
-        userTokenPayload.allowedLocationIds &&
-        userTokenPayload.allowedLocationIds.length > 0
-      ) {
-        where.locationId = { in: userTokenPayload.allowedLocationIds };
-      }
-      if (
-        userTokenPayload.allowedServiceIds &&
-        userTokenPayload.allowedServiceIds.length > 0
-      ) {
-        where.serviceId = { in: userTokenPayload.allowedServiceIds };
-      }
       // Prevent cross-staff IDOR: STAFF / desk tokens can never override their own staffId via query param.
       const ownStaffId = userTokenPayload.staffId;
       if (ownStaffId) {
@@ -99,31 +96,6 @@ export class VisitQueryService {
           ...(where.AND || []),
           {
             OR: [{ assignedStaffId: ownStaffId }, { assignedStaffId: null }],
-          },
-        ];
-      }
-    } else if (userTokenPayload.role === 'MANAGER') {
-      const allowedLocations =
-        userTokenPayload.allowedLocationIds &&
-        userTokenPayload.allowedLocationIds.length > 0
-          ? userTokenPayload.allowedLocationIds
-          : null;
-      const allowedServices =
-        userTokenPayload.allowedServiceIds &&
-        userTokenPayload.allowedServiceIds.length > 0
-          ? userTokenPayload.allowedServiceIds
-          : null;
-      if (allowedLocations) {
-        where.locationId = { in: allowedLocations };
-      }
-      if (allowedServices) {
-        where.serviceId = { in: allowedServices };
-      }
-      if (staffId && staffId !== 'all' && staffId !== 'undefined') {
-        where.AND = [
-          ...(where.AND || []),
-          {
-            OR: [{ assignedStaffId: staffId }, { assignedStaffId: null }],
           },
         ];
       }

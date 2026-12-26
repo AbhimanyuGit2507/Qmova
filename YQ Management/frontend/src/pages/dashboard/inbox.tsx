@@ -302,7 +302,8 @@ export default function InboxPage() {
     const newMsgHandler = (payload: AnyFixMe) => {
       const phone = payload?.customerPhone || payload?.phone;
       queryClient.invalidateQueries({ queryKey: ['inbox-conversations'] });
-      if (phone === selectedPhone) {
+      // Without a number: it may be this chat.
+      if (!phone || phone === selectedPhone) {
         queryClient.invalidateQueries({ queryKey: ['inbox-messages', selectedPhone] });
       }
     };
@@ -315,7 +316,8 @@ export default function InboxPage() {
     // Human handover alert
     const handoverAlertHandler = (payload: AnyFixMe) => {
       queryClient.invalidateQueries({ queryKey: ['inbox-conversations'] });
-      if (payload?.phone === selectedPhone) {
+      if (!payload?.phone) return;
+      if (payload.phone === selectedPhone) {
         queryClient.invalidateQueries({ queryKey: ['inbox-messages', selectedPhone] });
       }
       toast.warning(

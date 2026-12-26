@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   SetMetadata,
 } from '@nestjs/common';
+import type { BranchRecordKind } from './branch-records';
 import { BranchScope, getBranchScope } from './branch-scope.util';
 
 export const BRANCH_SCOPED_KEY = 'branchScoped';
@@ -26,3 +27,14 @@ export const CurrentBranchScope = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): BranchScope =>
     getBranchScope(ctx.switchToHttp().getRequest().user),
 );
+
+export const BRANCH_RECORD_KEY = 'branchRecord';
+
+/**
+ * Says what the ids in a route's address are, so {@link BranchAccessInterceptor}
+ * can look up their branch: `@BranchRecord('visit')` for `:id`, or
+ * `@BranchRecord({ stepId: 'visitStep' })`. Null: the record has no branch.
+ */
+export const BranchRecord = (
+  of: BranchRecordKind | Record<string, BranchRecordKind | null>,
+) => SetMetadata(BRANCH_RECORD_KEY, typeof of === 'string' ? { id: of } : of);

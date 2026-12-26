@@ -6,6 +6,7 @@ const KNOWN = [
   msg('This line is paused right now. Please try again a little later.'),
   msg('This line is full right now. Please try again a little later.'),
   msg('The line now runs past closing time. Please come another day.'),
+  msg('We are closed for today. Please come another day.'),
 ];
 
 /** The server's reason in the customer's language, or null for any other text. */

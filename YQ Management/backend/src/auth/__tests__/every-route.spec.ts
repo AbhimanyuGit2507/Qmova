@@ -5,6 +5,9 @@ import { PermissionsGuard } from '../permissions.guard';
 import { REQUIRE_PAGE_PERMISSION_KEY } from '../permissions.decorator';
 import { RolesGuard } from '../roles.guard';
 import { ROLES_KEY } from '../roles.decorator';
+import { BRANCH_FIELDS } from '../../membership/branch-records';
+import { BRANCH_RECORD_KEY } from '../../membership/branch-scope.decorator';
+import { FULL_ACCESS_ROLES } from '../../membership/branch-scope.util';
 
 // Only published as an ES module, which jest cannot load; nothing here runs it.
 jest.mock('../../sso/oidc.client', () => ({ OidcClient: class {} }));
@@ -33,11 +36,40 @@ const routes = globSync('**/*.controller.ts', { cwd: src }).flatMap((file) =>
                 (Reflect.getMetadata(GUARDS_METADATA, on) as unknown[]) ?? [],
             ),
             ticks: own(REQUIRE_PAGE_PERMISSION_KEY),
-            roles: own(ROLES_KEY),
+            roles: own(ROLES_KEY) as string[] | undefined,
+            address: String(Reflect.getMetadata(PATH_METADATA, c.prototype[m])),
+            records: (own(BRANCH_RECORD_KEY) ?? {}) as Record<string, unknown>,
           };
         }),
     ),
 );
+
+/** Ids that need no branch of their own, and why. */
+const NO_BRANCH: Record<string, string> = {
+  templateKey: 'a name, not a record',
+  file: 'a random file name; the business is checked',
+  itemId: 'part of the catalog in the same address',
+  attachmentId: 'part of the visit in the same address',
+  phone: 'a customer; MessagesController.mine checks where they have been',
+};
+const NO_BRANCH_IN: Record<string, string> = {
+  SuperAdminController: 'platform team only',
+  PlansController: 'platform team only',
+  SlaPolicyController: 'policies are shared by every branch',
+  PublicApiController: 'signs in with a key of the whole business',
+  CustomerController:
+    'customers belong to no branch; see assertCustomerInScope',
+  CopilotController: "someone's own chats; drafts check their own change",
+  'ClinicalController.getProfile': 'see authorizeCustomer',
+  'ClinicalController.saveProfile': 'see authorizeCustomer',
+  'UsersController.resendInvite': 'see mayPassOnInvite',
+  'UsersController.deleteUser': 'the service compares both reaches',
+  'UploadController.getProof': 'the business; the file name is random',
+  'ServiceFlowController.updateStep': 'see assertStepInScope',
+  'ServiceFlowController.deleteStep': 'see assertStepInScope',
+  'MessagesController.deleteMessage': 'checked by the phone of the message',
+  'AuthController.revokeSession': "someone's own sessions",
+};
 
 describe('every route', () => {
   it('is found', () => expect(routes.length).toBeGreaterThan(500));
@@ -65,5 +97,30 @@ describe('every route', () => {
       return at === 0;
     });
     expect(late.map((r) => r.name)).toEqual([]);
+  });
+
+  // Someone limited to some branches must never reach another one's records.
+  it('says what the ids in its address are', () => {
+    const unsaid = routes
+      .filter((r) => r.guards.length > 0)
+      .filter(
+        (r) =>
+          !(r.name.split('.')[0] in NO_BRANCH_IN || r.name in NO_BRANCH_IN),
+      )
+      .filter(
+        (r) => !r.roles?.every((role) => FULL_ACCESS_ROLES.includes(role)),
+      )
+      .flatMap((r) =>
+        [...r.address.matchAll(/:(\w+)/g)]
+          .map(([, param]) => param)
+          .filter(
+            (param) =>
+              !(param in BRANCH_FIELDS) &&
+              !(param in NO_BRANCH) &&
+              !(param in r.records),
+          )
+          .map((param) => `${r.name} ${r.address} ${param}`),
+      );
+    expect(unsaid).toEqual([]);
   });
 });

@@ -17,6 +17,10 @@ import {
   RecurrenceRule,
 } from './recurrence';
 import { slotHasCapacity } from './slot-availability';
+import {
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 export interface SeriesInput {
   serviceId: string;
@@ -276,9 +280,15 @@ export class AppointmentSeriesService {
     return this.get(tenantId, series.id);
   }
 
-  async list(tenantId: string, status?: 'ACTIVE' | 'CANCELLED') {
+  async list(
+    user: BranchScopedUser & { tenantId: string },
+    status?: 'ACTIVE' | 'CANCELLED',
+  ) {
     return this.prisma.appointmentSeries.findMany({
-      where: { tenantId, ...(status ? { status } : {}) },
+      where: scopeWhere(user, {
+        tenantId: user.tenantId,
+        ...(status ? { status } : {}),
+      }),
       select: seriesSelect,
       orderBy: { createdAt: 'desc' },
       take: 200,

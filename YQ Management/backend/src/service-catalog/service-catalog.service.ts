@@ -9,6 +9,11 @@ import { CreateCatalogDto } from './dto/create-catalog.dto';
 import { UpdateCatalogDto } from './dto/update-catalog.dto';
 import { CreateCatalogItemDto } from './dto/create-catalog-item.dto';
 import { UpdateCatalogItemDto } from './dto/update-catalog-item.dto';
+import {
+  getBranchScope,
+  isBranchRestricted,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 @Injectable()
 export class ServiceCatalogService {
@@ -36,9 +41,21 @@ export class ServiceCatalogService {
     });
   }
 
-  async findCatalogs(tenantId: string) {
+  async findCatalogs(user: BranchScopedUser & { tenantId: string }) {
+    const here = isBranchRestricted(user) && {
+      in: getBranchScope(user).locationIds,
+    };
     return this.prisma.serviceCatalog.findMany({
-      where: { tenantId },
+      where: {
+        tenantId: user.tenantId,
+        ...(here && {
+          OR: [
+            { service: { locationId: here } },
+            { service: { locationId: null } },
+            { serviceId: null },
+          ],
+        }),
+      },
       include: {
         service: { select: { id: true, name: true, enableCatalog: true } },
         items: { orderBy: { sortOrder: 'asc' } },

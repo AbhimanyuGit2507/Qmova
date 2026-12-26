@@ -3,13 +3,28 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { setAtPath } from '@yq/shared';
+import type { CopilotActionDraft, Prisma } from '@prisma/client';
+import type { CreateAppointmentDto } from '../../appointment/dto/create-appointment.dto';
+import type { UpdateAppointmentDto } from '../../appointment/dto/update-appointment.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DEFAULT_PAYMENT_TIMING } from '../../visit/payment-gate';
-import { CopilotCaller, whyCopilotWriteRefused } from '../copilot-access';
+import {
+  BOOKING_TOOLS,
+  CopilotCaller,
+  whyCopilotWriteRefused,
+} from '../copilot-access';
+import { AppointmentService } from '../../appointment/appointment.service';
+import { customerBranchWhere } from '../../customer/customer.service';
+import {
+  allAtBranches,
+  BRANCH_FIELDS,
+  type BranchRecordKind,
+} from '../../membership/branch-records';
 
 export type DraftEntityType =
   | 'service'
@@ -18,7 +33,8 @@ export type DraftEntityType =
   | 'journey'
   | 'whatsapp_template'
   | 'resource'
-  | 'settings_batch';
+  | 'settings_batch'
+  | 'appointment';
 
 export interface CreateDraftParams {
   tenantId: string;
@@ -78,7 +94,10 @@ export function isDraftUndoable(entityType?: string | null): boolean {
 export class DraftsService {
   private readonly logger = new Logger(DraftsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly appointments: AppointmentService,
+  ) {}
 
   async createDraft(params: CreateDraftParams) {
     return this.prisma.copilotActionDraft.create({
@@ -129,6 +148,9 @@ export class DraftsService {
         });
         branches.push(resource?.locationId ?? null);
       }
+    } else if (BOOKING_TOOLS.has(toolName)) {
+      if (!(await this.bookingInScope(tenantId, caller, change)))
+        branches.push(null);
     } else if (toolName === 'stage_whatsapp_template_update') {
       branches.push(null);
     } else {
@@ -154,6 +176,35 @@ export class DraftsService {
       branches,
       removes: change.action === 'delete',
     });
+  }
+
+  /** Everything a booking names, like the same request made by hand. */
+  private async bookingInScope(
+    tenantId: string,
+    { scope }: CopilotCaller,
+    booking: Record<string, any>,
+  ): Promise<boolean> {
+    if (scope.all) return true;
+    const named = new Map<BranchRecordKind, Set<string>>();
+    for (const part of [booking, booking.changes ?? {}])
+      for (const [field, kind] of Object.entries(BRANCH_FIELDS))
+        if (part[field])
+          named.set(
+            kind,
+            new Set([...(named.get(kind) ?? []), String(part[field])]),
+          );
+    if (!(await allAtBranches(this.prisma, tenantId, scope.locationIds, named)))
+      return false;
+    if (!booking.customerId) return true;
+    // Someone only seen elsewhere can't be booked from here either.
+    const known = await this.prisma.customer.count({
+      where: {
+        id: booking.customerId,
+        tenantId,
+        ...customerBranchWhere(scope.locationIds),
+      },
+    });
+    return known > 0;
   }
 
   private async assertMayChange(
@@ -188,9 +239,14 @@ export class DraftsService {
     return draft;
   }
 
-  async getPendingDrafts(tenantId: string, threadId?: string) {
+  /** The suggestions this person could confirm themselves. */
+  async getPendingDrafts(
+    tenantId: string,
+    caller: CopilotCaller,
+    threadId?: string,
+  ) {
     const cutoff = new Date(Date.now() - DRAFT_TTL_MS);
-    return this.prisma.copilotActionDraft.findMany({
+    const waiting = await this.prisma.copilotActionDraft.findMany({
       where: {
         tenantId,
         ...(threadId ? { threadId } : {}),
@@ -198,8 +254,20 @@ export class DraftsService {
         createdAt: { gte: cutoff },
       },
       orderBy: { createdAt: 'desc' },
-      take: 10,
+      take: 50,
     });
+    const refused = await Promise.all(
+      waiting.map((d) =>
+        this.whyRefused(
+          tenantId,
+          caller,
+          d.toolName,
+          (d.proposedPatch ?? {}) as Record<string, any>,
+          d.entityId,
+        ),
+      ),
+    );
+    return waiting.filter((_, i) => !refused[i]).slice(0, 10);
   }
 
   private async applySettingsItems(
@@ -291,6 +359,8 @@ export class DraftsService {
     await this.assertMayChange(tenantId, caller, draft);
 
     const { entityType, entityId, proposedPatch, toolName } = draft;
+    if (BOOKING_TOOLS.has(toolName))
+      return this.confirmBooking(tenantId, userId, draft);
     let invalidateQueryKeys: string[] = [];
 
     await this.prisma.$transaction(async (tx) => {
@@ -659,6 +729,79 @@ export class DraftsService {
     };
   }
 
+  /** Books, moves or cancels exactly as the Schedule page would. */
+  private async confirmBooking(
+    tenantId: string,
+    userId: string,
+    draft: CopilotActionDraft,
+  ) {
+    const { id: draftId, toolName } = draft;
+    const claimed = await this.prisma.copilotActionDraft.updateMany({
+      where: { id: draftId, tenantId, status: 'PENDING' },
+      data: { status: 'APPLIED', appliedAt: new Date() },
+    });
+    if (claimed.count === 0)
+      throw new BadRequestException('This suggestion was already handled.');
+
+    let booking: { id: string };
+    try {
+      if (toolName === 'stage_booking') {
+        booking = await this.appointments.create({
+          ...(draft.proposedPatch as unknown as CreateAppointmentDto),
+          tenantId,
+          bookingSource: 'RECEPTION',
+        });
+      } else {
+        const { appointmentId, seen, changes } =
+          draft.proposedPatch as unknown as {
+            appointmentId: string;
+            seen: string;
+            changes: UpdateAppointmentDto;
+          };
+        const now = await this.appointments.findOne(appointmentId, tenantId);
+        if (now.updatedAt.toISOString() !== seen)
+          throw new ConflictException(
+            'This booking changed in the meantime. Ask the assistant again.',
+          );
+        booking = await this.appointments.update(
+          appointmentId,
+          tenantId,
+          changes,
+        );
+      }
+    } catch (err) {
+      // Nothing was booked, so the suggestion can be tried again.
+      await this.prisma.copilotActionDraft.updateMany({
+        where: { id: draftId, tenantId },
+        data: { status: 'PENDING', appliedAt: null },
+      });
+      throw err;
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'COPILOT_DRAFT_APPLIED',
+        resource: 'appointment',
+        resourceId: booking.id,
+        details: {
+          draftId,
+          toolName,
+          diffSummary: draft.diffSummary as Prisma.InputJsonValue,
+        },
+      },
+    });
+    return {
+      success: true,
+      draftId,
+      status: 'APPLIED',
+      canUndo: false,
+      invalidateQueryKeys: ['schedule-view', 'appointments', 'waitlist'],
+      message: 'Done.',
+    };
+  }
+
   async undoDraft(
     tenantId: string,
     userId: string,
@@ -757,8 +900,15 @@ export class DraftsService {
     };
   }
 
-  async rejectDraft(tenantId: string, draftId: string) {
+  async rejectDraft(
+    tenantId: string,
+    userId: string,
+    draftId: string,
+    caller: CopilotCaller,
+  ) {
     const draft = await this.getDraft(tenantId, draftId);
+    if (draft.createdBy !== userId)
+      await this.assertMayChange(tenantId, caller, draft);
 
     if (draft.status !== 'PENDING') {
       throw new BadRequestException(

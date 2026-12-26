@@ -8,6 +8,7 @@ import {
   FULL_ACCESS_ROLES,
   resolveBranchScope,
 } from '../membership/branch-scope.util';
+import { deskScope } from '../membership/desk-scope';
 
 const DESK_OPTIONAL_GRANTS = [
   'flow:revert',
@@ -89,6 +90,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         );
       }
 
+      const branchScope = await deskScope(this.prisma, staff);
+      if (!branchScope) {
+        throw new UnauthorizedException('Your access has been suspended');
+      }
+
       const linkedUser = staff.userId
         ? await this.prisma.user.findUnique({
             where: { id: staff.userId },
@@ -120,7 +126,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           'flow:skip',
           ...linkedGrants,
         ],
-        allowedLocationIds: staff.locationId ? [staff.locationId] : [],
+        branchScope,
+        allowedLocationIds: branchScope.locationIds,
         allowedServiceIds: staff.services.map((s) => s.id),
       };
     }
@@ -231,11 +238,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           linkedDeskToken = staff.deskToken;
           jobTitle = staff.title;
           skills = staff.skills ?? [];
-          if (
-            (!payload.allowedLocationIds ||
-              payload.allowedLocationIds.length === 0) &&
-            staff.locationId
-          ) {
+          // Only for someone without a limit of their own: an empty choice of
+          // branches stays empty.
+          if (branchScope.all && staff.locationId) {
             payload.allowedLocationIds = [staff.locationId];
           }
           if (

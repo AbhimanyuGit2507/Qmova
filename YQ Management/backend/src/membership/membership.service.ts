@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { backfillMemberships } from './membership-sync.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
+import { RealtimeBus } from '../events/realtime.bus';
 import { AuditService } from '../audit/audit.service';
 import { UpdateMembershipDto } from './dto/membership.dto';
 import { FULL_ACCESS_ROLES, resolveBranchScope } from './branch-scope.util';
@@ -33,6 +35,7 @@ export class MembershipService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly redis: RedisService,
+    @Optional() private readonly realtime?: RealtimeBus,
   ) {}
 
   async list(tenantId: string, actor?: Pick<MembershipActor, 'userId'>) {
@@ -132,6 +135,7 @@ export class MembershipService {
         select: { id: true },
       }),
     ]);
+    this.realtime?.accessChanged(target.userId);
 
     await this.audit.log(
       actor.userId,
@@ -172,6 +176,7 @@ export class MembershipService {
       data: { status: 'SUSPENDED' },
       include: { user: { select: MEMBER_USER_SELECT } },
     });
+    this.realtime?.accessChanged(target.userId);
     await this.audit.log(
       actor.userId,
       tenantId,
@@ -247,6 +252,7 @@ export class MembershipService {
     await this.redis.client
       .set(`blocklist_user:${target.userId}`, '1', 'EX', 7 * 24 * 60 * 60)
       .catch(() => undefined);
+    this.realtime?.accessChanged(target.userId);
 
     await this.audit.log(
       actor.userId,

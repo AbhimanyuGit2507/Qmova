@@ -104,6 +104,8 @@ describe('queuePlace', () => {
   const row = (v: object, extra: object = {}) => ({
     currentState: 'WAITING',
     queueId: 'q1',
+    tenantId: 't1',
+    locationId: 'l1',
     serviceId: 's1',
     service: { expectedDuration: 20 },
     metadata: null,
@@ -112,7 +114,7 @@ describe('queuePlace', () => {
     ...v,
     ...extra,
   });
-  const db = (rows: object[]) =>
+  const db = (rows: object[], staff: object[] = []) =>
     ({
       visit: {
         findMany: jest
@@ -120,6 +122,7 @@ describe('queuePlace', () => {
           .mockResolvedValueOnce(rows)
           .mockResolvedValueOnce([]),
       },
+      staff: { findMany: jest.fn().mockResolvedValue(staff) },
     }) as any;
 
   it('counts urgent people who came later', async () => {
@@ -189,12 +192,10 @@ describe('queuePlace', () => {
       visitSteps: [stage('Nurse', 'PENDING', 5), stage('Doctor', 'LOCKED', 20)],
     });
     const lines = async (titles: string[]) => {
-      const mock = db([seenByNurse, next, last]);
-      mock.staff = {
-        findMany: jest
-          .fn()
-          .mockResolvedValue(titles.map((title) => ({ title, skills: [] }))),
-      };
+      const mock = db(
+        [seenByNurse, next, last],
+        titles.map((title) => ({ title, skills: [], services: [] })),
+      );
       return (await loadLines(mock, ['q1'], now)).get('q1')!;
     };
 
@@ -207,6 +208,8 @@ describe('queuePlace', () => {
       waitMinutes: 5,
     });
     expect(joinWait(both)).toBe(10);
+    // A newcomer starts with the nurse, so the doctor does not shorten that.
+    expect(both.team).toBe(1);
 
     // Nobody has these titles, so everyone waits for the same people.
     const oneLine = await lines(['Owner']);
@@ -241,6 +244,27 @@ describe('queuePlace', () => {
     });
     // Whoever is next goes now, before the booking starts.
     expect((await queuePlace(db(rows), first as any)).waitMinutes).toBe(0);
+  });
+
+  it('knows how many of the team can help the line', async () => {
+    const person = (locationId: string | null, ...services: string[]) => ({
+      title: null,
+      skills: [],
+      locationId,
+      services: services.map((id) => ({ id })),
+    });
+    const teamFor = async (...staff: object[]) =>
+      (
+        await loadLines(db([row(walkIn('a', '09:00'))], staff), ['q1'], now)
+      ).get('q1')!.team;
+
+    // Whoever gives the service, and whoever gives all of them.
+    expect(
+      await teamFor(person('l1', 's1'), person('l1'), person(null, 's1', 's2')),
+    ).toBe(3);
+    // Not somebody from another branch, or for other services only.
+    expect(await teamFor(person('l2', 's1'), person('l1', 's2'))).toBe(1);
+    expect(await teamFor()).toBe(1);
   });
 
   it('puts a visit without a queue in no line', async () => {

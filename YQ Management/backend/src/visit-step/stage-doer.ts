@@ -19,17 +19,22 @@ const fits = (wanted: string, person: Doer) => {
   );
 };
 
+export const asDoer = (staff: {
+  title: string | null;
+  skills: string[];
+}): Doer => ({
+  role: Role.STAFF,
+  jobTitle: staff.title,
+  skills: staff.skills,
+});
+
 /** Everyone who works at a desk. Read only when a stage names somebody. */
 export async function teamOf(db: Db, tenantId: string): Promise<Doer[]> {
   const staff = await db.staff.findMany({
     where: { tenantId, status: 'ACTIVE' },
     select: { title: true, skills: true },
   });
-  return staff.map((s) => ({
-    role: Role.STAFF,
-    jobTitle: s.title,
-    skills: s.skills,
-  }));
+  return staff.map(asDoer);
 }
 
 /**

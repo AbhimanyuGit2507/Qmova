@@ -102,6 +102,10 @@ export default function AdminLayout({
   const { user, logout } = useAuth();
   const { activeLocationId, setActiveLocationId, allowedLocations: locations } = useLocation();
   const { socket } = useSocket();
+  // Staff who make bookings can also make them through Copilot.
+  const mayUseCopilot =
+    user?.role !== 'STAFF' ||
+    ['appointments', 'service-desk'].some((page) => user?.allowedPages?.includes(page));
   const {
     isSidebarCollapsed,
     toggleSidebar,
@@ -1036,7 +1040,7 @@ export default function AdminLayout({
             )}
 
             {/* Copilot Toggle Button */}
-            {user?.role !== 'STAFF' && (
+            {mayUseCopilot && (
               <Button
                 type="button"
                 variant={isCopilotOpen ? 'secondary' : 'outline'}
@@ -1265,7 +1269,7 @@ export default function AdminLayout({
       )}
 
       {/* Right Push-Aside Copilot Panel */}
-      {user?.role !== 'STAFF' && (
+      {mayUseCopilot && (
         <CopilotSidebar isOpen={isCopilotOpen} onClose={() => setCopilotOpen(false)} />
       )}
 

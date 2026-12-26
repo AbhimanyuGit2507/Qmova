@@ -34,10 +34,33 @@ const READ_TOOLS: Record<string, { tier: Tier; byBranch: boolean }> = {
   query_queues_and_slas: { tier: 'STAFF', byBranch: true },
   get_location_details: { tier: 'MANAGER', byBranch: true },
   query_team_and_staff: { tier: 'MANAGER', byBranch: true },
+  find_booking_times: { tier: 'STAFF', byBranch: true },
+  find_customer: { tier: 'STAFF', byBranch: true },
   query_audit_logs: { tier: 'ADMIN', byBranch: false },
 };
 /** Tools that touch no branch data, so a branch limit does not matter. */
-const BRANCHLESS = new Set(['search_settings_kb']);
+const BRANCHLESS = new Set([
+  'search_settings_kb',
+  // Checked by the service asked for, and by the caller's own branches.
+  'find_booking_times',
+  'find_customer',
+]);
+
+/** Making bookings takes the same access as on the Schedule page. */
+export const BOOKING_TOOLS = new Set([
+  'find_booking_times',
+  'find_customer',
+  'stage_booking',
+  'stage_booking_change',
+]);
+const BOOKING_PAGES = ['appointments', 'service-desk'];
+
+const mayBook = (caller: CopilotCaller) =>
+  (RANK[caller.role] ?? 0) >= RANK.ADMIN ||
+  BOOKING_PAGES.some((page) => caller.pages.includes(page));
+
+const NO_BOOKINGS =
+  "Permission denied: this account can't make bookings. An owner or admin can allow it under Team & Staff.";
 
 export function copilotCaller(
   user: BranchScopedUser & { allowedPages?: string[] },
@@ -58,6 +81,8 @@ export function authorizeCopilotTool(
   name: string,
   args: Record<string, unknown>,
 ): { args: Record<string, unknown> } | { error: string } {
+  if (BOOKING_TOOLS.has(name) && !mayBook(caller))
+    return { error: NO_BOOKINGS };
   const rule = READ_TOOLS[name] ?? { tier: 'MANAGER', byBranch: false };
   if ((RANK[caller.role] ?? 0) < RANK[rule.tier]) {
     return {
@@ -118,12 +143,13 @@ export function whyCopilotWriteRefused(
   target: CopilotWriteTarget,
 ): string | null {
   const rank = RANK[caller.role] ?? 0;
-  if (rank < RANK.MANAGER) {
-    return 'Permission denied: only managers, admins, and owners can make changes.';
-  }
   if (rank >= RANK.ADMIN) return null;
 
-  if (tool === 'stage_settings_patch') {
+  if (BOOKING_TOOLS.has(tool)) {
+    if (!mayBook(caller)) return NO_BOOKINGS;
+  } else if (rank < RANK.MANAGER) {
+    return 'Permission denied: only managers, admins, and owners can make changes.';
+  } else if (tool === 'stage_settings_patch') {
     const closed = (target.settings ?? []).find(
       (key) =>
         !COPILOT_SETTINGS_MAP.get(key)?.requiredRoles.includes(

@@ -175,7 +175,7 @@ export function deviceUser(user: unknown): Row | null {
   return (
     pick(user, [
       'id', 'userId', 'tenantId', 'role', 'name', 'staffId', 'allowedPages', 'allowedLocationIds', 'allowedServiceIds',
-      'isDemo',
+      'isDemo', 'branchScope',
     ]) ?? null
   );
 }

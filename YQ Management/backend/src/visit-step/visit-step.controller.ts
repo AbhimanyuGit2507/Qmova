@@ -15,9 +15,11 @@ import { mayWaivePayment } from '../visit/payment-gate';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('visit-steps')
+@BranchRecord({ stepId: 'visitStep' })
 export class VisitStepController {
   constructor(private readonly visitStepService: VisitStepService) {}
 

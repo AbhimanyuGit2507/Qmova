@@ -23,6 +23,7 @@ import {
   CreateSeriesDto,
   PreviewSeriesDto,
 } from './dto/booking-rules.dto';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 class ListSeriesQueryDto {
   @IsOptional()
@@ -37,6 +38,7 @@ const actor = (req: AuthenticatedRequest) =>
 @Controller('appointment-series')
 @UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
 @RequirePagePermission('appointments', 'service-desk')
+@BranchRecord('series')
 export class AppointmentSeriesController {
   constructor(private readonly series: AppointmentSeriesService) {}
 
@@ -56,7 +58,7 @@ export class AppointmentSeriesController {
     @Request() req: AuthenticatedRequest,
     @Query() query: ListSeriesQueryDto,
   ) {
-    return this.series.list(req.user.tenantId, query.status);
+    return this.series.list(req.user, query.status);
   }
 
   @Get(':id')

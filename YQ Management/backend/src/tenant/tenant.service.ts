@@ -306,7 +306,9 @@ export class TenantService {
         locations: {
           select: { id: true, name: true, slug: true, timezone: true },
         },
-        services: { select: { id: true, name: true, department: true } },
+        services: {
+          select: { id: true, name: true, department: true, locationId: true },
+        },
         queues: {
           select: {
             id: true,

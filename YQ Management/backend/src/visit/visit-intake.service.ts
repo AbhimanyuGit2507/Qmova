@@ -20,7 +20,8 @@ import { claimSlot } from '../booking/slot-capacity';
 import { BOOKING_TX } from '../common/tx-options';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
-import { readSmartRules, tooLateToJoin } from '../location/smart-rules';
+import { openTimeLeft, tooLateToJoin } from '../location/smart-rules';
+import { joinPlace, loadLines } from './queue-place';
 import type { Prisma } from '@prisma/client';
 import { type ExtraChoice, priceExtras } from './chosen-extras';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
@@ -28,7 +29,7 @@ import { ServiceService } from '../service/service.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { acceptsWalkIns } from '../queue/walk-in';
-import { whyLinesClosed } from '../queue/line-open';
+import { claimPlaces, whyLinesClosed } from '../queue/line-open';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
@@ -295,6 +296,8 @@ export class VisitIntakeService {
     );
 
     const result = await this.prisma.$transaction(async (tx) => {
+      if (queue.maxCapacity && !opts.staff && !opts.appointment)
+        await claimPlaces(tx, [queueId]);
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
       const phone =
         opts.publicPhone && customerData.phone
@@ -752,6 +755,12 @@ export class VisitIntakeService {
     const result = await this.prisma
       .$transaction(async (tx) => {
         const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
+        await claimPlaces(
+          tx,
+          plans.flatMap((p) =>
+            !p.scheduledTime && p.q?.maxCapacity ? [p.queueId] : [],
+          ),
+        );
         const customer = await findOrCreatePerson(tx, tenantId, {
           name: data.customerName,
           phone: bookingPhone,
@@ -918,10 +927,6 @@ export class VisitIntakeService {
     return result;
   }
 
-  /**
-   * Smart Rule "stop walk-ins when the wait runs past closing". Nobody
-   * already waiting is touched; this only refuses the new join.
-   */
   /** The line someone goes into: the chosen one, or the first that takes them. */
   private async lineFor(
     service: { name: string; queues: { id: string; status: string }[] },
@@ -945,27 +950,15 @@ export class VisitIntakeService {
     return open.id;
   }
 
+  /** Nobody already waiting is touched; this only refuses the new join. */
   private async assertWalkInBeforeClose(
-    service: {
-      name: string;
-      expectedDuration: number;
-      concurrentSlots: number;
-      useLocationHours?: boolean | null;
-      businessHoursOverride?: unknown;
-      location?: {
-        timezone?: string | null;
-        businessHours?: unknown;
-        smartRules?: unknown;
-      } | null;
-    },
+    service: Parameters<typeof tooLateToJoin>[0],
     queueId: string,
   ) {
-    if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
-      return;
-    const waiting = await this.prisma.visit.count({
-      where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
-    });
-    const why = tooLateToJoin(service, waiting);
+    // Without opening hours there is no closing time to run past.
+    if (!openTimeLeft(service)) return;
+    const lines = await loadLines(this.prisma, [queueId]);
+    const why = tooLateToJoin(service, joinPlace(lines.get(queueId)!));
     if (why) throw new BadRequestException(why);
   }
 

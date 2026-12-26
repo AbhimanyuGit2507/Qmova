@@ -38,21 +38,21 @@ test('hub status pills', () => {
   assert.equal(getSettingsStatus('/dashboard/settings/billing', { tenant: {} }), null);
 });
 
-test('smart rules: off by default, round-trip through the payload, status pill', () => {
+test('smart rules: only stopping walk-ins starts on, round-trip through the payload, status pill', () => {
   const draft = draftFromLocation({ name: 'A' });
   assert.equal(draft.ruleAutoQueue, false);
-  assert.equal(draft.ruleStopWalkIns, false);
+  assert.equal(draft.ruleStopWalkIns, true);
   assert.equal(draft.ruleCompleteOnCallNext, false);
-  const payload = draftToPayload({ ...draft, ruleStopWalkIns: true });
+  const payload = draftToPayload({ ...draft, ruleStopWalkIns: false });
   assert.deepEqual(payload.smartRules, {
     autoQueueBeforeStart: false,
-    stopWalkInsPastClosing: true,
+    stopWalkInsPastClosing: false,
     completeOnCallNext: false,
   });
-  assert.equal(draftFromLocation({ smartRules: payload.smartRules }).ruleStopWalkIns, true);
-  assert.equal(getSettingsStatus('/dashboard/settings/branch?tab=rules', { location: { smartRules: null } }), 'Off');
+  assert.equal(draftFromLocation({ smartRules: payload.smartRules }).ruleStopWalkIns, false);
+  assert.equal(getSettingsStatus('/dashboard/settings/branch?tab=rules', { location: { smartRules: null } }), 'Active');
   assert.equal(
     getSettingsStatus('/dashboard/settings/branch?tab=rules', { location: { smartRules: payload.smartRules } }),
-    'Active',
+    'Off',
   );
 });

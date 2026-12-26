@@ -134,12 +134,21 @@ export function openRanges(hours: Week, day: number): OpenRange[] {
 export const isOpenAt = (hours: Week, day: number, minutes: number): boolean =>
   openRanges(hours, day).some((r) => minutes >= r.from && minutes < r.to);
 
-/** Open minutes left today, breaks not counted. Null when closed right now. */
-export function openMinutesLeft(hours: Week, day: number, minutes: number): number | null {
-  if (!isOpenAt(hours, day, minutes)) return null;
-  return openRanges(hours, day)
-    .filter((r) => r.to > minutes)
-    .reduce((sum, r) => sum + r.to - Math.max(r.from, minutes), 0);
+/**
+ * What is left of today: the open minutes, and the minute of the day it closes.
+ * Breaks are not counted, and before opening the whole day is left. Nothing is
+ * left once it has closed for the day.
+ */
+export function restOfDay(hours: Week, day: number, minutes: number): { left: number; closes: number | null } {
+  const lastNight = dayRanges(hours, (day + 6) % 7).find((r) => r.from - DAY <= minutes && r.to - DAY > minutes);
+  // After midnight in a bar that shuts at two: tonight is another day.
+  const ranges = lastNight
+    ? [{ from: 0, to: lastNight.to - DAY }]
+    : openRanges(hours, day).filter((r) => r.to > minutes);
+  return {
+    left: ranges.reduce((sum, r) => sum + r.to - Math.max(r.from, minutes), 0),
+    closes: ranges.length ? Math.max(...ranges.map((r) => r.to)) % DAY : null,
+  };
 }
 
 export const isOpenDay = (hours: Week, day: number): boolean => hours[WEEK_DAYS[day]].length > 0;

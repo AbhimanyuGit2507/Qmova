@@ -26,7 +26,7 @@ export interface LocationDraft {
   quietHoursStart: string;
   quietHoursEnd: string;
   branchSenderName: string;
-  /** Smart Rules (Location.smartRules); all off by default. */
+  /** Smart Rules (Location.smartRules). Only stopping walk-ins starts on. */
   ruleAutoQueue: boolean;
   ruleStopWalkIns: boolean;
   ruleCompleteOnCallNext: boolean;
@@ -76,7 +76,7 @@ export function draftFromLocation(location?: LocationRecord | null, newTimezone?
     quietHoursEnd: str(quiet.endLocalTime) || '07:30',
     branchSenderName: str(sender.emailFromName),
     ruleAutoQueue: rules.autoQueueBeforeStart === true,
-    ruleStopWalkIns: rules.stopWalkInsPastClosing === true,
+    ruleStopWalkIns: rules.stopWalkInsPastClosing !== false,
     ruleCompleteOnCallNext: rules.completeOnCallNext === true,
   };
 }

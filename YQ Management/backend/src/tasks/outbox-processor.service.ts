@@ -316,10 +316,17 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
 
       // Also broadcast to the tenant-wide room for global lobby displays
       if (payload.tenantId) {
+        const at =
+          payload.visitId && !payload.locationId
+            ? await this.prisma.visit.findUnique({
+                where: { id: payload.visitId as string },
+                select: { locationId: true },
+              })
+            : null;
         this.realtime.broadcastTenantUpdate(
           payload.tenantId as string,
           type.toLowerCase(),
-          payload,
+          at ? { ...payload, locationId: at.locationId } : payload,
         );
       }
 

@@ -5,7 +5,7 @@ import { useBoardQuery } from '../hooks/useBoardQuery';
 import { deviceTenant } from '../lib/offline/device-cache';
 import { useAuth } from './AuthContext';
 import { resolveActiveLocation } from '../lib/active-location';
-import { inScope } from '../lib/access-scope';
+import { worksAt } from '../lib/access-scope';
 
 interface LocationContextType {
   activeLocationId: string | null;
@@ -42,16 +42,11 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     }
   }, [failed, tenant, asOf, queryClient]);
 
-  // Determine allowed locations based on RBAC
+  // Determine allowed locations of this person
   const allowedLocations = useMemo(() => {
     if (!tenant || !tenant.locations) return [];
     
-    // Admins see all locations
-    if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') {
-      return tenant.locations;
-    }
-    
-    return tenant.locations.filter((l: AnyFixMe) => inScope(user?.allowedLocationIds, l.id));
+    return tenant.locations.filter((l: AnyFixMe) => worksAt(user, l.id));
   }, [tenant, user]);
 
   const activeLocationId = resolveActiveLocation(

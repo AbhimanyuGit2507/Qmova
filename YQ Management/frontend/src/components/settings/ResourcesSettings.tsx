@@ -4,6 +4,8 @@ import { DoorOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { useLocation } from '../LocationContext';
+import { useAuth } from '../AuthContext';
+import { worksEverywhere } from '@/lib/access-scope';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import {
   Button,
@@ -41,6 +43,7 @@ interface Draft {
 export function ResourcesSettings() {
   const queryClient = useQueryClient();
   const { allowedLocations: branches } = useLocation();
+  const everywhere = worksEverywhere(useAuth().user);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<Room | null>(null);
 
@@ -127,7 +130,13 @@ export function ResourcesSettings() {
                       onChange={(e) => setDraft({ ...draft, locationId: e.target.value })}
                       className={cn(fieldBase, 'h-10 cursor-pointer')}
                     >
-                      <option value="">Every branch</option>
+                      {everywhere ? (
+                        <option value="">Every branch</option>
+                      ) : (
+                        <option value="" disabled>
+                          Choose a branch
+                        </option>
+                      )}
                       {branches.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.name}

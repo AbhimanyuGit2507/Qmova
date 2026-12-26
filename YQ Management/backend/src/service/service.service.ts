@@ -11,7 +11,8 @@ import { tooLateToJoin } from '../location/smart-rules';
 import { whyLinesClosed } from '../queue/line-open';
 import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
-  getBranchScope,
+  assertMayChange,
+  scopeWhere,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { chargesCustomer } from './charges-customer';
@@ -328,18 +329,12 @@ export class ServiceService {
         : { isArchived: false, name: { not: 'Archived Services' } }),
     };
 
-    if (locationId) {
-      where.locationId = locationId;
-    }
-
-    const scope = getBranchScope(reqUser);
-    if (reqUser?.role === 'MANAGER' && !scope.all) {
-      where.locationId = {
-        in: locationId
-          ? scope.locationIds.filter((id) => id === locationId)
-          : scope.locationIds,
-      };
-    }
+    const { locationId: here } = scopeWhere(
+      reqUser ?? { role: 'OWNER' },
+      locationId ? { locationId } : {},
+    );
+    // One without a branch is offered at all of them.
+    if (here) where.OR = [{ locationId: here }, { locationId: null }];
 
     return this.prisma.extendedClient.service.findMany({
       where,
@@ -456,7 +451,9 @@ export class ServiceService {
             const line = lines.get(queue.id);
             const place = line && joinPlace(line);
             const closed =
-              why.get(queue.id) ?? tooLateToJoin(s, place?.waiting ?? 0, now);
+              why.get(queue.id) ??
+              // Closed right now is said by isOpenNow.
+              (isOpenNow && place ? tooLateToJoin(s, place, now) : null);
             return {
               ...queue,
               // Full or on a break counts as paused for someone who wants to join.
@@ -503,6 +500,18 @@ export class ServiceService {
       zoned.getDay(),
       zoned.getHours() * 60 + zoned.getMinutes(),
     );
+  }
+
+  async assertMayChange(
+    user: BranchScopedUser & { tenantId: string },
+    id: string,
+  ) {
+    const service = await this.prisma.service.findFirst({
+      where: { id, tenantId: user.tenantId },
+      select: { locationId: true },
+    });
+    // An unknown id gets the usual "not found" from the change itself.
+    if (service) assertMayChange(user, service);
   }
 
   async update(

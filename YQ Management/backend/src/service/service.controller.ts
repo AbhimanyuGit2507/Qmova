@@ -21,8 +21,11 @@ import { RequirePagePermission } from '../auth/permissions.decorator';
 import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
+import { branchToSave } from '../membership/branch-scope.util';
 
 @Controller('service')
+@BranchRecord('service')
 export class ServiceController {
   constructor(private readonly serviceService: ServiceService) {}
 
@@ -130,11 +133,14 @@ export class ServiceController {
   @Patch(':id')
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-operations')
-  update(
+  async update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: UpdateServiceDto,
   ) {
+    await this.serviceService.assertMayChange(req.user, id);
+    if (body.locationId !== undefined)
+      body.locationId = branchToSave(req.user, body.locationId);
     return this.serviceService.update(id, req.user.tenantId, body);
   }
 

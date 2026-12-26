@@ -128,7 +128,7 @@ describe('approving a suggestion', () => {
       },
     };
     prisma.$transaction = (fn: any) => fn(prisma);
-    return { prisma, drafts: new DraftsService(prisma) };
+    return { prisma, drafts: new DraftsService(prisma, {} as never) };
   };
 
   it('is refused to a manager who may not change prices', async () => {

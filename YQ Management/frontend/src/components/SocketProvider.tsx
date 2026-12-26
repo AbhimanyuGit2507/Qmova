@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { getBackendUrl, AuthStorage } from '../lib/api';
-import { useAuth } from './AuthContext';
+import { useQueryClient } from '@tanstack/react-query';
+import { ACCESS_CHANGED, useAuth } from './AuthContext';
 
 interface SocketContextType {
   socket: Socket | null;
@@ -19,6 +20,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     // We only want a persistent dashboard socket if the user is logged in
@@ -63,6 +65,13 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       });
 
+      // The server closes the connection right after; on the way back in, the
+      // new access applies. What is on screen is loaded again as well.
+      socketInstance.on('access_changed', () => {
+        window.dispatchEvent(new Event(ACCESS_CHANGED));
+        void queryClient.invalidateQueries();
+      });
+
       socketInstance.on('disconnect', (reason) => {
         setIsConnected(false);
         // If the server disconnected us (e.g., ping timeout), socket.io will
@@ -83,7 +92,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       setSocket(null);
     };
-  }, [user?.id, user?.tenantId]);
+  }, [user?.id, user?.tenantId, queryClient]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>

@@ -12,7 +12,7 @@ const RULES: { key: keyof LocationDraft; title: string; body: string }[] = [
   {
     key: 'ruleStopWalkIns',
     title: 'Stop walk-ins when the wait runs past closing',
-    body: 'New online and kiosk walk-ins are refused once the line would still be waiting at closing time. Nobody already waiting is removed, and staff can still add walk-ins.',
+    body: 'Customers can no longer join online, by WhatsApp or at a kiosk once the line would still be waiting at closing time. Nobody already waiting is removed, and your team can still add people.',
   },
   {
     key: 'ruleCompleteOnCallNext',
@@ -21,7 +21,7 @@ const RULES: { key: keyof LocationDraft; title: string; body: string }[] = [
   },
 ];
 
-/** Branch automation switches. They change live visits, so all start off. */
+/** Branch automation switches. What changes live visits starts off. */
 export function SmartRulesFields({ draft, set }: SectionProps) {
   return (
     <div className="space-y-3">

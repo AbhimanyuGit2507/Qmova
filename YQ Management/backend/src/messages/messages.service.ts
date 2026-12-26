@@ -522,6 +522,15 @@ export class MessagesService {
     return message;
   }
 
+  async phoneOfMessage(tenantId: string, id: string): Promise<string> {
+    const message = await this.prisma.message.findFirst({
+      where: { id, tenantId },
+      select: { customerPhone: true },
+    });
+    if (!message) throw new NotFoundException('Message not found');
+    return message.customerPhone;
+  }
+
   async deleteMessage(tenantId: string, messageId: string) {
     return this.whatsappService.deleteMessage(tenantId, messageId);
   }

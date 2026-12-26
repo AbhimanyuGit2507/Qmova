@@ -61,7 +61,7 @@ export const ListCopilotDraftsSchema = z.object({
   limit: z.number().min(1).max(20).default(10),
 });
 
-function maskPhone(phone?: string | null): string {
+export function maskPhone(phone?: string | null): string {
   if (!phone) return '—';
   return phone.length > 6 ? `${phone.slice(0, 3)}***${phone.slice(-3)}` : '***';
 }
@@ -77,7 +77,9 @@ export function momentIn(
         `${text}T${edge === 'start' ? '00:00:00.000' : '23:59:59.999'}`,
         timezone,
       )
-    : new Date(text);
+    : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(text)
+      ? fromZonedTime(text, timezone)
+      : new Date(text);
   if (Number.isNaN(at.getTime())) {
     throw new Error(`"${text}" is not a date. Use YYYY-MM-DD.`);
   }

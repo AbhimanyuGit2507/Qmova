@@ -61,6 +61,7 @@ function chat(
         Promise.resolve([{ id: 'q1', status: 'ACTIVE', ...queue }]),
     },
     blockOff: { findMany: () => Promise.resolve([]) },
+    staff: { findMany: () => Promise.resolve([]) },
   };
   Object.assign(prisma.visit, {
     groupBy: () =>

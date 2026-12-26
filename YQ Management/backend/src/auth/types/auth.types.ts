@@ -1,4 +1,5 @@
 import { Request } from 'express';
+import type { BranchScope } from '../../membership/branch-scope.util';
 
 export interface AuthenticatedRequest extends Request {
   user: {
@@ -12,5 +13,6 @@ export interface AuthenticatedRequest extends Request {
     allowedPages?: string[];
     allowedLocationIds?: string[];
     allowedServiceIds?: string[];
+    branchScope?: BranchScope;
   };
 }

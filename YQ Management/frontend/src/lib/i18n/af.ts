@@ -486,6 +486,7 @@ export const words: Record<string, string> = {
   'Remember your number': 'Onthou jou nommer',
   'Stay close by. We call your number when it is your turn.': 'Bly naby. Ons roep jou nommer wanneer dit jou beurt is.',
   'The line now runs past closing time. Please come another day.': "Die ry loop nou verby sluitingstyd. Kom asseblief op 'n ander dag.",
+  'We are closed for today. Please come another day.': "Ons is vir vandag gesluit. Kom asseblief op 'n ander dag.",
   'Write a review on Google': "Skryf 'n resensie op Google",
   'Excellent': 'Uitstekend',
   'Good': 'Goed',

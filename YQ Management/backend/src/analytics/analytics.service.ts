@@ -443,12 +443,45 @@ export class AnalyticsService {
       }
     >();
 
-    // Pre-populate all workspace staff & operational users so the leaderboard reflects the full team
+    // The branches being looked at. The lists below start with everyone and
+    // everything offered there, including what has no visits yet.
+    const shownBranches =
+      locationId && locationId !== 'all' ? [locationId] : scopeLocationIds;
+    const worksThere: Prisma.UserWhereInput = shownBranches
+      ? {
+          OR: [
+            { role: { in: ['OWNER', 'ADMIN', 'SUPER_ADMIN'] } },
+            {
+              memberships: {
+                some: {
+                  tenantId,
+                  OR: [
+                    { scope: 'ALL_BRANCHES' },
+                    { locationIds: { hasSome: shownBranches } },
+                  ],
+                },
+              },
+            },
+            {
+              memberships: { none: { tenantId } },
+              OR: [
+                { allowedLocationIds: { isEmpty: true } },
+                { allowedLocationIds: { hasSome: shownBranches } },
+              ],
+            },
+          ],
+        }
+      : {};
+    const offeredThere = shownBranches && {
+      OR: [{ locationId: null }, { locationId: { in: shownBranches } }],
+    };
+
     const [workspaceUsers, workspaceStaff] = await Promise.all([
       this.prisma.user.findMany({
         where: {
           tenantId,
           role: { in: ['OWNER', 'ADMIN', 'SUPER_ADMIN', 'STAFF', 'MANAGER'] },
+          ...worksThere,
         },
         select: {
           id: true,
@@ -459,7 +492,7 @@ export class AnalyticsService {
         },
       }),
       this.prisma.staff.findMany({
-        where: { tenantId },
+        where: { tenantId, ...offeredThere },
         select: {
           id: true,
           userId: true,
@@ -527,8 +560,13 @@ export class AnalyticsService {
 
     // Pre-populate all services and their linked queues so they show up even with 0 visits
     const allServices = await this.prisma.service.findMany({
-      where: { tenantId },
-      include: { queues: { select: { id: true, name: true } } },
+      where: { tenantId, ...offeredThere },
+      include: {
+        queues: {
+          where: { ...offeredThere },
+          select: { id: true, name: true },
+        },
+      },
     });
 
     for (const svc of allServices) {
@@ -1163,12 +1201,20 @@ export class AnalyticsService {
     return lines.join('\n');
   }
 
-  async getPortalFunnelMetrics(tenantId: string, days = 30) {
+  async getPortalFunnelMetrics(
+    tenantId: string,
+    days = 30,
+    locationIds?: string[],
+  ) {
     const clampedDays = Math.min(Math.max(1, Number(days) || 30), 365);
     const since = new Date(Date.now() - clampedDays * 86400 * 1000);
     const rows =
       (await this.prisma.portalEvent?.findMany?.({
-        where: { tenantId, createdAt: { gte: since } },
+        where: {
+          tenantId,
+          createdAt: { gte: since },
+          ...(locationIds && { locationId: { in: locationIds } }),
+        },
         select: {
           sessionId: true,
           eventType: true,

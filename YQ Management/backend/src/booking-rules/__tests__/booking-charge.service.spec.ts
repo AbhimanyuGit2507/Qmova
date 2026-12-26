@@ -434,7 +434,10 @@ describe('BookingChargeService', () => {
       const { service, prisma } = build();
       prisma.bookingCharge.findMany.mockResolvedValue([]);
       prisma.bookingCharge.count.mockResolvedValue(0);
-      const r = await service.list('t1', { status: 'PENDING', limit: 9999 });
+      const r = await service.list(
+        { role: 'OWNER', tenantId: 't1' },
+        { status: 'PENDING', limit: 9999 },
+      );
       expect(r.limit).toBe(200);
       expect(prisma.bookingCharge.findMany).toHaveBeenCalledWith(
         expect.objectContaining({

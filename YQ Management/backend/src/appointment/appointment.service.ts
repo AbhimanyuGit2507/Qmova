@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertTenantOwns } from '../common/tenant-ownership';
+import { assertOfferedAt, assertTenantOwns } from '../common/tenant-ownership';
 import {
   APPOINTMENT_STATUSES_FREEING_SLOT,
   claimSlot,
@@ -28,6 +28,7 @@ import { BookingVisitService, UPCOMING_VISIT } from './booking-visit.service';
 import {
   assertLocationAllowed,
   type BranchScopedUser,
+  isBranchRestricted,
   scopeWhere,
 } from '../membership/branch-scope.util';
 import {
@@ -155,6 +156,7 @@ export class AppointmentService {
       staffId: appointmentData.staffId,
       resourceId: appointmentData.resourceId,
     });
+    await assertOfferedAt(this.prisma, tenantId, appointmentData);
 
     const finalStatus = appointmentData.status || status;
     const forCustomer = goingAhead(finalStatus) && !!customerId;
@@ -285,62 +287,29 @@ export class AppointmentService {
   }
 
   async findAll(
-    userTokenPayload: any,
+    user: BranchScopedUser & { tenantId: string; staffId?: string },
     status?: string,
     locationId?: string,
     staffId?: string,
   ) {
-    const where: any = { tenantId: userTokenPayload.tenantId };
+    const where: any = {
+      tenantId: user.tenantId,
+      ...(locationId ? { locationId } : {}),
+    };
 
-    if (locationId) {
-      where.locationId = locationId;
-    }
-
-    if (userTokenPayload.role === 'STAFF' || userTokenPayload.isDeskToken) {
-      if (
-        userTokenPayload.allowedLocationIds &&
-        userTokenPayload.allowedLocationIds.length > 0
-      ) {
-        where.locationId = { in: userTokenPayload.allowedLocationIds };
-      }
-      if (
-        userTokenPayload.allowedServiceIds &&
-        userTokenPayload.allowedServiceIds.length > 0
-      ) {
-        where.serviceId = { in: userTokenPayload.allowedServiceIds };
-      }
-      const targetStaffId = staffId || userTokenPayload.staffId;
-      if (targetStaffId) {
-        where.staffId = targetStaffId;
-      }
-    } else if (userTokenPayload.role === 'MANAGER') {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userTokenPayload.userId },
-      });
-      if (
-        user &&
-        user.allowedLocationIds &&
-        user.allowedLocationIds.length > 0
-      ) {
-        where.locationId = { in: user.allowedLocationIds };
-      }
-
-      if (user && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-        where.serviceId = { in: user.allowedServiceIds };
-      }
-      if (staffId) {
-        where.staffId = staffId;
-      }
-    } else if (staffId) {
-      where.staffId = staffId;
-    }
+    // Staff see their own bookings unless they ask for a colleague's.
+    const whose = staffId || (user.role === 'STAFF' && user.staffId);
+    if (whose) where.staffId = whose;
+    if (
+      ['STAFF', 'MANAGER'].includes(user.role ?? '') &&
+      user.allowedServiceIds?.length
+    )
+      where.serviceId = { in: user.allowedServiceIds };
 
     if (status) {
       where.status = status;
     }
-    // Branch scope (Membership-aware): never read outside the caller's branches.
-    Object.assign(where, scopeWhere(userTokenPayload, where));
-    Object.assign(where, NOT_AWAITING_PAYMENT);
+    Object.assign(where, scopeWhere(user, where), NOT_AWAITING_PAYMENT);
     return this.prisma.appointment.findMany({
       where,
       include: {
@@ -471,6 +440,13 @@ export class AppointmentService {
       staffId: changes.staffId,
       resourceId: changes.resourceId,
     });
+    // Only what changes, so an older booking can still be closed.
+    if (changes.locationId || changes.serviceId || changes.resourceId)
+      await assertOfferedAt(this.prisma, tenantId, {
+        locationId: changes.locationId ?? existing.locationId,
+        serviceId: changes.serviceId ?? existing.serviceId,
+        resourceId: changes.resourceId,
+      });
 
     const moved =
       (changes.scheduledStart &&
@@ -789,6 +765,7 @@ export class AppointmentService {
         tenantId,
         isArchived: false,
         name: { not: 'Archived Services' },
+        ...(isBranchRestricted(user) ? { OR: here.OR } : {}),
       },
       include: {
         location: true,

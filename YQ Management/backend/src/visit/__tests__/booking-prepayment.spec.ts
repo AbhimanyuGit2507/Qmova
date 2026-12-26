@@ -79,7 +79,7 @@ async function book(
         Promise.resolve([{ id: 'q1', tenantId: 't1', status: 'ACTIVE' }]),
       findUnique: () => Promise.resolve(queue),
     },
-    visit: { count: () => Promise.resolve(0) },
+    visit: { findMany: () => Promise.resolve([]) },
     $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
   };
   const none = {} as never;

@@ -20,8 +20,10 @@ import { Roles } from '../auth/roles.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import { Role } from '@prisma/client';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('service-catalog')
+@BranchRecord('catalog')
 export class ServiceCatalogController {
   constructor(private readonly catalogService: ServiceCatalogService) {}
 
@@ -62,7 +64,7 @@ export class ServiceCatalogController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get()
   getAllCatalogs(@Req() req: any) {
-    return this.catalogService.findCatalogs(req.user.tenantId);
+    return this.catalogService.findCatalogs(req.user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

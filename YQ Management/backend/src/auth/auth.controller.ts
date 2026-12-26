@@ -439,11 +439,14 @@ export class AuthController {
       }
 
       const safe = toPublicUser(user);
+      // What applies to this person now, not only what is stored on the account.
+      const { allowedLocationIds, allowedServiceIds } = req.user;
+      const own = { allowedLocationIds, allowedServiceIds, staffId };
       if (safe?.tenant) {
         const tenant = stripTenantSecrets(safe.tenant);
-        return { ...req.user, ...safe, tenant, staffId };
+        return { ...req.user, ...safe, ...own, tenant };
       }
-      return { ...req.user, ...safe, staffId };
+      return { ...req.user, ...safe, ...own };
     }
     return req.user;
   }

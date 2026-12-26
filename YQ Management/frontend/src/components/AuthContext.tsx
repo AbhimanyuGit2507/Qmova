@@ -35,11 +35,16 @@ const AuthContext = createContext<AuthContextType>({
   refetch: async () => {},
 });
 
+/** Sent by the live connection when this person's access was changed. */
+export const ACCESS_CHANGED = 'qmova:access-changed';
+
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AnyFixMe>(null);
   const [loading, setLoading] = useState(true);
+  // Goes up when an owner changed this person's access, to load it again.
+  const [accessVersion, setAccessVersion] = useState(0);
   const router = useRouter();
   const queryClient = useQueryClient();
   // What one person or workspace loaded must not greet the next one.
@@ -111,7 +116,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       });
 
     return () => clearTimeout(timeoutId);
-  }, [router.pathname, forgetScreens]);
+  }, [router.pathname, forgetScreens, accessVersion]);
+
+  useEffect(() => {
+    const reload = () => setAccessVersion((n) => n + 1);
+    window.addEventListener(ACCESS_CHANGED, reload);
+    return () => window.removeEventListener(ACCESS_CHANGED, reload);
+  }, []);
 
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {

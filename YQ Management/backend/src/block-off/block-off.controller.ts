@@ -17,9 +17,11 @@ import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import { CreateBlockOffDto } from './dto/block-off.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { BranchRecord } from '../membership/branch-scope.decorator';
 
 @Controller('block-offs')
 @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+@BranchRecord('blockOff')
 export class BlockOffController {
   constructor(private readonly blockOffService: BlockOffService) {}
 
