@@ -1,6 +1,6 @@
 import { normalizeSlots } from '../../lib/slots';
-import React, { useEffect, useState } from 'react';
-import { Info, ListOrdered, Loader2, QrCode, Repeat } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ListOrdered, QrCode, Repeat, TriangleAlert } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
@@ -24,13 +24,20 @@ import {
   DialogTitle,
   Field,
   Input,
-  Notice,
   Switch,
   Tabs,
   Textarea,
   fieldBase,
 } from '../ui';
-import { branchInstant, formatBranchTime, locationZone } from '@/lib/branch-time';
+import { branchInstant, formatBranchTime, isOtherZone, locationZone, zoneCity } from '@/lib/branch-time';
+import { bookedText, bookingWarnings } from '@/lib/booking-time';
+import { bookingHref, bookingToastId, markBookedHere } from '@/lib/booked-here';
+
+export interface MadeBooking {
+  id: string | null;
+  start: string;
+  locationId: string;
+}
 
 interface CreateAppointmentModalProps {
   isOpen: boolean;
@@ -38,7 +45,21 @@ interface CreateAppointmentModalProps {
   initialDate?: string;
   initialTime?: string;
   initialLocationId?: string | null;
+  /** The column that was clicked on the calendar. */
+  initialStaffId?: string | null;
+  initialResourceId?: string | null;
+  /** People and spaces to choose from. Without them the form does not ask. */
+  staff?: AnyFixMe[];
+  resources?: AnyFixMe[];
+  /** Show the booking on the page behind. Return false when it cannot be shown there. */
+  onCreated?: (booking: MadeBooking) => boolean;
 }
+
+const NO_ONE: AnyFixMe[] = [];
+
+/** Someone, or a space, without a branch belongs to all of them. */
+const atBranch = (x: AnyFixMe | undefined, branchId: string) =>
+  !x?.locationId || !branchId || x.locationId === branchId;
 
 export function CreateAppointmentModal({
   isOpen,
@@ -46,6 +67,11 @@ export function CreateAppointmentModal({
   initialDate,
   initialTime,
   initialLocationId,
+  initialStaffId,
+  initialResourceId,
+  staff = NO_ONE,
+  resources = NO_ONE,
+  onCreated,
 }: CreateAppointmentModalProps) {
   const router = useRouter();
   const [name, setName] = useState('');
@@ -61,6 +87,8 @@ export function CreateAppointmentModal({
   const branchZone = useBranchZone(locationId);
   const [queueId, setQueueId] = useState('');
   const [serviceId, setServiceId] = useState('');
+  const [staffId, setStaffId] = useState('');
+  const [resourceId, setResourceId] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('');
   const [notes, setNotes] = useState('');
@@ -73,6 +101,7 @@ export function CreateAppointmentModal({
     conflicts: number;
     occurrences: Array<{ scheduledStart: string; available: boolean }>;
   } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [isPreviewingSeries, setIsPreviewingSeries] = useState(false);
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
 
@@ -84,18 +113,25 @@ export function CreateAppointmentModal({
     setWasOpen(isOpen);
     if (isOpen && initialDate) {
       setScheduledDate(initialDate);
-      if (initialTime) {
-        setIsCustomTime(true);
-        setScheduledTime(initialTime);
-      }
+      setIsCustomTime(Boolean(initialTime));
+      setScheduledTime(initialTime ?? '');
+      setStaffId(initialStaffId ?? '');
+      setResourceId(initialResourceId ?? '');
       if (initialLocationId && initialLocationId !== 'all') setLocationId(initialLocationId);
     }
   }
 
-  const createCustomerMutation = useMutation({
-    mutationFn: (data: AnyFixMe) =>
-      fetchApi('/customer', { method: 'POST', body: JSON.stringify(data) }),
-  });
+  // One person per form: looking again, or trying again after "taken", must not add them twice.
+  const savedCustomer = useRef<{ key: string; id: string } | null>(null);
+  const customerFor = async (): Promise<string> => {
+    const details = { name: name.trim(), phone: phone || undefined, email: email || undefined };
+    const key = JSON.stringify(details);
+    if (savedCustomer.current?.key !== key) {
+      const saved = await fetchApi<{ id: string }>('/customer', { method: 'POST', body: JSON.stringify(details) });
+      savedCustomer.current = { key, id: saved!.id };
+    }
+    return savedCustomer.current.id;
+  };
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
@@ -129,36 +165,31 @@ export function CreateAppointmentModal({
     enabled: isOpen,
   });
 
-  const { data: rawSlots, isLoading: isLoadingSlots } = useQuery({
-    queryKey: ['slots', serviceId, scheduledDate],
+  const {
+    data: rawSlots,
+    isLoading: isLoadingSlots,
+    error: slotsError,
+  } = useQuery({
+    queryKey: ['slots', serviceId, scheduledDate, staffId],
     queryFn: () =>
-      fetchApi(`/service/${serviceId}/slots?date=${scheduledDate}`),
-    enabled: !!serviceId && !!scheduledDate,
+      fetchApi(
+        `/service/${serviceId}/slots?date=${scheduledDate}${staffId ? `&staffId=${encodeURIComponent(staffId)}` : ''}`,
+      ),
+    enabled: isOpen && !!serviceId && !!scheduledDate && !isCustomTime,
+    retry: false,
+    staleTime: 0,
   });
   // Booked slots stay out of the picker; the API lists them with available:false.
   const availableSlots = normalizeSlots(rawSlots).filter((s) => s.available);
 
+  const refreshCalendar = () => {
+    for (const key of ['visits', 'appointments', 'schedule-view', 'slots', 'customers'])
+      queryClient.invalidateQueries({ queryKey: [key] });
+  };
+
   const createMutation = useMutation({
-    mutationFn: (data: AnyFixMe) =>
-      fetchApi(data.__isSeries ? '/appointment-series' : '/appointments', {
-        method: 'POST',
-        body: JSON.stringify(data.__isSeries ? data.seriesPayload : data),
-      }),
-    onSuccess: (res: AnyFixMe, vars: AnyFixMe) => {
-      queryClient.invalidateQueries({ queryKey: ['visits'] });
-      queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
-      if (vars.__isSeries) {
-        const createdCount = Array.isArray(res?.appointments)
-          ? res.appointments.length
-          : seriesOccurrences;
-        toast.success(`Recurring series created (${createdCount} appointments)`);
-      } else {
-        toast.success('Appointment created successfully');
-      }
-      handleClose();
-    },
-    onError: () => toast.error('Error creating appointment'),
+    mutationFn: ({ path, body }: { path: string; body: AnyFixMe }) =>
+      fetchApi(path, { method: 'POST', body: JSON.stringify(body) }),
   });
 
   const handleClose = () => {
@@ -170,22 +201,33 @@ export function CreateAppointmentModal({
     setLocationId('');
     setQueueId('');
     setServiceId('');
+    setStaffId('');
+    setResourceId('');
+    setIsCustomTime(false);
     setScheduledDate('');
     setScheduledTime('');
     setNotes('');
     setRepeatSeries(false);
     setSeriesPreview(null);
     setIsBlockMode(false);
+    savedCustomer.current = null;
     onClose();
   };
 
+  /** A free time belongs to one day, service and person. Change those and it must be chosen again. */
+  const dropChosenSlot = () => {
+    if (!isCustomTime) setScheduledTime('');
+    setSeriesPreview(null);
+  };
+
+  const branch = (Array.isArray(locations) ? locations : []).find((l: AnyFixMe) => l.id === locationId);
   const tz = locationZone(Array.isArray(locations) ? locations : [], locationId);
 
   const resolveScheduledRange = () => {
     const service = services.find((s: AnyFixMe) => s.id === serviceId);
     const duration = service?.expectedDuration || 15;
     let scheduledStart: Date;
-    if ((queueId || serviceId) && !isCustomTime) {
+    if (scheduledTime.includes('T')) {
       scheduledStart = new Date(scheduledTime);
     } else {
       scheduledStart = branchInstant(scheduledDate, scheduledTime, tz);
@@ -195,18 +237,13 @@ export function CreateAppointmentModal({
   };
 
   const handlePreviewSeries = async () => {
-    if (!locationId || !serviceId || !scheduledDate || !scheduledTime || !name) {
-      toast.error('Fill customer name, branch, service, date and time first');
+    if (!locationId || !serviceId || !scheduledDate || !scheduledTime) {
+      toast.error('Choose the branch, service, date and time first');
       return;
     }
     setIsPreviewingSeries(true);
     try {
       const { duration, scheduledStart } = resolveScheduledRange();
-      const customer = await createCustomerMutation.mutateAsync({
-        name,
-        phone: phone || undefined,
-        email: email || undefined,
-      });
       const preview = await fetchApi<{
         total: number;
         conflicts: number;
@@ -216,7 +253,7 @@ export function CreateAppointmentModal({
         body: JSON.stringify({
           serviceId,
           locationId,
-          customerId: customer.id,
+          ...(staffId ? { staffId } : {}),
           firstStart: scheduledStart.toISOString(),
           durationMins: duration,
           frequency: seriesFrequency,
@@ -234,6 +271,20 @@ export function CreateAppointmentModal({
   };
 
   const selectedService = services.find((s: AnyFixMe) => s.id === serviceId);
+  const lines = (selectedService?.queues ?? []).filter(
+    (q: AnyFixMe) => atBranch(q, locationId) && (!q.status || q.status === 'ACTIVE'),
+  );
+  const range = scheduledDate && scheduledTime && serviceId && locationId ? resolveScheduledRange() : null;
+  const chosenStart = range && !Number.isNaN(range.scheduledStart.getTime()) ? range.scheduledStart : null;
+  const chosenEnd = chosenStart ? range!.scheduledEnd : null;
+  const warnings = chosenStart ? bookingWarnings({ start: chosenStart, minutes: range!.duration, branch }) : [];
+
+  const does = (s: AnyFixMe) => !serviceId || !s.services?.length || s.services.some((x: AnyFixMe) => x.id === serviceId);
+  const people = staff.filter((s) => s.id === staffId || (atBranch(s, locationId) && does(s)));
+  const spaces = resources.filter((x) => x.id === resourceId || atBranch(x, locationId));
+  const chosenPerson = staff.find((s) => s.id === staffId);
+  const cannotDo = chosenPerson && !does(chosenPerson) ? chosenPerson.name : null;
+
   const flowSteps =
     selectedService?.template?.steps?.sort((a: AnyFixMe, b: AnyFixMe) => a.order - b.order) || [];
 
@@ -242,54 +293,101 @@ export function CreateAppointmentModal({
     if (!locationId || !serviceId || !scheduledDate || !scheduledTime) return;
     if (!isBlockMode && !name) return;
 
+    setIsSaving(true);
     try {
       const { duration, scheduledStart, scheduledEnd } = resolveScheduledRange();
+      const customerId = isBlockMode ? undefined : await customerFor();
+      const isSeries = !isBlockMode && repeatSeries;
 
-      let customerId: string | undefined;
-
-      if (!isBlockMode) {
-        const customer = await createCustomerMutation.mutateAsync({
-          name,
-          phone: phone || undefined,
-          email: email || undefined,
-        });
-        customerId = customer.id;
-      }
-
-      if (!isBlockMode && repeatSeries && customerId) {
-        await createMutation.mutateAsync({
-          __isSeries: true,
-          seriesPayload: {
-            serviceId,
-            locationId,
-            customerId,
-            firstStart: scheduledStart.toISOString(),
-            durationMins: duration,
-            frequency: seriesFrequency,
-            interval: seriesInterval,
-            occurrences: seriesOccurrences,
-            notes: notes || undefined,
-          },
-        });
-        return;
-      }
-
-      await createMutation.mutateAsync({
-        customerId,
-        locationId,
-        ...(queueId ? { queueId } : {}),
-        serviceId,
-        customerNotes: notes,
-        scheduledStart: scheduledStart.toISOString(),
-        scheduledEnd: scheduledEnd.toISOString(),
-        bookingSource: 'APPOINTMENT',
-        status: isBlockMode ? 'BLOCKED' : 'CONFIRMED',
-        accompanyingGuests,
-        ...(age && !isBlockMode ? { formData: { age } } : {}),
+      const res = await createMutation.mutateAsync(
+        isSeries
+          ? {
+              path: '/appointment-series',
+              body: {
+                serviceId,
+                locationId,
+                customerId,
+                ...(staffId ? { staffId } : {}),
+                firstStart: scheduledStart.toISOString(),
+                durationMins: duration,
+                frequency: seriesFrequency,
+                interval: seriesInterval,
+                occurrences: seriesOccurrences,
+                notes: notes || undefined,
+              },
+            }
+          : {
+              path: '/appointments',
+              body: {
+                customerId,
+                locationId,
+                ...(queueId ? { queueId } : {}),
+                ...(staffId ? { staffId } : {}),
+                ...(resourceId ? { resourceId } : {}),
+                serviceId,
+                customerNotes: notes,
+                scheduledStart: scheduledStart.toISOString(),
+                scheduledEnd: scheduledEnd.toISOString(),
+                bookingSource: 'APPOINTMENT',
+                status: isBlockMode ? 'BLOCKED' : 'CONFIRMED',
+                accompanyingGuests: isBlockMode ? 0 : accompanyingGuests,
+                ...(age && !isBlockMode ? { formData: { age } } : {}),
+              },
+            },
+      );
+      announce(res, scheduledStart, isSeries);
+      refreshCalendar();
+      handleClose();
+    } catch (err: unknown) {
+      // Someone else may have taken the time: offer what is free now.
+      queryClient.invalidateQueries({ queryKey: ['slots'] });
+      dropChosenSlot();
+      toast.error(isBlockMode ? 'This time was not blocked' : 'The appointment was not booked', {
+        description: err instanceof Error && err.message ? err.message : 'Please try again.',
       });
-    } catch {
-      toast.error('Failed to create appointment');
+    } finally {
+      setIsSaving(false);
     }
+  };
+
+  /** Say when it is, and take the calendar there. */
+  const announce = (res: AnyFixMe, scheduledStart: Date, isSeries: boolean) => {
+    const made: AnyFixMe[] = isSeries ? (res?.items ?? []).filter((i: AnyFixMe) => i.appointmentId) : [];
+    if (isSeries && made.length === 0) {
+      toast.error('None of these dates could be booked', { description: 'The time is taken on every one of them.' });
+      return;
+    }
+    const id: string | null = (isSeries ? made[0].appointmentId : res?.id) ?? null;
+    const start: string = isSeries ? made[0].scheduledStart : scheduledStart.toISOString();
+    for (const each of isSeries ? made.map((i) => i.appointmentId) : [id]) markBookedHere(each);
+
+    const shown = onCreated?.({ id, start, locationId }) ?? false;
+    const when = bookedText(start, tz);
+    const taken = isSeries ? (res?.skipped ?? 0) : 0;
+    toast.success(
+      isSeries
+        ? `${made.length} appointments booked, the first on ${when}`
+        : isBlockMode
+          ? `Time blocked on ${when}`
+          : `${name.trim()} is booked for ${when}`,
+      {
+        id: bookingToastId(id),
+        duration: 8000,
+        description: [
+          taken ? `${taken} ${taken === 1 ? 'date was' : 'dates were'} already taken and skipped.` : '',
+          [selectedService?.name, branch?.name].filter(Boolean).join(', '),
+        ]
+          .filter(Boolean)
+          .join(' '),
+        // Set even when not needed: the live note may have put its own button here first.
+        action: shown
+          ? undefined
+          : {
+              label: 'Show',
+              onClick: () => router.push(bookingHref({ appointmentId: id, scheduledStart: start, locationId }, tz)),
+            },
+      },
+    );
   };
 
   if (isOpen && plan.isAtTokenLimit) {
@@ -412,6 +510,10 @@ export function CreateAppointmentModal({
                   setLocationId(e.target.value);
                   setQueueId('');
                   setServiceId('');
+                  if (staffId && !atBranch(staff.find((s) => s.id === staffId), e.target.value)) setStaffId('');
+                  if (resourceId && !atBranch(resources.find((x) => x.id === resourceId), e.target.value))
+                    setResourceId('');
+                  dropChosenSlot();
                 }}
                 className={cn(fieldBase, 'h-9 cursor-pointer')}
                 required
@@ -431,6 +533,7 @@ export function CreateAppointmentModal({
                 onChange={(e) => {
                   setServiceId(e.target.value);
                   setQueueId('');
+                  dropChosenSlot();
                 }}
                 className={cn(fieldBase, 'h-9 cursor-pointer')}
                 required
@@ -448,8 +551,47 @@ export function CreateAppointmentModal({
             </Field>
           </div>
 
-          {serviceId &&
-            (flowSteps.length > 0 ? (
+          {(people.length > 0 || spaces.length > 0) && (
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {people.length > 0 && (
+                <Field label="With" hint={cannotDo ? `${cannotDo} is not set up for this service.` : undefined}>
+                  <select
+                    value={staffId}
+                    onChange={(e) => {
+                      setStaffId(e.target.value);
+                      dropChosenSlot();
+                    }}
+                    className={cn(fieldBase, 'h-9 cursor-pointer')}
+                  >
+                    <option value="">Anyone</option>
+                    {people.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {spaces.length > 0 && (
+                <Field label="Space">
+                  <select
+                    value={resourceId}
+                    onChange={(e) => setResourceId(e.target.value)}
+                    className={cn(fieldBase, 'h-9 cursor-pointer')}
+                  >
+                    <option value="">Any space</option>
+                    {spaces.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+          )}
+
+          {serviceId && flowSteps.length > 0 && (
               <div className="rounded-xl border border-primary/20 bg-info-soft/40 p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <ListOrdered className="size-4 text-primary" />
@@ -469,44 +611,34 @@ export function CreateAppointmentModal({
                   * Optional steps can be skipped by the customer or staff
                 </p>
               </div>
-            ) : (
-              <Notice tone="neutral" icon={<Info />} className="text-xs">
-                This service does not have a multi-step flow configured.
-              </Notice>
-            ))}
+          )}
 
-          <Field label="Queue (Optional)">
-            <select
-              value={queueId}
-              onChange={(e) => setQueueId(e.target.value)}
-              className={cn(fieldBase, 'h-9 cursor-pointer')}
-              disabled={!serviceId}
-            >
-              <option value="">No specific queue</option>
-              {(() => {
-                if (!selectedService || !selectedService.queues) return null;
-                return selectedService.queues
-                  .filter(
-                    (q: AnyFixMe) =>
-                      q.allowAppointments &&
-                      (!q.locationId || q.locationId === locationId) &&
-                      q.status === 'ACTIVE',
-                  )
-                  .map((q: AnyFixMe) => (
-                    <option key={q.id} value={q.id}>
-                      {q.name}
-                    </option>
-                  ));
-              })()}
-            </select>
-          </Field>
+          {lines.length > 1 && (
+            <Field label="Line">
+              <select
+                value={queueId}
+                onChange={(e) => setQueueId(e.target.value)}
+                className={cn(fieldBase, 'h-9 cursor-pointer')}
+              >
+                <option value="">Any open line</option>
+                {lines.map((q: AnyFixMe) => (
+                  <option key={q.id} value={q.id}>
+                    {q.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <Field label="Date" required>
               <Input
                 type="date"
                 value={scheduledDate}
-                onChange={(e) => setScheduledDate(e.target.value)}
+                onChange={(e) => {
+                  setScheduledDate(e.target.value);
+                  dropChosenSlot();
+                }}
                 required
               />
             </Field>
@@ -535,9 +667,12 @@ export function CreateAppointmentModal({
                     <p className="col-span-3 py-2 text-center text-xs text-on-surface-variant">
                       Loading slots...
                     </p>
-                  ) : availableSlots.length === 0 ? (
-                    <p className="col-span-3 py-2 text-center text-xs text-danger">
-                      No slots available.
+                  ) : slotsError || availableSlots.length === 0 ? (
+                    <p className="col-span-3 py-2 text-xs text-on-surface-variant">
+                      {slotsError instanceof Error && slotsError.message
+                        ? slotsError.message
+                        : `No free times${staffId ? ` for ${people.find((s) => s.id === staffId)?.name ?? 'this person'}` : ''} on this day.`}{' '}
+                      Pick another day, or enter a custom time.
                     </p>
                   ) : (
                     availableSlots.map(({ time: slot }) => (
@@ -686,6 +821,26 @@ export function CreateAppointmentModal({
           </Field>
         </DialogBody>
 
+        {chosenStart && (
+          <div className="shrink-0 space-y-1 border-t border-border px-4 py-2.5 text-sm" aria-live="polite">
+            <p className="text-on-surface">
+              <span className="font-semibold">{bookedText(chosenStart, tz)}</span>
+              {` to ${bookedText(chosenEnd!, tz).split(', ')[1]}`}
+              {isOtherZone(tz, chosenStart) && (
+                <span className="text-on-surface-variant">{`, ${zoneCity(tz)} time`}</span>
+              )}
+            </p>
+            {warnings.map((w) => (
+              <p key={w} className="flex items-start gap-1.5 text-xs text-warning">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+                <span>
+                  {w} You can still {isBlockMode ? 'block' : 'book'} it.
+                </span>
+              </p>
+            ))}
+          </div>
+        )}
+
         <DialogFooter>
           <Button type="button" variant="outline" onClick={handleClose}>
             Cancel
@@ -693,20 +848,19 @@ export function CreateAppointmentModal({
           <Button
             type="submit"
             disabled={
-              createMutation.isPending ||
+              isSaving ||
               !locationId ||
               !serviceId ||
               (!isBlockMode && !name) ||
               !scheduledDate ||
               !scheduledTime
             }
-            loading={createMutation.isPending}
+            loading={isSaving}
           >
-            {createMutation.isPending && <Loader2 className="size-4 animate-spin" />}
-            {createMutation.isPending
+            {isSaving
               ? 'Saving...'
               : isBlockMode
-                ? 'Confirm Blockout'
+                ? 'Block this time'
                 : repeatSeries
                   ? `Create ${seriesOccurrences} Appointments`
                   : 'Create Appointment'}

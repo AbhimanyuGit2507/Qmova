@@ -1,7 +1,8 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
+import { useRouter } from 'next/router';
 import AdminLayout from '../../../components/AdminLayout';
 import {
   Search,
@@ -16,48 +17,31 @@ import {
   CheckCircle2,
   Zap,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
-import { scheduleDayStats } from '@/lib/schedule-stats';
+import { csvCell, isBooking, matchesStatus, scheduleDayStats, STATUS_FILTERS } from '@/lib/schedule-stats';
+import { stepDate, viewRange, type CalendarView } from '@/lib/booking-time';
 import { locationZone, toBranchWall, daySpan, onWallDay } from '@/lib/branch-time';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
-import { CreateAppointmentModal } from '../../../components/modals/CreateAppointmentModal';
+import { CreateAppointmentModal, type MadeBooking } from '../../../components/modals/CreateAppointmentModal';
 import { CalendarV2 } from '../../../components/calendar/CalendarV2';
 import { ScheduleSidebar } from '../../../components/ScheduleSidebar';
 import { format } from 'date-fns';
-import { getStatusChipClasses } from '@/lib/visit-status';
+import { getStatusChipClasses, getStatusMeta } from '@/lib/visit-status';
 import { useLocation } from '../../../components/LocationContext';
-import { useAuth } from '../../../components/AuthContext';
 import { Button, Input, Tabs, fieldBase } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { openRecord } from '@/components/visit-sheet/helpers';
-
-type CalendarView = 'day' | 'week' | 'month';
 
 function isSameDay(a: Date, b: Date) {
   return a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
 }
 
-function getWeekStart(date: Date) {
-  const d = new Date(date);
-  const day = d.getDay();
-  d.setDate(d.getDate() - day);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function getMonthStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function getMonthEnd(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0);
-}
-
 export default function AppointmentsPage() {
-  const { user } = useAuth();
-  const { activeLocationId } = useLocation();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { activeLocationId, setActiveLocationId } = useLocation();
 
   const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -70,10 +54,43 @@ export default function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [serviceFilter, setServiceFilter] = useState<string>('ALL');
   const [showSidebar, setShowSidebar] = useState(false);
-  const [createAt, setCreateAt] = useState<{ date: string; time: string } | null>(null);
+  const [createAt, setCreateAt] = useState<{
+    date: string;
+    time: string;
+    staffId?: string | null;
+    resourceId?: string | null;
+  } | null>(null);
+  /** The booking just made, or followed from a "Show" link: brought into view and ringed. */
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  const showBooking = (id: string | null, day: Date) => {
+    setCurrentDate(day);
+    setHighlightId(id);
+    setDossierVisit(null);
+    // A filter could hide the very booking we are pointing at.
+    setSearchQuery('');
+    setStatusFilter('ALL');
+    setServiceFilter('ALL');
+  };
+
+  // /dashboard/appointments?date=2026-12-30&booking=…&location=…
+  const { date: linkDate, booking: linkBooking, location: linkLocation } = router.query;
+  const link = typeof linkDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(linkDate) ? router.asPath : null;
+  const [followed, setFollowed] = useState<string | null>(null);
+  if (link && link !== followed) {
+    setFollowed(link);
+    const [y, m, d] = (linkDate as string).split('-').map(Number);
+    showBooking(typeof linkBooking === 'string' ? linkBooking : null, new Date(y, m - 1, d));
+  }
+  useEffect(() => {
+    if (link && typeof linkLocation === 'string' && activeLocationId && !['all', linkLocation].includes(activeLocationId))
+      setActiveLocationId(linkLocation);
+    // Once per link: the branch can be changed freely afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link]);
+
 
   const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
-  const locParamPrefix = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
 
   const { data: locationsData = [] } = useQuery<AnyFixMe[]>({
     queryKey: ['locations'],
@@ -92,10 +109,14 @@ export default function AppointmentsPage() {
 
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   // With all branches selected the fetch has to reach each one's midnights.
-  const span = daySpan(
-    currentDate,
-    activeLocationId && activeLocationId !== 'all' ? [zone] : locationsData.length ? locationsData.map((l) => l.timezone) : [zone],
-  );
+  const zones =
+    activeLocationId && activeLocationId !== 'all'
+      ? [zone]
+      : locationsData.length
+        ? locationsData.map((l) => l.timezone)
+        : [zone];
+  const [firstDay, lastDay] = viewRange(currentDate, view);
+  const span = { start: daySpan(firstDay, zones).start, end: daySpan(lastDay, zones).end };
   const spanStart = span.start.toISOString();
   const spanEnd = span.end.toISOString();
 
@@ -106,17 +127,18 @@ export default function AppointmentsPage() {
     refetch: refetchSchedule,
   } = useBoardQuery({
     what: 'the calendar',
-    queryKey: ['schedule-view', dateStr, activeLocationId, spanStart, spanEnd],
+    queryKey: ['schedule-view', activeLocationId, spanStart, spanEnd],
     queryFn: () =>
       fetchApi(
         `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(spanStart)}&end=${encodeURIComponent(spanEnd)}${locParam}`,
       ),
-    enabled: view === 'day',
+    // Bookings arrive live; this catches visits moving on, and a dropped connection.
+    refetchInterval: 60_000,
   });
 
   // ...and each item then counts only on its own branch's day.
   const scheduleDay = useMemo(() => {
-    if (!scheduleViewData) return null;
+    if (!scheduleViewData || view !== 'day') return null;
     const onDay = (locationId: string | undefined, ...times: (string | null | undefined)[]) => {
       const tz = locationZone(locationsData, locationId, activeLocationId);
       return times.some((t) => onWallDay(t, currentDate, tz));
@@ -128,64 +150,13 @@ export default function AppointmentsPage() {
         onDay(v.locationId, v.scheduledTime ?? v.createdAt, v.checkInTime, v.actualArrival, v.serviceStart),
       ),
     };
-  }, [scheduleViewData, locationsData, activeLocationId, currentDate]);
+  }, [scheduleViewData, locationsData, activeLocationId, currentDate, view]);
 
-  const {
-    data: visitsData = [],
-    isLoading: visitsLoading,
-    unavailable: visitsUnavailable,
-    refetch: refetchVisits,
-  } = useBoardQuery({
-    what: 'the calendar',
-    queryKey: ['visits', activeLocationId],
-    queryFn: () => fetchApi(`/visits${locParamPrefix}`).then((res: AnyFixMe) => res.data || res),
-    enabled: view !== 'day',
-  });
-
-  const {
-    data: appointmentsData = [],
-    isLoading: appointmentsLoading,
-    unavailable: appointmentsUnavailable,
-    refetch: refetchAppointments,
-  } = useBoardQuery({
-    what: 'the calendar',
-    queryKey: ['appointments', activeLocationId],
-    queryFn: () => fetchApi(`/appointments${locParamPrefix}`),
-  });
-
-  const { data: queuesData = [], isLoading: queuesLoading, refetch: refetchQueues } = useBoardQuery({
-    what: 'the calendar',
-    queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locParamPrefix}`),
-    enabled: view !== 'day',
-  });
-
-  const { data: services = [] } = useQuery({
-    queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locParamPrefix}`),
-  });
-
-  const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : res?.data ?? []);
-
-  const { data: staffData = [] } = useBoardQuery({
-    what: 'the team',
-    queryKey: ['staff', activeLocationId],
-    queryFn: () => fetchApi(`/staff${locParamPrefix}`).then(asList),
-    enabled: view !== 'month',
-  });
-
-  const { data: resourcesData = [] } = useQuery({
-    queryKey: ['resources', activeLocationId],
-    queryFn: () => fetchApi(`/resource${locParamPrefix}`).then(asList),
-    enabled: view === 'day',
-  });
-
-  const { data: blockOffsData = [] } = useBoardQuery({
-    what: 'blocked times',
-    queryKey: ['block-offs', activeLocationId],
-    queryFn: () => fetchApi(`/block-offs${locParamPrefix}`).then(asList),
-    enabled: view !== 'month',
-  });
+  const appointmentsData: AnyFixMe[] = useMemo(() => scheduleViewData?.appointments ?? [], [scheduleViewData]);
+  const services: AnyFixMe[] = useMemo(() => scheduleViewData?.services ?? [], [scheduleViewData]);
+  const staffData: AnyFixMe[] = useMemo(() => scheduleViewData?.staff ?? [], [scheduleViewData]);
+  const resourcesData: AnyFixMe[] = useMemo(() => scheduleViewData?.resources ?? [], [scheduleViewData]);
+  const blockOffsData: AnyFixMe[] = useMemo(() => scheduleViewData?.blockOffs ?? [], [scheduleViewData]);
 
   const { data: waitlistBadgeCount = 0 } = useQuery({
     queryKey: ['waitlist-count', activeLocationId],
@@ -202,101 +173,58 @@ export default function AppointmentsPage() {
     staleTime: 20_000,
   });
 
-  const calendarUnavailable =
-    view === 'day' ? scheduleUnavailable : visitsUnavailable || appointmentsUnavailable;
-  const isLoading = view === 'day' ? scheduleLoading : visitsLoading || appointmentsLoading || queuesLoading;
+  const calendarUnavailable = scheduleUnavailable;
+  const isLoading = scheduleLoading;
 
   const handleRefresh = () => {
     refetchSchedule();
-    refetchVisits();
-    refetchAppointments();
-    refetchQueues();
+    void queryClient.invalidateQueries({ queryKey: ['waitlist-count'] });
   };
 
-  const combinedItems = useMemo(() => {
-    const items: AnyFixMe[] = [];
-    appointmentsData.forEach((apt: AnyFixMe) => {
-      items.push({
-        ...apt,
-        _type: 'Appointment',
-        scheduledTime: apt.scheduledStart || apt.createdAt,
-        currentState: apt.status,
-      });
-    });
-    visitsData.forEach((v: AnyFixMe) => {
-      if (!v.appointmentId) {
-        items.push({ ...v, _type: 'Visit', scheduledTime: v.scheduledTime || v.createdAt, currentState: v.status || v.currentState });
-      }
-    });
-    queuesData.forEach((q: AnyFixMe) => {
-      if (q.tokens) {
-        q.tokens.forEach((t: AnyFixMe) => {
-          items.push({
-            ...t,
-            _type: t.isAppointment ? 'Token (Scheduled)' : 'Token (Walk-in)',
-            locationId: q.locationId,
-            scheduledTime: t.scheduledFor || t.createdAt,
-            currentState: t.status,
-            customer: { name: t.customerName, phone: t.phone },
-            service: { name: q.name, id: q.serviceId },
-            serviceId: q.serviceId,
-          });
-        });
-      }
-    });
-
-    if (user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-      return items.filter((item) => user.allowedServiceIds!.includes(item.serviceId));
-    }
-    return items;
-  }, [appointmentsData, visitsData, queuesData, user]);
-
+  /** Bookings, and the walk-ins that have no booking, on screen after the filters. */
   const filteredAppointments = useMemo(() => {
-    return combinedItems.filter((apt: AnyFixMe) => {
-      const searchMatch =
-        !searchQuery ||
-        apt.customer?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        apt.customer?.phone?.includes(searchQuery) ||
-        apt.customerName?.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const aptDate = wallTime(apt.scheduledTime || apt.createdAt, apt.locationId);
-
-      let dateMatch = false;
-      if (view === 'day') {
-        dateMatch = isSameDay(aptDate, currentDate);
-      } else if (view === 'week') {
-        const ws = getWeekStart(currentDate);
-        const we = new Date(ws);
-        we.setDate(we.getDate() + 6);
-        we.setHours(23, 59, 59, 999);
-        dateMatch = aptDate >= ws && aptDate <= we;
-      } else {
-        const ms = getMonthStart(currentDate);
-        const me = getMonthEnd(currentDate);
-        me.setHours(23, 59, 59, 999);
-        dateMatch = aptDate >= ms && aptDate <= me;
-      }
-
-      const statusMatch = statusFilter === 'ALL' || apt.currentState === statusFilter;
-      const serviceMatch = serviceFilter === 'ALL' || apt.serviceId === serviceFilter;
-
-      return searchMatch && dateMatch && statusMatch && serviceMatch;
+    // `day` is the branch's own clock, worked out once here: it is slow to ask for again in every cell.
+    const items: AnyFixMe[] = [
+      ...appointmentsData.map((a) => ({
+        ...a,
+        _type: 'Appointment',
+        scheduledTime: a.scheduledStart || a.createdAt,
+        currentState: a.status,
+      })),
+      ...(scheduleViewData?.visits ?? [])
+        .filter((v: AnyFixMe) => !v.appointmentId)
+        .map((v: AnyFixMe) => ({ ...v, _type: 'Visit', scheduledTime: v.scheduledTime || v.createdAt })),
+    ].map((item) => ({ ...item, day: wallTime(item.scheduledTime, item.locationId) }));
+    const q = searchQuery.toLowerCase();
+    return items.filter((item) => {
+      const { day } = item;
+      const inView = day >= firstDay && day < new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate() + 1);
+      return (
+        inView &&
+        (!q ||
+          item.customer?.name?.toLowerCase().includes(q) ||
+          item.customer?.phone?.includes(searchQuery) ||
+          item.customerName?.toLowerCase().includes(q)) &&
+        matchesStatus(statusFilter, item.currentState) &&
+        (serviceFilter === 'ALL' || item.serviceId === serviceFilter)
+      );
     });
-  }, [combinedItems, searchQuery, currentDate, view, statusFilter, serviceFilter, wallTime]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the two days follow from currentDate and view
+  }, [appointmentsData, scheduleViewData, searchQuery, currentDate, view, statusFilter, serviceFilter, wallTime]);
+  // A month also draws the edges of its neighbours, which are not part of the count or the export.
+  const bookedItems = filteredAppointments.filter(
+    (a) =>
+      a.currentState !== 'BLOCKED' &&
+      (view !== 'month' || a.day.getMonth() === currentDate.getMonth()),
+  );
 
   const calendarData = useMemo(() => {
     if (view === 'month') return { shown: [] as AnyFixMe[], all: [] as AnyFixMe[] };
     const source: AnyFixMe[] =
       view === 'day' && Array.isArray(scheduleDay?.appointments) ? scheduleDay.appointments : appointmentsData;
-    const scoped =
-      user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0
-        ? source.filter((a: AnyFixMe) => user.allowedServiceIds!.includes(a.serviceId))
-        : source;
-    const rangeStart =
-      view === 'week' ? getWeekStart(currentDate) : new Date(new Date(currentDate).setHours(0, 0, 0, 0));
-    const rangeEnd = new Date(rangeStart);
-    rangeEnd.setDate(rangeEnd.getDate() + (view === 'week' ? 7 : 1));
-    const inRange = scoped.filter((a: AnyFixMe) => {
+    const [rangeStart, last] = viewRange(currentDate, view);
+    const rangeEnd = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+    const inRange = source.filter((a: AnyFixMe) => {
       const t = wallTime(a.scheduledStart || a.createdAt, a.locationId);
       return t >= rangeStart && t < rangeEnd;
     });
@@ -310,18 +238,18 @@ export default function AppointmentsPage() {
         a.customerName?.toLowerCase().includes(q);
       return (
         searchMatch &&
-        (statusFilter === 'ALL' || a.status === statusFilter) &&
+        matchesStatus(statusFilter, a.status) &&
         (serviceFilter === 'ALL' || a.serviceId === serviceFilter)
       );
     });
     return { shown, all: inRange };
-  }, [view, scheduleDay, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter, wallTime]);
+  }, [view, scheduleDay, appointmentsData, currentDate, searchQuery, statusFilter, serviceFilter, wallTime]);
 
-  const calendarCount = calendarData.shown.filter((a: AnyFixMe) => a.status !== 'BLOCKED').length;
+  const calendarCount = calendarData.shown.filter((a: AnyFixMe) => isBooking(a.status)).length;
 
   const exportToCSV = () => {
     const headers = ['Type', 'Customer Name', 'Phone', 'Service', 'Date & Time', 'Status'];
-    const rows = filteredAppointments.map((apt: AnyFixMe) => {
+    const rows = bookedItems.map((apt: AnyFixMe) => {
       const d = wallTime(apt.scheduledTime || apt.createdAt, apt.locationId);
       return [
         apt._type,
@@ -329,9 +257,9 @@ export default function AppointmentsPage() {
         apt.customer?.phone || '',
         apt.service?.name || '',
         format(d, 'yyyy-MM-dd HH:mm'),
-        apt.currentState || 'Scheduled',
+        getStatusMeta(apt.currentState).label,
       ]
-        .map((field) => `"${String(field).replace(/"/g, '""')}"`)
+        .map(csvCell)
         .join(',');
     });
     const csvContent = [headers.join(','), ...rows].join('\n');
@@ -339,19 +267,18 @@ export default function AppointmentsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `appointments_${format(currentDate, 'yyyy-MM-dd')}.csv`);
+    link.setAttribute('download', `appointments_${view === 'day' ? '' : `${view}_`}${format(view === 'month' ? currentDate : firstDay, view === 'month' ? 'yyyy-MM' : 'yyyy-MM-dd')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
-  const navigate = (dir: 1 | -1) => {
-    const d = new Date(currentDate);
-    if (view === 'day') d.setDate(d.getDate() + dir);
-    else if (view === 'week') d.setDate(d.getDate() + dir * 7);
-    else d.setMonth(d.getMonth() + dir);
-    setCurrentDate(d);
+  const goTo = (day: Date) => {
+    setHighlightId(null);
+    setCurrentDate(day);
   };
+  const navigate = (dir: 1 | -1) => goTo(stepDate(currentDate, view, dir));
 
   const dateLabel = () => {
     if (view === 'day') {
@@ -363,9 +290,7 @@ export default function AppointmentsPage() {
       });
     }
     if (view === 'week') {
-      const ws = getWeekStart(currentDate);
-      const we = new Date(ws);
-      we.setDate(we.getDate() + 6);
+      const [ws, we] = [firstDay, lastDay];
       return `${ws.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${we.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -382,23 +307,25 @@ export default function AppointmentsPage() {
     return scheduleDayStats(scheduleDay);
   }, [scheduleDay]);
 
-  const calendarDays = useMemo(() => {
-    const monthStart = getMonthStart(currentDate);
-    const gridStart = new Date(monthStart);
-    gridStart.setDate(gridStart.getDate() - gridStart.getDay());
-    return Array.from({ length: 42 }, (_, i) => {
-      const d = new Date(gridStart);
-      d.setDate(d.getDate() + i);
-      return d;
-    });
-  }, [currentDate]);
+  const calendarDays = Array.from(
+    { length: 42 },
+    (_, i) => new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate() + i),
+  );
 
-  const openCreateAt = (start: Date) => {
-    setCreateAt({ date: format(start, 'yyyy-MM-dd'), time: format(start, 'HH:mm') });
+  const openCreateAt = (start: Date, column: { staffId?: string | null; resourceId?: string | null }) => {
+    setCreateAt({ date: format(start, 'yyyy-MM-dd'), time: format(start, 'HH:mm'), ...column });
     setIsModalOpen(true);
   };
 
+  /** Go to a booking that was just made. False when it is at a branch that is not on screen. */
+  const onCreated = (b: MadeBooking) => {
+    if (activeLocationId && activeLocationId !== 'all' && b.locationId !== activeLocationId) return false;
+    showBooking(b.id, wallTime(b.start, b.locationId));
+    return true;
+  };
+
   const handleCardClick = (apt: AnyFixMe) => {
+    setHighlightId(null);
     setDossierVisit(apt);
   };
 
@@ -424,12 +351,11 @@ export default function AppointmentsPage() {
         className={cn(fieldBase, 'h-8 w-auto max-w-[130px] text-xs')}
       >
         <option value="ALL">All Statuses</option>
-        <option value="PENDING_APPROVAL">Pending</option>
-        <option value="PENDING_VERIFICATION">Unverified</option>
-        <option value="CONFIRMED">Confirmed</option>
-        <option value="IN_PROGRESS">In Progress</option>
-        <option value="COMPLETED">Completed</option>
-        <option value="CANCELLED">Cancelled</option>
+        {STATUS_FILTERS.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.label}
+          </option>
+        ))}
       </select>
 
       <select
@@ -492,14 +418,14 @@ export default function AppointmentsPage() {
                 </div>
               ) : (
                 <span className="text-xs text-on-surface-variant">
-                  {filteredAppointments.length} appointment{filteredAppointments.length !== 1 ? 's' : ''}
+                  {bookedItems.length} appointment{bookedItems.length !== 1 ? 's' : ''}
                 </span>
               )
             ) : (
               <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-on-surface-variant">
                 <Calendar className="size-3" />
                 <span className="font-semibold tabular-nums text-on-surface">
-                  {view === 'week' ? calendarCount : filteredAppointments.length}
+                  {view === 'week' ? calendarCount : bookedItems.filter((a) => isBooking(a.currentState)).length}
                 </span>{' '}
                 this {view}
               </span>
@@ -539,7 +465,8 @@ export default function AppointmentsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentDate(toBranchWall(new Date(), zone))}
+                onClick={() => goTo(toBranchWall(new Date(), zone))}
+                title="Go to today"
                 className={cn(
                   'min-w-[128px] rounded px-2 py-0.5 text-center text-xs font-medium transition-colors hover:bg-muted',
                   isToday ? 'font-semibold text-primary' : 'text-on-surface',
@@ -625,14 +552,15 @@ export default function AppointmentsPage() {
                   allAppointments={calendarData.all}
                   staff={staffData}
                   resources={resourcesData}
-                  blockOffs={[...(scheduleViewData?.blockOffs ?? []), ...blockOffsData]}
-                  services={scheduleViewData?.services ?? services}
+                  blockOffs={blockOffsData}
+                  services={services}
                   locations={locationsData}
                   activeLocationId={activeLocationId}
                   selectedId={dossierVisit?.id ?? null}
                   isLoading={scheduleLoading}
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
+                  highlightId={highlightId}
                   serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
@@ -651,7 +579,7 @@ export default function AppointmentsPage() {
                 </div>
               ) : showSidebar ? (
                 <ScheduleSidebar
-                  services={scheduleViewData?.services ?? services}
+                  services={services}
                   appointments={scheduleDay?.appointments ?? appointmentsData}
                   locations={locationsData}
                   currentDate={currentDate}
@@ -680,6 +608,7 @@ export default function AppointmentsPage() {
                   isLoading={isLoading}
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
+                  highlightId={highlightId}
                   serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
@@ -718,14 +647,14 @@ export default function AppointmentsPage() {
                   {calendarDays.map((day) => {
                     const isCurrentMonth = day.getMonth() === currentDate.getMonth();
                     const isT = isSameDay(day, toBranchWall(new Date(), zone));
-                    const dayApts = combinedItems.filter((apt) =>
-                      isSameDay(wallTime(apt.scheduledTime || apt.createdAt, apt.locationId), day),
-                    );
+                    const dayApts = filteredAppointments
+                      .filter((apt) => isSameDay(apt.day, day))
+                      .sort((a, b) => Number(b.id === highlightId) - Number(a.id === highlightId));
                     return (
                       <div
                         key={day.toISOString()}
                         onClick={() => {
-                          setCurrentDate(new Date(day));
+                          goTo(day);
                           setView('day');
                         }}
                         className={cn(
@@ -754,9 +683,12 @@ export default function AppointmentsPage() {
                                 className={cn(
                                   'cursor-pointer truncate rounded px-1.5 py-0.5 text-xs font-medium transition-opacity hover:opacity-85',
                                   getStatusChipClasses(s),
+                                  highlightId === apt.id && 'ring-2 ring-primary',
                                 )}
                               >
-                                {apt.customer?.name || apt.customerName || 'Walk-in'}
+                                {s === 'BLOCKED'
+                                  ? apt.customerNotes || 'Blocked time'
+                                  : apt.customer?.name || apt.customerName || 'Walk-in'}
                               </div>
                             );
                           })}
@@ -793,8 +725,13 @@ export default function AppointmentsPage() {
           setIsModalOpen(false);
           setCreateAt(null);
         }}
-        initialDate={createAt?.date}
+        initialDate={createAt?.date ?? dateStr}
         initialTime={createAt?.time}
+        initialStaffId={createAt?.staffId}
+        initialResourceId={createAt?.resourceId}
+        staff={staffData}
+        resources={resourcesData}
+        onCreated={onCreated}
         initialLocationId={activeLocationId}
       />
     </AdminLayout>

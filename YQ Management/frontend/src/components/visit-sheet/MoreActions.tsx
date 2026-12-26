@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, MoreHorizontal, UserX, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
+import { bookedText } from '@/lib/booking-time';
 import { fromBranchWall, toBranchWall } from '@/lib/branch-time';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Input } from '@/components/ui';
@@ -113,7 +114,7 @@ function RescheduleDialog({ visit, onClose }: { visit: AnyFixMe; onClose: () => 
         qc.invalidateQueries({ queryKey: ['visits'] }),
         qc.invalidateQueries({ queryKey: ['visit-detail'] }),
       ]);
-      toast.success('Booking moved');
+      toast.success(`Booking moved to ${bookedText(next, tz)}`);
       onClose();
     } catch (err: AnyFixMe) {
       toast.error(err?.message || 'Could not move this booking');

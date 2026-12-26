@@ -1,5 +1,4 @@
-// Run: node --test src/components/calendar/calendar-logic.test.ts
-import test from 'node:test';
+import { test } from '@playwright/test';
 import assert from 'node:assert/strict';
 import {
   snapMinutes,
@@ -15,7 +14,7 @@ import {
   visibleHourRange,
   type CalItem,
   type CalBlock,
-} from './calendar-logic.ts';
+} from '../../src/components/calendar/calendar-logic';
 
 const H = 3600000;
 const item = (id: string, s: number, e: number, extra: Partial<CalItem> = {}): CalItem => ({

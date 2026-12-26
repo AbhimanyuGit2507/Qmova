@@ -17,6 +17,16 @@ export interface SelectProps {
   children?: React.ReactNode;
 }
 
+/** What each choice is called. Without this the closed dropdown shows the stored value. */
+function labelsOf(children: React.ReactNode, into = new Map<string, React.ReactNode>()) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement<{ value?: string; children?: React.ReactNode }>(child)) return;
+    if (child.type === SelectItem) into.set(String(child.props.value), child.props.children);
+    else labelsOf(child.props.children, into);
+  });
+  return into;
+}
+
 /** Dropdown. Use with <SelectItem>. Works inside <Field>. */
 function Select({
   value,
@@ -29,6 +39,7 @@ function Select({
   children,
   ...triggerProps
 }: SelectProps) {
+  const labels = labelsOf(children);
   return (
     <SelectPrimitive.Root
       value={value}
@@ -44,7 +55,13 @@ function Select({
         <SelectPrimitive.Value
           className="truncate data-[placeholder]:text-outline"
           placeholder={placeholder}
-        />
+        >
+          {(chosen: string | null) =>
+            chosen === null || chosen === undefined || (chosen === '' && !labels.has(''))
+              ? placeholder
+              : (labels.get(chosen) ?? chosen)
+          }
+        </SelectPrimitive.Value>
         <SelectPrimitive.Icon className="shrink-0 text-on-surface-variant">
           <svg viewBox="0 0 16 16" className="size-4" aria-hidden fill="none">
             <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
