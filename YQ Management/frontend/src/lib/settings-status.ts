@@ -30,7 +30,10 @@ export function getSettingsStatus(href: string, { tenant, location }: StatusInpu
     }
     if (tab === 'rules') {
       if (!location) return null;
-      return Object.values(location.smartRules ?? {}).some((v) => v === true) ? 'Active' : 'Off';
+      const rules = location.smartRules ?? {};
+      // Stopping walk-ins before closing time is on until it is switched off.
+      const on = rules.stopWalkInsPastClosing !== false || Object.values(rules).some((v) => v === true);
+      return on ? 'Active' : 'Off';
     }
   }
 

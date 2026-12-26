@@ -1,10 +1,16 @@
-import { openMinutesLeft } from '@yq/shared';
-import { toZonedTime } from 'date-fns-tz';
-import { hoursOf, type HoursSource } from '../service/service-hours';
+import { restOfDay } from '@yq/shared';
+import { format, toZonedTime } from 'date-fns-tz';
+import {
+  closedDates,
+  hoursOf,
+  type HoursSource,
+} from '../service/service-hours';
 
 /**
  * Per-branch automation switches stored in Location.smartRules.
- * Every rule is off unless explicitly `true`: they change live visits.
+ * What changes live visits is off unless explicitly `true`. Stopping walk-ins
+ * is on until the branch turns it off: nobody should join a line that cannot
+ * reach them today.
  */
 export interface SmartRules {
   /** SCHEDULED visits join the waiting line 15 min before their start. */
@@ -24,65 +30,73 @@ export function readSmartRules(raw: unknown): SmartRules {
   >;
   return {
     autoQueueBeforeStart: r.autoQueueBeforeStart === true,
-    stopWalkInsPastClosing: r.stopWalkInsPastClosing === true,
+    stopWalkInsPastClosing: r.stopWalkInsPastClosing !== false,
     completeOnCallNext: r.completeOnCallNext === true,
   };
 }
 
 /**
- * Open minutes left today. A lunch break is not the end of the day: people who
- * wait through it are still helped, so only the minutes are taken off.
- * Null when no closing time applies (no hours set, or not open right now).
+ * Open minutes left today, and when it closes. A lunch break is not the end of
+ * the day: people who wait through it are still helped, so only the minutes
+ * are taken off. Null while nobody has set hours.
  */
-export function minutesUntilClose(
+export function openTimeLeft(
   service: HoursSource,
   now: Date = new Date(),
-): number | null {
+): { left: number; closesAt: string | null } | null {
   const hours = hoursOf(service);
   if (!hours) return null;
   const zoned = toZonedTime(now, service.location?.timezone || 'UTC');
-  return openMinutesLeft(
+  if (closedDates(service).includes(format(zoned, 'yyyy-MM-dd')))
+    return { left: 0, closesAt: null };
+  const { left, closes } = restOfDay(
     hours,
     zoned.getDay(),
     zoned.getHours() * 60 + zoned.getMinutes(),
   );
+  const two = (n: number) => String(n).padStart(2, '0');
+  return {
+    left,
+    closesAt:
+      closes === null
+        ? null
+        : `${two(Math.floor(closes / 60))}:${two(closes % 60)}`,
+  };
 }
 
+export const CLOSED_TODAY = 'We are closed for today. Please come another day.';
 export const TOO_LATE_TODAY =
   'The line now runs past closing time. Please come another day.';
 
-/** Why customers can no longer join by themselves today, or null. */
-export function tooLateToJoin(
-  service: HoursSource & {
-    expectedDuration: number;
-    concurrentSlots: number;
-    location?: { smartRules?: unknown } | null;
-  },
-  waiting: number,
-  now: Date = new Date(),
-): string | null {
-  if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
-    return null;
-  return waitRunsPastClose({
-    waiting,
-    expectedDuration: service.expectedDuration,
-    concurrentSlots: service.concurrentSlots,
-    minutesLeft: minutesUntilClose(service, now),
-  })
-    ? TOO_LATE_TODAY
-    : null;
+/** Who is ahead in the line, and the wait customers are shown. */
+export interface Ahead {
+  waiting: number;
+  wait: number;
 }
 
-/** True when someone joining now would still be waiting at closing time. */
-export function waitRunsPastClose(opts: {
-  waiting: number;
-  expectedDuration: number;
-  concurrentSlots: number;
-  minutesLeft: number | null;
-}): boolean {
-  if (opts.minutesLeft === null) return false;
-  const lanes = Math.max(1, opts.concurrentSlots || 1);
-  const estimatedWait =
-    Math.ceil(opts.waiting / lanes) * Math.max(1, opts.expectedDuration || 15);
-  return estimatedWait >= opts.minutesLeft;
+type Pace = { expectedDuration: number; concurrentSlots: number };
+
+/**
+ * The shortest the wait is likely to be. The line itself only knows who is
+ * being helped now; the service knows how many it can help at once. Turning
+ * people away must go by the better of the two.
+ */
+export function shortestWait(service: Pace, { waiting, wait }: Ahead): number {
+  const atOnce = Math.max(1, service.concurrentSlots || 1);
+  const minutes = Math.max(1, service.expectedDuration || 15);
+  return Math.min(wait, Math.ceil(waiting / atOnce) * minutes);
+}
+
+/** Why customers can no longer join by themselves today, or null. */
+export function tooLateToJoin(
+  service: HoursSource & Pace & { location?: { smartRules?: unknown } | null },
+  ahead: Ahead,
+  now: Date = new Date(),
+): string | null {
+  const today = openTimeLeft(service, now);
+  if (!today) return null;
+  if (today.left === 0) return CLOSED_TODAY;
+  if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
+    return null;
+  return shortestWait(service, ahead) >= today.left ? TOO_LATE_TODAY : null;
 }

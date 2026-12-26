@@ -39,6 +39,7 @@ import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import { overlayActions } from '@/lib/offline/action-queue';
 import { boardQueues, boardServices, boardVisits } from '@/lib/offline/device-cache';
+import { useLineOutlook } from '@/hooks/useLineOutlook';
 import { useQueuedActions } from '@/lib/offline/store';
 
 type BoardView = 'flow' | 'stage' | 'list';
@@ -396,6 +397,8 @@ export default function LiveBoard() {
   const openVisit = (v: AnyFixMe) => setSelected(v);
   const today = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
+  const outlook = useLineOutlook(locId).filter((l) => l.warning);
+
   return (
     <AdminLayout pageTitle="Service Desk" noPadding={true}>
       <Head>
@@ -493,6 +496,23 @@ export default function LiveBoard() {
 
           <SampleCustomersBar />
           {!isLoading && isEmptyDay && <TrySampleCustomers />}
+
+          {/* Lines that are full, or run past closing time */}
+          {outlook.length > 0 && (
+            <ul
+              aria-label="Long lines"
+              className="shrink-0 space-y-1 border-b border-warning/30 bg-warning-soft px-3 py-2 text-sm text-on-surface"
+            >
+              {outlook.map((l) => (
+                <li key={l.queueId}>
+                  <span className="font-semibold text-warning">{l.name}:</span> {l.warning}{' '}
+                  {l.stopped
+                    ? 'New customers can only be added by your team.'
+                    : 'Customers can still join. Pause walk-ins to stop that.'}
+                </li>
+              ))}
+            </ul>
+          )}
 
           {/* Booking requests: only when there are some */}
           {approvals.length > 0 && (

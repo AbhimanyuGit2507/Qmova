@@ -3,7 +3,7 @@ import { fromZonedTime } from 'date-fns-tz';
 import { VisitIntakeService } from '../../visit/visit-intake.service';
 import { QueueService } from '../../queue/queue.service';
 import { TasksService } from '../../tasks/tasks.service';
-import { tooLateToJoin } from '../smart-rules';
+import { CLOSED_TODAY, TOO_LATE_TODAY, tooLateToJoin } from '../smart-rules';
 
 const TZ = 'Africa/Johannesburg';
 
@@ -19,51 +19,54 @@ describe('Smart Rule: stop walk-ins when the wait runs past closing', () => {
       businessHours: { monday: [{ start: '08:00', end: '17:00' }] },
     },
   });
-  const make = (waiting: number) => {
-    const intake = Object.create(VisitIntakeService.prototype);
-    intake.prisma = { visit: { count: jest.fn().mockResolvedValue(waiting) } };
-    return intake;
-  };
+  /** People waiting, half an hour each. */
+  const line = (waiting: number) => ({ waiting, wait: waiting * 30 });
+  const off = { stopWalkInsPastClosing: false };
 
   beforeAll(() => {
     jest.useFakeTimers({ now: fromZonedTime('2026-12-14T16:00:00', TZ) });
   });
   afterAll(() => jest.useRealTimers());
 
-  it('does nothing while the rule is off', async () => {
-    const intake = make(10);
-    await intake.assertWalkInBeforeClose(service(null), 'q1');
-    expect(intake.prisma.visit.count).not.toHaveBeenCalled();
-  });
-
-  it('refuses a new walk-in when 2 x 30 min reaches the 60 min left', async () => {
-    await expect(
-      make(2).assertWalkInBeforeClose(
-        service({ stopWalkInsPastClosing: true }),
-        'q1',
-      ),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('says so before anyone types their details', () => {
+  it('refuses when 2 x 30 min reaches the 60 min left, unless switched off', () => {
     const now = new Date();
-    const rule = { stopWalkInsPastClosing: true };
-    expect(tooLateToJoin(service(rule), 2, now)).toMatch(/past closing time/);
-    expect(tooLateToJoin(service(rule), 1, now)).toBeNull();
-    expect(tooLateToJoin(service(null), 9, now)).toBeNull();
+    expect(tooLateToJoin(service(null), line(2), now)).toBe(TOO_LATE_TODAY);
+    expect(tooLateToJoin(service(null), line(1), now)).toBeNull();
+    expect(tooLateToJoin(service(off), line(9), now)).toBeNull();
   });
 
-  it('lets the walk-in in when the wait ends before closing', async () => {
-    const intake = make(1);
+  it('gives no tickets once the day is over, whatever the rule says', () => {
+    const evening = fromZonedTime('2026-12-14T17:30:00', TZ);
+    expect(tooLateToJoin(service(off), line(0), evening)).toBe(CLOSED_TODAY);
+  });
+
+  it('takes people who are early', () => {
+    const early = fromZonedTime('2026-12-14T07:30:00', TZ);
+    expect(tooLateToJoin(service(null), line(3), early)).toBeNull();
+  });
+
+  it('is checked when somebody joins', async () => {
+    const intake = Object.create(VisitIntakeService.prototype);
+    const waiting = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `v${i}`,
+        queueId: 'q1',
+        currentState: 'WAITING',
+        createdAt: new Date(Date.now() - 1000 * (n - i)),
+        serviceId: 's1',
+        service: { expectedDuration: 30 },
+        visitSteps: [],
+      }));
+    const findMany = jest.fn();
+    intake.prisma = { visit: { findMany } };
+    findMany.mockResolvedValueOnce(waiting(2)).mockResolvedValueOnce([]);
     await expect(
-      intake.assertWalkInBeforeClose(
-        service({ stopWalkInsPastClosing: true }),
-        'q1',
-      ),
+      intake.assertWalkInBeforeClose(service(null), 'q1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    findMany.mockResolvedValueOnce(waiting(1)).mockResolvedValueOnce([]);
+    await expect(
+      intake.assertWalkInBeforeClose(service(null), 'q1'),
     ).resolves.toBeUndefined();
-    expect(intake.prisma.visit.count).toHaveBeenCalledWith({
-      where: { queueId: 'q1', currentState: { in: ['WAITING', 'CHECKED_IN'] } },
-    });
   });
 });
 

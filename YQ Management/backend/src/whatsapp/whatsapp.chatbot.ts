@@ -671,7 +671,7 @@ export class WhatsappChatbot {
     const open = ids.find((id) => !why.get(id));
     if (!open) return { closed: `${why.get(ids[0])}` };
     const place = joinPlace((await loadLines(this.prisma, [open])).get(open)!);
-    const closed = tooLateToJoin(service, place.waiting);
+    const closed = tooLateToJoin(service, place);
     return closed ? { closed } : place;
   }
 

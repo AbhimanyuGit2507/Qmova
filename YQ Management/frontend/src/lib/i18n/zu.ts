@@ -486,6 +486,7 @@ export const words: Record<string, string> = {
   'Remember your number': 'Khumbula inombolo yakho',
   'Stay close by. We call your number when it is your turn.': 'Hlala eduze. Sibiza inombolo yakho uma sekuyithuba lakho.',
   'The line now runs past closing time. Please come another day.': 'Umugqa manje udlula isikhathi sokuvala. Sicela ubuye ngolunye usuku.',
+  'We are closed for today. Please come another day.': 'Sivaliwe namuhla. Sicela ubuye ngolunye usuku.',
   'Write a review on Google': 'Bhala isibuyekezo ku-Google',
   'Excellent': 'Kuhle kakhulu',
   'Good': 'Kuhle',

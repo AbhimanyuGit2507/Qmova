@@ -451,7 +451,9 @@ export class ServiceService {
             const line = lines.get(queue.id);
             const place = line && joinPlace(line);
             const closed =
-              why.get(queue.id) ?? tooLateToJoin(s, place?.waiting ?? 0, now);
+              why.get(queue.id) ??
+              // Closed right now is said by isOpenNow.
+              (isOpenNow && place ? tooLateToJoin(s, place, now) : null);
             return {
               ...queue,
               // Full or on a break counts as paused for someone who wants to join.

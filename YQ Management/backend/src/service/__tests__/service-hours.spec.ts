@@ -1,10 +1,10 @@
 import {
   isOpenAt,
-  openMinutesLeft,
   openRanges,
   readWeek,
   suggestedWeek,
   weekProblem,
+  restOfDay,
 } from '@yq/shared';
 import { ServiceService } from '../service.service';
 import { checkHours } from '../service-hours';
@@ -41,7 +41,12 @@ describe('reading opening hours', () => {
     expect(isOpenAt(bar, SAT, at('01:59'))).toBe(true);
     expect(isOpenAt(bar, SAT, at('02:00'))).toBe(false);
     expect(isOpenAt(bar, FRI, at('01:00'))).toBe(false);
-    expect(openMinutesLeft(bar, FRI, at('23:00'))).toBe(180);
+    expect(restOfDay(bar, FRI, at('23:00'))).toEqual({
+      left: 180,
+      closes: at('02:00'),
+    });
+    // An hour before it shuts, tonight does not count.
+    expect(restOfDay(bar, FRI + 1, at('01:00')).left).toBe(60);
   });
 
   it('keeps a break after midnight in the same night', () => {

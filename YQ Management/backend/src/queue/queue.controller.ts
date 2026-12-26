@@ -53,6 +53,15 @@ export class QueueController {
     return this.queueService.getQueuesForTenant(req.user, locationId);
   }
 
+  @UseGuards(AuthGuard('jwt'))
+  @Get('outlook')
+  async getOutlook(
+    @Req() req: AuthenticatedRequest,
+    @Query('locationId') locationId?: string,
+  ) {
+    return this.queueService.outlook(req.user, locationId);
+  }
+
   @UseGuards(AuthGuard('jwt'), WorkspaceGuard)
   @Get(':id')
   async getQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {

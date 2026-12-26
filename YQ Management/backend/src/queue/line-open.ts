@@ -1,7 +1,11 @@
+import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { formatInTimeZone } from 'date-fns-tz';
 
 type Db = Pick<Prisma.TransactionClient, 'queue' | 'blockOff' | 'visit'>;
+
+export const LINE_FULL =
+  'This line is full right now. Please try again a little later.';
 
 /**
  * Why customers cannot join each line by themselves right now: it is closed or
@@ -65,11 +69,34 @@ export async function whyLinesClosed(
       return `This line is on a break until ${until}.`;
     }
     const inLine = waiting.find((w) => w.queueId === q.id)?._count._all ?? 0;
-    if (q.maxCapacity && inLine >= q.maxCapacity)
-      return 'This line is full right now. Please try again a little later.';
+    if (q.maxCapacity && inLine >= q.maxCapacity) return LINE_FULL;
     return null;
   };
   return new Map(queues.map((q) => [q.id, why(q)]));
+}
+
+/**
+ * Keeps the last places of a line with a limit for whoever came first: people
+ * joining in the same moment are counted one after the other. Call it inside
+ * the transaction that adds them.
+ */
+export async function claimPlaces(
+  tx: Pick<Prisma.TransactionClient, 'visit' | '$queryRaw'>,
+  queueIds: string[],
+): Promise<void> {
+  // Always in the same order, so two people never wait for each other.
+  for (const id of [...new Set(queueIds)].sort()) {
+    const [line] = await tx.$queryRaw<
+      { maxCapacity: number | null }[]
+    >`SELECT "maxCapacity" FROM "Queue" WHERE id = ${id} FOR NO KEY UPDATE`;
+    if (!line?.maxCapacity) continue;
+    const joining = queueIds.filter((q) => q === id).length;
+    const inLine = await tx.visit.count({
+      where: { queueId: id, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
+    });
+    if (inLine + joining > line.maxCapacity)
+      throw new BadRequestException(LINE_FULL);
+  }
 }
 
 export async function countWaiting(

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, GripVertical, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, Clock, GripVertical, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { capacityUsed } from '@/lib/schedule-stats';
@@ -11,7 +11,7 @@ import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '@/lib/api';
 import { useLocation } from './LocationContext';
 import { Badge, Button, Tabs } from '@/components/ui';
-import { mergeWorkingRangesForLocations } from './calendar/calendar-logic';
+import { placesOn } from '@/lib/service-day';
 import { WaitlistAddDialog } from './modals/WaitlistAddDialog';
 
 interface ScheduleSidebarProps {
@@ -38,7 +38,8 @@ function CapacityBar({
   label: string;
   href?: string;
 }) {
-  const pct = total === 0 ? 0 : Math.min(100, Math.round((used / total) * 100));
+  const closed = total === 0;
+  const pct = closed ? 0 : Math.min(100, Math.round((used / total) * 100));
   const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-emerald-500';
 
   return (
@@ -47,7 +48,7 @@ function CapacityBar({
         {href ? (
           <Link
             href={href}
-            title="Edit service capacity & availability"
+            title="Change this in the service settings"
             className="text-xs text-on-surface-variant truncate max-w-[145px] hover:text-primary hover:underline"
           >
             {label}
@@ -56,7 +57,7 @@ function CapacityBar({
           <span className="text-xs text-on-surface-variant truncate max-w-[145px]">{label}</span>
         )}
         <span className="text-xs font-semibold text-on-surface tabular-nums">
-          {used}/{total}
+          {closed ? (used ? `${used} booked, closed` : 'Closed') : `${used} of ${total}`}
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-surface-container overflow-hidden">
@@ -83,16 +84,7 @@ export function ScheduleSidebar({
   const locQuery =
     activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
 
-  const workingRanges = mergeWorkingRangesForLocations(
-    locations,
-    activeLocationId,
-    currentDate.getDay(),
-    format(currentDate, 'yyyy-MM-dd'),
-  );
-  const openMinutesToday =
-    workingRanges && workingRanges.length > 0
-      ? workingRanges.reduce((sum, [s, e]) => sum + Math.max(0, e - s), 0)
-      : 8 * 60;
+  const day = format(currentDate, 'yyyy-MM-dd');
 
   const { data: waitlistEntries = [], isError: waitlistFailed } = useQuery({
     queryKey: ['waitlist', 'WAITING', activeLocationId],
@@ -201,37 +193,19 @@ export function ScheduleSidebar({
           <>
             {services.length > 0 ? (
               <div className="space-y-2.5">
-                <div className="space-y-0.5 px-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-outline">
-                      Daily Service Utilization
-                    </p>
-                    <Link
-                      href="/dashboard/services"
-                      title="Edit service capacity settings"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                    >
-                      <SlidersHorizontal className="size-2.5" />
-                      Edit capacity
-                    </Link>
-                  </div>
-                  <p className="text-xs text-on-surface-variant">
-                    Booked vs. daily slot capacity (open hours ÷ duration × concurrent slots).
-                  </p>
-                </div>
+                <p className="px-0.5 text-xs text-on-surface-variant">
+                  Booked places on this day. To change how many customers a service takes at the same time, open the
+                  service.
+                </p>
                 {services.map((svc: AnyFixMe) => {
-                  const svcAppointments = appointments.filter((a: AnyFixMe) => a.serviceId === svc.id);
-                  const totalSlots = Math.max(
-                    1,
-                    Math.floor(openMinutesToday / (svc.expectedDuration || 30)) *
-                      Math.max(1, Number(svc.concurrentSlots) || 1),
-                  );
+                  const branch =
+                    svc.locationId ?? (activeLocationId && activeLocationId !== 'all' ? activeLocationId : locations[0]?.id);
                   return (
                     <CapacityBar
                       key={svc.id}
                       label={svc.name}
-                      used={capacityUsed(svcAppointments)}
-                      total={totalSlots}
+                      used={capacityUsed(appointments.filter((a: AnyFixMe) => a.serviceId === svc.id))}
+                      total={placesOn(svc, locations.find((l) => l.id === branch), day)}
                       href={`/dashboard/services/${encodeURIComponent(svc.id)}?tab=availability`}
                     />
                   );

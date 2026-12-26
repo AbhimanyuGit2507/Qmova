@@ -33,10 +33,13 @@ import { SubscriptionService } from '../subscription/subscription.service';
 
 import { resolveTvPrivacyMode } from '../common/privacy.util';
 import { compareWaiting } from '@yq/shared';
-import { countWaiting, whyLinesClosed } from './line-open';
+import { whyLinesClosed } from './line-open';
+import { lineOutlooks, type LineOutlook } from './line-outlook';
 import { publicCalledList, publicWaitingList } from './waiting-today';
 import {
   STAGE_IN_LINE,
+  joinPlace,
+  loadLines,
   waitingFor,
   waitingInOrder,
 } from '../visit/queue-place';
@@ -242,6 +245,18 @@ export class QueueService {
     });
   }
 
+  /** For the team: which lines are full, or run past closing time. */
+  async outlook(
+    user: BranchScopedUser & { tenantId: string },
+    locationId?: string,
+  ): Promise<LineOutlook[]> {
+    assertLocationAllowed(user, locationId);
+    return lineOutlooks(
+      this.prisma,
+      await this.getQueuesForTenant(user, locationId),
+    );
+  }
+
   async getPublicQueuesForTenant(tenantId: string) {
     const queues = await this.prisma.queue.findMany({
       where: { tenantId, status: { not: QueueStatus.CLOSED } },
@@ -272,19 +287,18 @@ export class QueueService {
       },
     });
     const ids = queues.map((q) => q.id);
-    const [why, waiting] = await Promise.all([
+    const [why, inLine] = await Promise.all([
       whyLinesClosed(this.prisma, ids),
-      countWaiting(this.prisma, ids),
+      loadLines(this.prisma, ids),
     ]);
     // This list feeds walk-in screens: hide appointment-only services, and a
     // queue that has nothing else. The config itself stays private.
     return queues.flatMap((queue) => {
       const open = queue.services.filter(acceptsWalkIns);
       if (queue.services.length > 0 && open.length === 0) return [];
-      const inLine =
-        waiting.find((w) => w.queueId === queue.id)?._count._all ?? 0;
+      const place = joinPlace(inLine.get(queue.id)!);
       const late = open.map((s) =>
-        tooLateToJoin({ ...s, location: queue.location }, inLine),
+        tooLateToJoin({ ...s, location: queue.location }, place),
       );
       const closed =
         why.get(queue.id) ?? (late.every(Boolean) ? (late[0] ?? null) : null);

@@ -96,7 +96,7 @@ function build(txFails: boolean) {
         .mockResolvedValue([{ id: 'q1', tenantId: 't1', status: 'ACTIVE' }]),
     },
     blockOff: { findMany: jest.fn().mockResolvedValue([]) },
-    visit: { count: jest.fn().mockResolvedValue(0) },
+    visit: { findMany: jest.fn().mockResolvedValue([]) },
     customer: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (fn: any) => {
       if (txFails) throw new Error('tx failed');

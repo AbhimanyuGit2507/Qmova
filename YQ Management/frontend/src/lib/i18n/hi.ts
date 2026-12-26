@@ -486,6 +486,7 @@ export const words: Record<string, string> = {
   'Remember your number': 'अपना नंबर याद रखें',
   'Stay close by. We call your number when it is your turn.': 'पास ही रहें। आपकी बारी आने पर हम आपका नंबर बुलाएँगे।',
   'The line now runs past closing time. Please come another day.': 'कतार अब बंद होने के समय से आगे जा रही है। कृपया किसी और दिन आएँ।',
+  'We are closed for today. Please come another day.': 'आज के लिए हम बंद हैं। कृपया किसी और दिन आएँ।',
   'Write a review on Google': 'Google पर समीक्षा लिखें',
   'Excellent': 'बहुत बढ़िया',
   'Good': 'अच्छा',
