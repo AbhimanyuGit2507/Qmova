@@ -37,6 +37,8 @@ export interface CopilotSettingSpec {
   requiredRoles: readonly ('OWNER' | 'ADMIN' | 'SUPER_ADMIN' | 'MANAGER')[];
   uiHref: string;
   invalidateQueryKeys: readonly string[];
+  /** What it is while nobody has set it, when that is not "off" or empty. */
+  startsAs?: boolean;
   /** Optional guidance note for precedence or side-effects. */
   note?: string;
 }
@@ -241,6 +243,7 @@ export const COPILOT_SETTINGS_REGISTRY: readonly CopilotSettingSpec[] = [
     scope: 'location',
     storagePath: 'smartRules.stopWalkInsPastClosing',
     valueType: 'boolean',
+    startsAs: true,
     safetyTier: 'DRAFT_CONFIRM',
     requiredRoles: MANAGER_UP,
     uiHref: '/dashboard/settings/branch?tab=rules',
