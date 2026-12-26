@@ -18,9 +18,8 @@ function draw(general) {
   const v = (n) => css?.getPropertyValue(n).trim();
   const title = general ? 'Queues and bookings, without the crowd at the desk' : document.querySelector('h1').textContent;
   const face = general ? getComputedStyle(document.documentElement).getPropertyValue('--font-geist') : v('--iv-face');
-  const ground = general ? '#0A1E2B' : v('--iv-ground');
+  const ground = general ? '#0E1733' : v('--iv-ground');
   const ink = general ? '#FFFFFF' : v('--iv-hero-ink');
-  const dark = general || ink.toUpperCase().startsWith('#F');
   const photo = general ? '/media/industries/clinics/scene-1.webp' : [...document.querySelectorAll('.iv-page > section img')][0].getAttribute('src');
   const scale = general ? 1 : Number(v('--iv-scale') || 1);
   const box = document.createElement('div');
@@ -28,9 +27,14 @@ function draw(general) {
   box.style.cssText = `position:fixed;inset:0;z-index:99999;width:1200px;height:630px;background:${ground};color:${ink};display:grid;grid-template-columns:690px 510px;`;
   const left = document.createElement('div');
   left.style.cssText = 'padding:58px 40px 58px 64px;display:flex;flex-direction:column;justify-content:space-between';
-  const logo = new Image();
-  logo.src = dark ? '/qmova-dark-logo.webp' : '/qmova-light-logo.webp';
-  logo.style.cssText = `height:34px;width:auto;align-self:flex-start;${dark && !general ? 'filter:brightness(0) invert(1)' : ''}`;
+  // The page's own header logo, so the letters and the dot already suit the colours.
+  const logo = document.querySelector('header svg[aria-label="Qmova"]').cloneNode(true);
+  logo.style.cssText = 'height:52px;width:auto;align-self:flex-start;overflow:visible';
+  if (general) {
+    const [letters, dot] = logo.querySelectorAll('path');
+    letters.setAttribute('fill', '#FFFFFF');
+    dot.setAttribute('fill', '#FFC629');
+  }
   const h = document.createElement('p');
   // Words such as "check-in" stay on one line.
   for (const word of title.split(' ')) {
@@ -50,7 +54,7 @@ function draw(general) {
   pic.style.cssText = 'width:510px;height:630px;object-fit:cover;object-position:55% 50%';
   box.append(left, pic);
   document.documentElement.append(box);
-  return Promise.all([logo.decode(), pic.decode(), document.fonts.ready]);
+  return Promise.all([pic.decode(), document.fonts.ready]);
 }
 
 (async () => {
