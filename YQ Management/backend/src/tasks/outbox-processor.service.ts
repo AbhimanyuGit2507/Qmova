@@ -33,6 +33,21 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
   'STEP_ACTIVATED',
 ];
 
+const POLL_INTERVAL_MS = 1000;
+const MAX_ATTEMPTS = 3;
+/** Wait before the second and the third attempt, so a short Redis outage does
+ *  not use them all up and lose the notification. */
+const RETRY_DELAYS_MS = [5_000, 30_000];
+/** How long a shutdown waits for the event in hand. Keep the drain time plus
+ *  this well below SHUTDOWN_FORCE_EXIT_MS (see main.ts). */
+const SHUTDOWN_WAIT_MS = 5_000;
+
+/** Waiting, and not held back after a failed attempt. */
+const dueNow = () => ({
+  status: 'PENDING',
+  OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
+});
+
 /**
  * OutboxProcessorService — transactional outbox poller.
  *
@@ -44,7 +59,7 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
  *     - WebSocket broadcast (via RealtimeBus -> QueueGateway)
  *     - Webhook firing (via BullMQ queue_webhooks)
  *     - WhatsApp lifecycle notifications (via BullMQ queue_whatsapp)
- *  4. Mark events as COMPLETED or FAILED.
+ *  4. Mark events as COMPLETED, or retry them later and finally mark them FAILED.
  *  5. Recover stuck PROCESSING events via a cron job.
  *
  * All WhatsApp notification logic lives in VisitNotificationService.
@@ -53,7 +68,8 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
 @Injectable()
 export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxProcessorService.name);
-  private isProcessing = false;
+  /** The run in progress; at most one per process. */
+  private running: Promise<void> | null = null;
   private stopped = false;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -108,7 +124,7 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
-    this.processOutbox();
+    this.poll();
 
     // Zero-Latency Event Streaming: wake up the processor immediately when a
     // new event is published to Redis instead of waiting for the next poll cycle.
@@ -134,17 +150,47 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
 
     this.redisService.subscriber.on('message', (channel, message) => {
       if (channel === 'outbox_events' && message === 'WAKE_UP') {
-        if (!this.stopped && !this.isProcessing) this.processOutbox();
+        this.poll();
       }
     });
   }
 
-  onModuleDestroy() {
+  /**
+   * The BullMQ queues close in the next shutdown phase, so the event in hand
+   * gets time to finish first. Bounded: a send can hang while Redis is down.
+   */
+  async onModuleDestroy() {
     this.stopped = true;
-    if (this.pollTimer) {
-      clearTimeout(this.pollTimer);
-      this.pollTimer = null;
-    }
+    this.clearPollTimer();
+    if (!this.running) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.running,
+      new Promise<void>((done) => {
+        timeout = setTimeout(done, SHUTDOWN_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timeout);
+  }
+
+  private clearPollTimer() {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+  }
+
+  /**
+   * The only way to start a run. A wake-up replaces the waiting timer: leaving
+   * it would add one more poll cycle per wake-up, which shutdown cannot stop.
+   */
+  private poll() {
+    if (this.stopped || this.running) return;
+    this.clearPollTimer();
+    this.running = this.processOutbox().finally(() => {
+      this.running = null;
+      if (!this.stopped) {
+        this.pollTimer = setTimeout(() => this.poll(), POLL_INTERVAL_MS);
+      }
+    });
   }
 
   /** Recovers events stuck in PROCESSING state for more than 5 minutes. */
@@ -170,23 +216,22 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async processOutbox() {
-    if (this.isProcessing) return;
-    this.isProcessing = true;
-
     try {
       const events = await withRlsBypass(this.prisma, (tx) =>
         tx.outboxEvent.findMany({
-          where: { status: 'PENDING' },
+          where: dueNow(),
           orderBy: { createdAt: 'asc' },
           take: 50,
         }),
       );
 
       for (const event of events) {
+        // Closing: the rest stays PENDING for another instance or the next start.
+        if (this.stopped) break;
         // Atomic claim — prevents duplicate processing across multiple nodes
         const claimed = await withRlsBypass(this.prisma, (tx) =>
           tx.outboxEvent.updateMany({
-            where: { id: event.id, status: 'PENDING' },
+            where: { id: event.id, ...dueNow() },
             data: { status: 'PROCESSING' },
           }),
         );
@@ -212,8 +257,14 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
           );
           const attempts =
             typeof payloadObj._attempts === 'number' ? payloadObj._attempts : 0;
-          const nextAttempts = attempts + 1;
-          const exhausted = nextAttempts >= 3;
+          // A failure while closing is most likely our own closed queue, so it
+          // does not count and another instance may take the event at once.
+          const nextAttempts = this.stopped ? attempts : attempts + 1;
+          const exhausted = nextAttempts >= MAX_ATTEMPTS;
+          const nextAttemptAt =
+            this.stopped || exhausted
+              ? null
+              : new Date(Date.now() + RETRY_DELAYS_MS[nextAttempts - 1]);
           await withRlsBypass(this.prisma, (tx) =>
             tx.outboxEvent.update({
               where: { id: event.id },
@@ -221,6 +272,7 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
                 status: exhausted ? 'FAILED' : 'PENDING',
                 payload: { ...payloadObj, _attempts: nextAttempts } as any,
                 error: err.message || 'Unknown error',
+                nextAttemptAt,
               },
             }),
           );
@@ -228,11 +280,6 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
       }
     } catch (err) {
       this.logger.error('Error polling outbox', err);
-    } finally {
-      this.isProcessing = false;
-      if (!this.stopped) {
-        this.pollTimer = setTimeout(() => this.processOutbox(), 1000); // Safe 1s poll cycle
-      }
     }
   }
 

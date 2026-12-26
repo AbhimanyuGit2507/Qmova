@@ -1074,13 +1074,15 @@ model UserSession {
 }
 
 model OutboxEvent {
-  id          String    @id @default(uuid())
-  type        String
-  payload     Json
-  status      String    @default("PENDING")
-  error       String?
-  createdAt   DateTime  @default(now())
-  processedAt DateTime?
+  id            String    @id @default(uuid())
+  type          String
+  payload       Json
+  status        String    @default("PENDING")
+  error         String?
+  createdAt     DateTime  @default(now())
+  processedAt   DateTime?
+  /// Set after a failed attempt: not picked up again before this time.
+  nextAttemptAt DateTime?
 
   @@index([status, createdAt])
   @@index([status])
