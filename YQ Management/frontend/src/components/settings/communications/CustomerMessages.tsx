@@ -160,7 +160,7 @@ export default function CustomerMessages() {
                 {whatsappConnected
                   ? tenant?.whatsappProvider === 'META_CLOUD'
                     ? 'Official WhatsApp Business'
-                    : 'Linked by QR code (unofficial)'
+                    : 'Linked by QR code'
                   : 'Not connected. Customers get email instead'}
               </p>
             </div>
