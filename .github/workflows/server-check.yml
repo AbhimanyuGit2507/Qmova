@@ -1,0 +1,35 @@
+name: Server check
+
+# Reads what the server went through in a period of time and changes nothing.
+# Started by hand only. It runs the script of the version that is live, and it
+# prints counts only, because anyone can read a public repository's workflows.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'From, UTC, as "2026-12-26 19:50" (empty: the last hour)'
+        required: false
+        type: string
+      until:
+        description: 'Until, UTC (empty: now)'
+        required: false
+        type: string
+
+concurrency:
+  group: server-check
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check the server
+    runs-on: [self-hosted, yq-vps]
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Read
+        env:
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: bash "/var/www/yq/YQ Management/scripts/server-check.sh" "$SINCE" "$UNTIL"

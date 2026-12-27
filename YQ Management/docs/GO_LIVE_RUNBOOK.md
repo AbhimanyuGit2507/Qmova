@@ -289,6 +289,12 @@ This is a first step, not full isolation: see
 
 ## If the site is down
 
+Without logging in: GitHub, Actions, "Server check", Run workflow. It shows restarts, containers, load and
+error counts for the period you give, in UTC. It only reads. It needs the server to be reachable; if the run
+stays queued, the server is off or has no network.
+
+On the server:
+
 ```bash
 scripts/compose.sh ps
 scripts/compose.sh logs --tail 100 caddy backend-1 backend-2 frontend
