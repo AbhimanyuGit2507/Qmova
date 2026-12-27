@@ -24,6 +24,7 @@ import { kioskKey } from '../common/kiosk-key';
 import { TenantService } from './tenant.service';
 import { stripTenantSecrets } from './tenant-secrets';
 import { CustomDomainService } from './custom-domain.service';
+import { SetupStatusService } from './setup-status.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -39,6 +40,7 @@ export class TenantController {
   constructor(
     private readonly tenantService: TenantService,
     private readonly customDomainService: CustomDomainService,
+    private readonly setupStatus: SetupStatusService,
   ) {}
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -91,6 +93,14 @@ export class TenantController {
         process.env.OPENROUTER_API_KEY,
       ),
     };
+  }
+
+  /** Feeds the setup guide: which features work, read from the real data. */
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @Get('me/setup-status')
+  getSetupStatus(@Req() req: AuthenticatedRequest) {
+    return this.setupStatus.forTenant(req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)

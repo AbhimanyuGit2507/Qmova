@@ -15,7 +15,11 @@ describe('GET /tenant/me', () => {
         queues: [],
       }),
     };
-    const controller = new TenantController(tenantService as any, {} as any);
+    const controller = new TenantController(
+      tenantService as any,
+      {} as any,
+      {} as any,
+    );
     const res: any = await controller.getMyTenant({
       user: { tenantId: 't1' },
     } as any);
@@ -36,7 +40,11 @@ describe('GET /tenant/me', () => {
         queues: [at('q1', 'north'), at('q2', 'south')],
       }),
     };
-    const controller = new TenantController(tenantService as any, {} as any);
+    const controller = new TenantController(
+      tenantService as any,
+      {} as any,
+      {} as any,
+    );
     const ids = (list: { id: string }[]) => list.map(({ id }) => id);
     const see = async (user: object) => {
       const got: any = await controller.getMyTenant({
