@@ -2016,24 +2016,29 @@ model PushSubscription {
 }
 
 model TenantEmailSettings {
-  tenantId              String   @id @map("tenant_id")
-  senderMode            String   @default("DEFAULT") @map("sender_mode") // 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP'
-  displayName           String   @map("display_name")
-  replyToEmail          String   @map("reply_to_email")
-  customDomain          String?  @map("custom_domain")
-  customFromEmail       String?  @map("custom_from_email")
-  sesVerificationStatus String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
-  dnsRecords            Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
-  smtpConfigEncrypted   String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
-  brandColor            String?  @map("brand_color")
-  accentColor           String?  @map("accent_color") // no longer used
-  logoUrl               String?  @map("logo_url")
-  footerAddress         String?  @map("footer_address")
-  googleReviewUrl       String?  @map("google_review_url")
-  templateOverrides     Json?    @default("{}") @map("template_overrides")
-  isEmailPaused         Boolean  @default(false) @map("is_email_paused")
-  bounceRate24h         Decimal  @default(0.00) @map("bounce_rate_24h") @db.Decimal(5, 2)
-  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at")
+  tenantId               String    @id @map("tenant_id")
+  senderMode             String    @default("DEFAULT") @map("sender_mode") // 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP'
+  displayName            String    @map("display_name")
+  replyToEmail           String    @map("reply_to_email")
+  customDomain           String?   @map("custom_domain")
+  customFromEmail        String?   @map("custom_from_email")
+  sesVerificationStatus  String    @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
+  dnsRecords             Json?     @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
+  smtpConfigEncrypted    String?   @map("smtp_config_encrypted") // AES-256-GCM JSON
+  brandColor             String?   @map("brand_color")
+  accentColor            String?   @map("accent_color") // no longer used
+  logoUrl                String?   @map("logo_url")
+  footerAddress          String?   @map("footer_address")
+  googleReviewUrl        String?   @map("google_review_url")
+  templateOverrides      Json?     @default("{}") @map("template_overrides")
+  isEmailPaused          Boolean   @default(false) @map("is_email_paused")
+  bounceRate24h          Decimal   @default(0.00) @map("bounce_rate_24h") @db.Decimal(5, 2)
+  domainAddedAt          DateTime? @map("domain_added_at")
+  domainCheckedAt        DateTime? @map("domain_checked_at")
+  domainNotIncludedSince DateTime? @map("domain_not_included_since") // the plan stopped including it
+  ownSenderError         String?   @map("own_sender_error") // why the last email had to go out from our address
+  ownSenderErrorAt       DateTime? @map("own_sender_error_at")
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

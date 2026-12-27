@@ -2,6 +2,7 @@ import { WHATSAPP_PER_VISIT } from '@yq/shared';
 import { scopeWhere } from '../membership/branch-scope.util';
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Body,
@@ -235,6 +236,10 @@ export class CommunicationController {
       },
       platformSender: this.multiTenantEmailService.platformSender,
       ownSenderAvailable: this.multiTenantEmailService.ownSenderAvailable(),
+      ownDomainAvailable: this.multiTenantEmailService.ownDomainAvailable(),
+      /** Why the last email could not come from their own address. */
+      ownSenderError: settings?.ownSenderError ?? null,
+      ownSenderErrorAt: settings?.ownSenderErrorAt ?? null,
     };
   }
 
@@ -299,7 +304,12 @@ export class CommunicationController {
     await this.prisma.tenantEmailSettings.upsert({
       where: { tenantId },
       update: data,
-      create: { tenantId, displayName: '', replyToEmail: '', ...data },
+      create: {
+        ...data,
+        tenantId,
+        displayName: data.displayName ?? '',
+        replyToEmail: data.replyToEmail ?? '',
+      },
     });
     return this.getEmailSettings(req);
   }
@@ -316,6 +326,14 @@ export class CommunicationController {
       tenantId,
       body.domain,
     );
+  }
+
+  /** Back to our address, for an own domain and for an own address. */
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Delete('email/domain')
+  async forgetOwnSender(@Request() req: any) {
+    return this.multiTenantEmailService.forgetOwnSender(req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)

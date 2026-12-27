@@ -10,12 +10,14 @@ import {
   Param,
   Delete,
   Query,
+  BadRequestException,
   ForbiddenException,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { ChangeIndustryDto } from './dto/change-industry.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { kioskKey } from '../common/kiosk-key';
@@ -183,7 +185,9 @@ export class TenantController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
   @Post(':id/logo')
-  @UseInterceptors(require('@nestjs/platform-express').FileInterceptor('logo'))
+  @UseInterceptors(
+    FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
   async uploadLogo(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -192,14 +196,15 @@ export class TenantController {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
       throw new ForbiddenException('You can only change your own business.');
     }
-    if (!file) {
-      const { BadRequestException } = require('@nestjs/common');
-      throw new BadRequestException('No file provided');
-    }
-
-    // Get base URL for returning full URL
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
-    return this.tenantService.uploadLogo(id, file, baseUrl);
+    if (!file) throw new BadRequestException('Choose a picture first.');
+    return this.tenantService.uploadLogo(
+      id,
+      file,
+      // Never the address the request claims to come from.
+      process.env.BACKEND_PUBLIC_URL ||
+        process.env.BACKEND_URL ||
+        `${req.protocol}://${req.get('host')}`,
+    );
   }
 
   /** Always 200: whether a portal address can be used. Own address counts as free. */

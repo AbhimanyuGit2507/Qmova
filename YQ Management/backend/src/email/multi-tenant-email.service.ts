@@ -7,9 +7,11 @@ import {
   SESv2Client,
   SendEmailCommand,
   CreateEmailIdentityCommand,
+  DeleteEmailIdentityCommand,
   GetEmailIdentityCommand,
 } from '@aws-sdk/client-sesv2';
 import ical, { ICalCalendarMethod } from 'ical-generator';
+import { promises as dns } from 'node:dns';
 import * as nodemailer from 'nodemailer';
 import { decryptSmtpConfig } from './email-crypto.util';
 import {
@@ -24,6 +26,22 @@ import {
   type MailServer,
 } from './mail-server';
 import { brandOf, loadTenantLook, tenantLook } from './tenant-look';
+import {
+  canSendForDomains,
+  hasSes,
+  isFreeMail,
+  sendingDomain,
+  type DnsRecord,
+} from './sending-domain';
+import {
+  askDns,
+  domainProof,
+  hasProof,
+  PLAN_GRACE_MS,
+  proofRecord,
+} from '../tenant/domain-proof';
+import { isPlatformDomain } from '../tenant/web-address';
+import { normalizePortalDomainInput, planFeaturesOf } from '@yq/shared';
 
 export interface EmailSendOptions {
   tenantId: string;
@@ -51,19 +69,43 @@ export interface EmailSendOptions {
   fromName?: string;
 }
 
-const OWN_SENDER_OFF = {
-  success: false,
-  error:
-    'Sending from your own domain or address is not available yet. Use your own mail server, or the Qmova sender.',
-};
+const refuse = (error: string) => ({ success: false as const, error });
 
-const TAKEN = {
-  success: false,
-  error:
-    'Another business on Qmova already uses this. Contact us if it is yours.',
-};
+const OWN_SENDER_OFF = refuse(
+  'Sending from your own domain or address is not available yet. Use your own mail server, or the Qmova sender.',
+);
+
+const TAKEN = refuse(
+  'Another business on Qmova already uses this. Contact us if it is yours.',
+);
+
+const NO_SERVICE = refuse(
+  'Our mail service did not answer. Nothing was changed. Try again in a few minutes.',
+);
 
 const safeName = (value: string) => value.replace(/[\r\n"<>]/g, '').trim();
+
+/** The address a business may send from, once confirmed. */
+export function ownAddress(
+  settings: {
+    senderMode: string;
+    sesVerificationStatus: string;
+    customDomain?: string | null;
+    customFromEmail?: string | null;
+  } | null,
+): string | null {
+  if (settings?.sesVerificationStatus !== 'SUCCESS') return null;
+  const { senderMode, customDomain, customFromEmail } = settings;
+  if (senderMode === 'CUSTOM_DOMAIN' && customDomain) {
+    return customFromEmail?.endsWith(`@${customDomain}`)
+      ? customFromEmail
+      : `bookings@${customDomain}`;
+  }
+  // A confirmed domain says nothing about an address somewhere else.
+  return senderMode === 'CUSTOM_EMAIL' && !customDomain
+    ? (customFromEmail ?? null)
+    : null;
+}
 
 @Injectable()
 export class MultiTenantEmailService {
@@ -182,7 +224,7 @@ export class MultiTenantEmailService {
   generateIcsAttachment(
     event: NonNullable<EmailSendOptions['calendarEvent']>,
   ): string {
-    const calendar = ical({ name: 'Qmova Appointment' });
+    const calendar = ical({ name: event.organizerName || 'Appointment' });
     calendar.method(ICalCalendarMethod.REQUEST);
     calendar.createEvent({
       start: event.startTime,
@@ -191,7 +233,7 @@ export class MultiTenantEmailService {
       description: event.description || '',
       location: event.location || '',
       organizer: {
-        name: event.organizerName || 'Qmova Appointment',
+        name: event.organizerName || 'Appointment',
         email: event.organizerEmail || systemEmail(),
       },
     });
@@ -348,6 +390,7 @@ export class MultiTenantEmailService {
           this.logger.log(
             `Email dispatched via CUSTOM_SMTP to ${cleanEmail} (ID: ${result.messageId})`,
           );
+          await this.ownSenderWorked(settings);
           return {
             success: true,
             messageId: result.messageId,
@@ -355,29 +398,21 @@ export class MultiTenantEmailService {
           };
         } catch (smtpErr: any) {
           this.logger.error(
-            `CUSTOM_SMTP dispatch failed: ${smtpErr.message}. Falling back to SES.`,
+            `Own mail server of ${options.tenantId} failed: ${smtpErr.message}. Sending from our address.`,
+          );
+          await this.ownSenderFailed(
+            options.tenantId,
+            mailServerProblem(smtpErr),
           );
         }
       }
     }
 
-    // Resolve From Header for SES
-    let fromHeader = `"${fromName}" <${this.defaultSender}>`;
-    const replyToHeader = look.replyTo || this.defaultSender;
-
-    if (
-      settings?.senderMode === 'CUSTOM_DOMAIN' &&
-      settings.customDomain &&
-      settings.sesVerificationStatus === 'SUCCESS'
-    ) {
-      fromHeader = `"${fromName}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
-    } else if (
-      settings?.senderMode === 'CUSTOM_EMAIL' &&
-      settings.customFromEmail &&
-      settings.sesVerificationStatus === 'SUCCESS'
-    ) {
-      fromHeader = `"${fromName}" <${settings.customFromEmail}>`;
-    }
+    // The business's own address, once it has shown that it is theirs.
+    const ownFrom = ownAddress(settings);
+    const platformFrom = `"${fromName}" <${this.defaultSender}>`;
+    const fromHeader = ownFrom ? `"${fromName}" <${ownFrom}>` : platformFrom;
+    const replyToHeader = look.replyTo || ownFrom || this.defaultSender;
 
     // 4. Send via SES v2 or Mock (fail closed in production when creds are absent)
     const isMock =
@@ -386,7 +421,7 @@ export class MultiTenantEmailService {
       !process.env.AWS_SECRET_ACCESS_KEY ||
       process.env.AWS_SECRET_ACCESS_KEY === 'mock';
 
-    const viaBrevo = async () => {
+    const viaBrevo = async (from: string | null) => {
       const ics =
         options.icsContent ||
         (options.calendarEvent
@@ -399,6 +434,7 @@ export class MultiTenantEmailService {
         text: options.text,
         fromName,
         fromEmail: this.defaultSender,
+        ownFrom: from ?? undefined,
         replyTo: look.replyTo || undefined,
         attachments: [
           ...(options.attachments ?? []),
@@ -410,8 +446,28 @@ export class MultiTenantEmailService {
       return { ...res, provider: 'BREVO' };
     };
 
+    /** An email from our address is better than none. */
+    const ownThenOurs = async <T extends { success: boolean; error?: string }>(
+      send: (from: string | null) => Promise<T>,
+    ): Promise<T> => {
+      if (!ownFrom) return send(null);
+      const own = await send(ownFrom);
+      if (own.success) {
+        await this.ownSenderWorked(settings);
+        return own;
+      }
+      const ours = await send(null);
+      if (ours.success) {
+        await this.ownSenderFailed(
+          options.tenantId,
+          `Our mail service did not accept ${ownFrom}.`,
+        );
+      }
+      return ours;
+    };
+
     if (isMock) {
-      if (hasBrevo()) return viaBrevo();
+      if (hasBrevo()) return ownThenOurs(viaBrevo);
       if (process.env.NODE_ENV === 'production') {
         this.logger.error(
           `SES credentials missing in production — refusing mock send to ${cleanEmail}`,
@@ -436,48 +492,63 @@ export class MultiTenantEmailService {
       };
     }
 
-    try {
-      const hasAttachment =
-        Boolean(options.attachments && options.attachments.length > 0) ||
-        Boolean(options.calendarEvent) ||
-        Boolean(options.icsContent);
-
-      let command: SendEmailCommand;
-
-      if (hasAttachment) {
-        // Build RFC 2822 Raw MIME message to properly deliver attachments & calendar invites
-        const rawBuffer = await this.buildRawMimeMessage(
-          fromHeader,
-          cleanEmail,
-          replyToHeader,
-          options,
+    const viaSes = async (from: string | null) => {
+      const header = from ? fromHeader : platformFrom;
+      try {
+        const response = await this.sesClient.send(
+          await this.sesCommand(header, cleanEmail, replyToHeader, options),
+        );
+        this.logger.log(
+          `SES email dispatched to ${cleanEmail} (ID: ${response.MessageId})`,
         );
 
-        command = new SendEmailCommand({
-          FromEmailAddress: fromHeader,
-          Destination: {
-            ToAddresses: [cleanEmail],
-          },
-          ReplyToAddresses: [replyToHeader],
-          Content: {
+        // Increment 24h sent metric in Redis (fixed window, not sliding forever)
+        if (this.redisClient) {
+          const sentKey = `ses:sent:24h:${options.tenantId}`;
+          const count = await this.redisClient.incr(sentKey).catch(() => 0);
+          if (count === 1) {
+            await this.redisClient.expire(sentKey, 86400).catch(() => {});
+          }
+        }
+        return {
+          success: true,
+          messageId: response.MessageId,
+          provider: 'AWS_SES_V2',
+        };
+      } catch (err: any) {
+        this.logger.error(
+          `SES dispatch error for ${cleanEmail}: ${err.message}`,
+          err.stack,
+        );
+        return { success: false, error: err.message, provider: 'AWS_SES_V2' };
+      }
+    };
+    const sent = await ownThenOurs(viaSes);
+    return !sent.success && hasBrevo() ? viaBrevo(null) : sent;
+  }
+
+  private async sesCommand(
+    from: string,
+    to: string,
+    replyTo: string,
+    options: EmailSendOptions,
+  ): Promise<SendEmailCommand> {
+    const hasAttachment =
+      Boolean(options.attachments?.length) ||
+      Boolean(options.calendarEvent) ||
+      Boolean(options.icsContent);
+    return new SendEmailCommand({
+      FromEmailAddress: from,
+      Destination: { ToAddresses: [to] },
+      ReplyToAddresses: [replyTo],
+      Content: hasAttachment
+        ? {
+            // The whole message, to carry attachments and calendar invites.
             Raw: {
-              Data: rawBuffer,
+              Data: await this.buildRawMimeMessage(from, to, replyTo, options),
             },
-          },
-          EmailTags: [
-            { Name: 'tenantId', Value: options.tenantId },
-            { Name: 'service', Value: 'qmova-notifications' },
-          ],
-        });
-      } else {
-        // Standard Simple message
-        command = new SendEmailCommand({
-          FromEmailAddress: fromHeader,
-          Destination: {
-            ToAddresses: [cleanEmail],
-          },
-          ReplyToAddresses: [replyToHeader],
-          Content: {
+          }
+        : {
             Simple: {
               Subject: { Data: options.subject, Charset: 'UTF-8' },
               Body: {
@@ -488,45 +559,39 @@ export class MultiTenantEmailService {
               },
             },
           },
-          EmailTags: [
-            { Name: 'tenantId', Value: options.tenantId },
-            { Name: 'service', Value: 'qmova-notifications' },
-          ],
-        });
-      }
+      EmailTags: [
+        { Name: 'tenantId', Value: options.tenantId },
+        { Name: 'service', Value: 'qmova-notifications' },
+      ],
+    });
+  }
 
-      const response = await this.sesClient.send(command);
-      this.logger.log(
-        `SES email dispatched to ${cleanEmail} (ID: ${response.MessageId})`,
-      );
+  /** Shown in the email settings until an email goes out as it should. */
+  private async ownSenderFailed(tenantId: string, reason: string) {
+    await this.prisma.tenantEmailSettings
+      .update({
+        where: { tenantId },
+        data: { ownSenderError: reason, ownSenderErrorAt: new Date() },
+      })
+      .catch(() => {});
+  }
 
-      // Increment 24h sent metric in Redis (fixed window, not sliding forever)
-      if (this.redisClient) {
-        const sentKey = `ses:sent:24h:${options.tenantId}`;
-        const count = await this.redisClient.incr(sentKey).catch(() => 0);
-        if (count === 1) {
-          await this.redisClient.expire(sentKey, 86400).catch(() => {});
-        }
-      }
-
-      return {
-        success: true,
-        messageId: response.MessageId,
-        provider: 'AWS_SES_V2',
-      };
-    } catch (err: any) {
-      this.logger.error(
-        `SES dispatch error for ${cleanEmail}: ${err.message}`,
-        err.stack,
-      );
-      if (hasBrevo()) return viaBrevo();
-      return { success: false, error: err.message, provider: 'AWS_SES_V2' };
-    }
+  private async ownSenderWorked(
+    settings: { tenantId: string; ownSenderError?: string | null } | null,
+  ) {
+    if (!settings?.ownSenderError) return;
+    await this.prisma.tenantEmailSettings
+      .update({
+        where: { tenantId: settings.tenantId },
+        data: { ownSenderError: null, ownSenderErrorAt: null },
+      })
+      .catch(() => {});
   }
 
   /**
    * All businesses share one mail account, so a domain or address one business
-   * confirmed must never become available to another.
+   * confirmed must never become available to another. One that was only typed
+   * in blocks nobody.
    */
   private async usedByAnother(
     tenantId: string,
@@ -536,6 +601,7 @@ export class MultiTenantEmailService {
     const other = await this.prisma.tenantEmailSettings.findFirst({
       where: {
         tenantId: { not: tenantId },
+        sesVerificationStatus: 'SUCCESS',
         OR: [
           { customDomain: { equals: domain, mode: 'insensitive' } },
           address
@@ -561,136 +627,208 @@ export class MultiTenantEmailService {
     );
   }
 
+  /** Own domain: any of our mail services can do that. */
+  ownDomainAvailable(): boolean {
+    return process.env.NODE_ENV !== 'production' || canSendForDomains();
+  }
+
+  private async planIncludesDomain(tenantId: string): Promise<boolean> {
+    const sub = await this.prisma.subscription.findUnique({
+      where: { tenantId },
+      select: {
+        status: true,
+        metadata: true,
+        plan: { select: { features: true } },
+      },
+    });
+    const active = sub?.status === 'ACTIVE' || sub?.status === 'TRIAL';
+    return (
+      active && planFeaturesOf({ subscriptions: sub }).customDomain === true
+    );
+  }
+
   get platformSender(): string {
     return this.defaultSender;
   }
 
   /**
-   * Verify and configure a custom domain on AWS SES v2 (Generates DKIM CNAME records)
+   * Starts sending from a domain the business owns. It is used once the mail
+   * service has found its records and the domain carries this business's code.
    */
   async configureCustomDomain(tenantId: string, rawDomain: string) {
-    const domain = String(rawDomain ?? '')
-      .trim()
-      .toLowerCase();
-    if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) {
-      return {
-        success: false,
-        error: 'Enter a domain like yourbusiness.co.za.',
-      };
+    const domain = normalizePortalDomainInput(
+      String(rawDomain ?? '').replace(/^.*@/, ''),
+    ).replace(/^www\./, '');
+    if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(domain)) {
+      return refuse('Enter a domain like yourbusiness.co.za.');
+    }
+    if (isPlatformDomain(domain)) {
+      return refuse('This is an address of ours. Enter a domain you own.');
+    }
+    if (isFreeMail(domain)) {
+      return refuse(
+        `Nobody can own ${domain}. To send from a mailbox there, choose “Your own mailbox”.`,
+      );
+    }
+    if (!(await this.planIncludesDomain(tenantId))) {
+      return refuse(
+        'Your plan does not include your own domain. Move to a bigger plan to use it.',
+      );
     }
     if (await this.usedByAnother(tenantId, domain)) return TAKEN;
-    const isMock =
-      !process.env.AWS_ACCESS_KEY_ID ||
-      process.env.AWS_ACCESS_KEY_ID === 'mock';
+    if (!this.ownDomainAvailable()) return OWN_SENDER_OFF;
 
-    if (isMock) {
-      if (process.env.NODE_ENV === 'production') return OWN_SENDER_OFF;
-      const mockDkim = [
-        {
-          type: 'CNAME',
-          name: `qmova1._domainkey.${domain}`,
-          value: `qmova1.dkim.amazonses.com`,
-          status: 'SUCCESS',
-        },
-        {
-          type: 'CNAME',
-          name: `qmova2._domainkey.${domain}`,
-          value: `qmova2.dkim.amazonses.com`,
-          status: 'SUCCESS',
-        },
-        {
-          type: 'CNAME',
-          name: `qmova3._domainkey.${domain}`,
-          value: `qmova3.dkim.amazonses.com`,
-          status: 'SUCCESS',
-        },
-        {
-          type: 'MX',
-          name: `mail.${domain}`,
-          value: `feedback-smtp.${process.env.AWS_REGION || 'af-south-1'}.amazonses.com`,
-          status: 'SUCCESS',
-        },
-      ];
+    const before = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+    });
+    const same = before?.customDomain === domain;
+    const look = await this.lookAtDomain(tenantId, domain);
+    if (!look) return NO_SERVICE;
 
-      await this.prisma.tenantEmailSettings.upsert({
-        where: { tenantId },
-        update: {
-          customDomain: domain,
-          sesVerificationStatus: 'SUCCESS',
-          dnsRecords: mockDkim,
-        },
-        create: {
-          tenantId,
-          displayName: '',
-          replyToEmail: '',
-          customDomain: domain,
-          sesVerificationStatus: 'SUCCESS',
-          dnsRecords: mockDkim,
-        },
-      });
+    const now = new Date();
+    const data = {
+      customDomain: domain,
+      sesVerificationStatus: look.status,
+      dnsRecords: look.records as object[],
+      // An address elsewhere was confirmed for itself, not for this domain.
+      customFromEmail: before?.customFromEmail?.endsWith(`@${domain}`)
+        ? before.customFromEmail
+        : null,
+      domainAddedAt: (same && before?.domainAddedAt) || now,
+      domainCheckedAt: now,
+      // Their own mailbox goes on sending until they choose the domain.
+      ...(before?.senderMode === 'CUSTOM_SMTP'
+        ? {}
+        : { senderMode: 'CUSTOM_DOMAIN' }),
+    };
+    await this.prisma.tenantEmailSettings.upsert({
+      where: { tenantId },
+      update: data,
+      create: { tenantId, displayName: '', replyToEmail: '', ...data },
+    });
+    return { success: true, status: look.status, dnsRecords: look.records };
+  }
 
-      return { success: true, status: 'SUCCESS', dnsRecords: mockDkim };
+  /** Stops using a domain or address of the business. We send again. */
+  async forgetOwnSender(tenantId: string) {
+    const settings = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+      select: { senderMode: true },
+    });
+    if (!settings) return { success: true };
+    await this.prisma.tenantEmailSettings.update({
+      where: { tenantId },
+      data: {
+        customDomain: null,
+        customFromEmail: null,
+        sesVerificationStatus: 'NOT_STARTED',
+        dnsRecords: [],
+        domainAddedAt: null,
+        domainCheckedAt: null,
+        domainNotIncludedSince: null,
+        ownSenderError: null,
+        ownSenderErrorAt: null,
+        ...(settings.senderMode === 'CUSTOM_SMTP'
+          ? {}
+          : { senderMode: 'DEFAULT' }),
+      },
+    });
+    return { success: true };
+  }
+
+  /**
+   * How far a domain is. Every business shares our mail account, so what the
+   * mail service says is not enough: the code shows whose domain it is.
+   * null: our mail service did not answer.
+   */
+  private async lookAtDomain(
+    tenantId: string,
+    domain: string,
+  ): Promise<{
+    status: string;
+    records: DnsRecord[];
+    /** The code was there before and nobody could tell us now. */
+    unsure?: boolean;
+  } | null> {
+    const proof = domainProof(tenantId, domain);
+    const own = proofRecord(domain, proof);
+    if (!hasSes() && !hasBrevo()) {
+      // A developer's computer: there is nothing to ask.
+      return { status: 'SUCCESS', records: [{ ...own, found: true }] };
     }
-
     try {
-      let identity: any = null;
-      try {
-        identity = await this.sesClient.send(
-          new GetEmailIdentityCommand({ EmailIdentity: domain }),
-        );
-      } catch {
-        identity = null;
-      }
-
-      if (!identity) {
-        await this.sesClient.send(
-          new CreateEmailIdentityCommand({
-            EmailIdentity: domain,
-            DkimSigningAttributes: {
-              NextSigningKeyLength: 'RSA_2048_BIT',
-            },
-          }),
-        );
-        identity = await this.sesClient.send(
-          new GetEmailIdentityCommand({ EmailIdentity: domain }),
-        );
-      }
-
-      const dkimTokens = identity.DkimAttributes?.Tokens || [];
-      const dnsRecords = dkimTokens.map((token: string) => ({
-        type: 'CNAME',
-        name: `${token}._domainkey.${domain}`,
-        value: `${token}.dkim.amazonses.com`,
-        status: identity.DkimAttributes?.Status || 'PENDING',
-      }));
-
-      const status =
-        identity.DkimAttributes?.Status === 'SUCCESS' ? 'SUCCESS' : 'PENDING';
-
-      await this.prisma.tenantEmailSettings.upsert({
-        where: { tenantId },
-        update: {
-          customDomain: domain,
-          sesVerificationStatus: status,
-          dnsRecords,
-        },
-        create: {
-          tenantId,
-          senderMode: 'CUSTOM_DOMAIN',
-          displayName: '',
-          replyToEmail: '',
-          customDomain: domain,
-          sesVerificationStatus: status,
-          dnsRecords,
-        },
-      });
-
-      return { success: true, status, dnsRecords };
-    } catch (err: any) {
+      const [service, { found, unsure }, dmarc] = await Promise.all([
+        sendingDomain(this.sesClient, domain),
+        hasProof(domain, [proof]),
+        askDns(() => dns.resolveTxt(`_dmarc.${domain}`)),
+      ]);
+      const hasDmarc = dmarc?.some((t) => /^v=DMARC1/i.test(t.join('')));
+      const records: DnsRecord[] = [
+        { ...own, found },
+        ...service.records
+          // A domain may have only one of these. Theirs stays.
+          .filter((r) => !(r.optional && hasDmarc)),
+      ];
+      return {
+        status:
+          service.ready && found
+            ? 'SUCCESS'
+            : service.failed
+              ? 'FAILED'
+              : 'PENDING',
+        records,
+        unsure: service.ready && unsure,
+      };
+    } catch (err) {
       this.logger.error(
-        `Failed to configure custom domain ${domain}: ${err.message}`,
+        `Mail service gave no answer about ${domain}: ${(err as Error).message}`,
       );
-      return { success: false, error: err.message };
+      return null;
+    }
+  }
+
+  /**
+   * Looks again at the domain of a business. One that worked is not switched
+   * off by a service that is away; emails would then come from us for no reason.
+   */
+  async recheckDomain(tenantId: string): Promise<void> {
+    const settings = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+    });
+    if (!settings?.customDomain) return;
+    const domain = settings.customDomain;
+    const included = await this.planIncludesDomain(tenantId);
+    const notIncludedSince = included
+      ? null
+      : (settings.domainNotIncludedSince ?? new Date());
+    const look =
+      notIncludedSince &&
+      Date.now() - notIncludedSince.getTime() >= PLAN_GRACE_MS
+        ? { status: 'NOT_INCLUDED', records: [] }
+        : await this.lookAtDomain(tenantId, domain);
+    // No answer about a confirmed domain says nothing new.
+    const news =
+      look?.unsure && settings.sesVerificationStatus === 'SUCCESS'
+        ? null
+        : look;
+    await this.prisma.tenantEmailSettings.updateMany({
+      // They may have changed the domain while we looked.
+      where: { tenantId, customDomain: domain },
+      data: {
+        domainCheckedAt: new Date(),
+        domainNotIncludedSince: notIncludedSince,
+        ...(news
+          ? {
+              sesVerificationStatus: news.status,
+              dnsRecords: news.records,
+            }
+          : {}),
+      },
+    });
+    if (news && news.status !== settings.sesVerificationStatus) {
+      this.logger.log(
+        `Sending domain of ${tenantId}: ${settings.sesVerificationStatus} to ${news.status}`,
+      );
     }
   }
 
@@ -700,11 +838,18 @@ export class MultiTenantEmailService {
   async verifyCustomEmailIdentity(tenantId: string, email: string) {
     const cleanEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return { success: false, error: 'Enter a full email address.' };
+      return refuse('Enter a full email address.');
     }
-    if (
-      await this.usedByAnother(tenantId, cleanEmail.split('@')[1], cleanEmail)
-    ) {
+    const domain = cleanEmail.split('@')[1];
+    if (isPlatformDomain(domain) || cleanEmail === this.defaultSender) {
+      return refuse('This is an address of ours. Enter one of your own.');
+    }
+    if (isFreeMail(domain)) {
+      return refuse(
+        `Emails we send for a ${domain} address end up in spam. Choose “Your own mailbox” to send from it.`,
+      );
+    }
+    if (await this.usedByAnother(tenantId, domain, cleanEmail)) {
       return TAKEN;
     }
     const isMock =
@@ -717,6 +862,8 @@ export class MultiTenantEmailService {
         where: { tenantId },
         update: {
           customFromEmail: cleanEmail,
+          customDomain: null,
+          dnsRecords: [],
           senderMode: 'CUSTOM_EMAIL',
           sesVerificationStatus: 'SUCCESS',
         },
@@ -733,13 +880,23 @@ export class MultiTenantEmailService {
     }
 
     try {
-      let verified = false;
-      try {
-        const existing = await this.sesClient.send(
-          new GetEmailIdentityCommand({ EmailIdentity: cleanEmail }),
-        );
-        verified = Boolean(existing.VerifiedForSendingStatus);
-      } catch {
+      const before = await this.prisma.tenantEmailSettings.findUnique({
+        where: { tenantId },
+        select: { customFromEmail: true },
+      });
+      const existing = await this.sesClient
+        .send(new GetEmailIdentityCommand({ EmailIdentity: cleanEmail }))
+        .catch(() => null);
+      const verified =
+        Boolean(existing?.VerifiedForSendingStatus) &&
+        before?.customFromEmail === cleanEmail;
+      if (!verified) {
+        // Confirmed for a business that left us: ask the inbox again.
+        if (existing) {
+          await this.sesClient.send(
+            new DeleteEmailIdentityCommand({ EmailIdentity: cleanEmail }),
+          );
+        }
         await this.sesClient.send(
           new CreateEmailIdentityCommand({ EmailIdentity: cleanEmail }),
         );
@@ -751,6 +908,8 @@ export class MultiTenantEmailService {
         where: { tenantId },
         update: {
           customFromEmail: cleanEmail,
+          customDomain: null,
+          dnsRecords: [],
           senderMode: 'CUSTOM_EMAIL',
           sesVerificationStatus: status,
         },
@@ -776,76 +935,47 @@ export class MultiTenantEmailService {
       this.logger.error(
         `Failed to verify custom email ${cleanEmail}: ${err.message}`,
       );
-      return { success: false, error: err.message };
+      return NO_SERVICE;
     }
   }
 
-  /**
-   * Check live AWS SES verification status for tenant's custom domain or custom email
-   */
+  /** "Check again", for the domain or the address they are confirming. */
   async refreshSesVerificationStatus(tenantId: string) {
     const settings = await this.prisma.tenantEmailSettings.findUnique({
       where: { tenantId },
     });
-    if (!settings) {
-      return { success: true, status: 'NOT_STARTED' };
+    if (!settings) return { success: true, status: 'NOT_STARTED' };
+
+    if (settings.customDomain) {
+      await this.recheckDomain(tenantId);
+      const now = await this.prisma.tenantEmailSettings.findUnique({
+        where: { tenantId },
+        select: { sesVerificationStatus: true, dnsRecords: true },
+      });
+      return {
+        success: true,
+        status: now?.sesVerificationStatus,
+        dnsRecords: now?.dnsRecords,
+      };
     }
 
-    const identityName =
-      settings.senderMode === 'CUSTOM_DOMAIN'
-        ? settings.customDomain
-        : settings.senderMode === 'CUSTOM_EMAIL'
-          ? settings.customFromEmail
-          : null;
-
-    if (!identityName) {
+    const address = settings.customFromEmail;
+    if (!address || !hasSes()) {
       return { success: true, status: settings.sesVerificationStatus };
     }
-
-    const isMock =
-      !process.env.AWS_ACCESS_KEY_ID ||
-      process.env.AWS_ACCESS_KEY_ID === 'mock' ||
-      !process.env.AWS_SECRET_ACCESS_KEY ||
-      process.env.AWS_SECRET_ACCESS_KEY === 'mock';
-    if (isMock) {
-      return { success: true, status: settings.sesVerificationStatus };
-    }
-
     try {
       const identity = await this.sesClient.send(
-        new GetEmailIdentityCommand({ EmailIdentity: identityName }),
+        new GetEmailIdentityCommand({ EmailIdentity: address }),
       );
-      const dkimStatus = identity.DkimAttributes?.Status;
-      const isVerified =
-        Boolean(identity.VerifiedForSendingStatus) || dkimStatus === 'SUCCESS';
-      const status = isVerified
-        ? 'SUCCESS'
-        : dkimStatus === 'FAILED' || dkimStatus === 'TEMPORARY_FAILURE'
-          ? 'FAILED'
-          : 'PENDING';
-
-      const dkimTokens = identity.DkimAttributes?.Tokens || [];
-      const dnsRecords =
-        settings.senderMode === 'CUSTOM_DOMAIN' && dkimTokens.length > 0
-          ? dkimTokens.map((token) => ({
-              type: 'CNAME',
-              name: `${token}._domainkey.${identityName}`,
-              value: `${token}.dkim.amazonses.com`,
-              status: identity.DkimAttributes?.Status || 'PENDING',
-            }))
-          : (settings.dnsRecords as any);
-
-      await this.prisma.tenantEmailSettings.update({
-        where: { tenantId },
-        data: {
-          sesVerificationStatus: status,
-          ...(dnsRecords ? { dnsRecords } : {}),
-        },
+      const status = identity.VerifiedForSendingStatus ? 'SUCCESS' : 'PENDING';
+      await this.prisma.tenantEmailSettings.updateMany({
+        where: { tenantId, customFromEmail: address },
+        data: { sesVerificationStatus: status },
       });
-
-      return { success: true, status, dnsRecords, identity: identityName };
+      return { success: true, status };
     } catch (err: any) {
-      return { success: false, status: 'PENDING', error: err.message };
+      this.logger.error(`No answer about ${address}: ${err.message}`);
+      return NO_SERVICE;
     }
   }
 

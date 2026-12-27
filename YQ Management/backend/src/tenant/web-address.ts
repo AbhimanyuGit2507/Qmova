@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { normalizePortalDomainInput } from '@yq/shared';
 import type { PrismaService } from '../prisma/prisma.service';
 
 /** Names in front of the domain that Qmova uses itself. */
@@ -54,4 +55,18 @@ export async function claimWebName(
     );
   }
   return name;
+}
+
+/** Domains of ours. No business can connect them or send from them. */
+export function isPlatformDomain(domain: string): boolean {
+  const own = [
+    process.env.DOMAIN_BASE,
+    process.env.NEXT_PUBLIC_DOMAIN_BASE,
+    process.env.SES_DEFAULT_DOMAIN,
+    'qmova.com',
+    'qmova.app',
+    'yqbuddy.com',
+    'localhost',
+  ].map((d) => normalizePortalDomainInput(d ?? ''));
+  return own.some((d) => d && (domain === d || domain.endsWith(`.${d}`)));
 }
