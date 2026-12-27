@@ -1,14 +1,10 @@
 import React from 'react';
 import Callout from './Callout';
-import Mermaid from './Mermaid';
-import VersionHistory from './VersionHistory';
 import ContactEmail, { SiteAddress } from './ContactEmail';
 import RelatedDocs from './RelatedDocs';
 
 export const MDXComponents = {
   Callout,
-  Mermaid,
-  VersionHistory,
   RelatedDocs,
   ContactEmail,
   SiteAddress,

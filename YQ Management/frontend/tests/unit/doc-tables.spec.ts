@@ -6,7 +6,7 @@ import { docPaths, getDocBySlug } from '../../src/lib/docs';
 import { serializeDoc } from '../../src/lib/mdx';
 
 const PLAIN = Object.fromEntries(
-  ['Callout', 'Mermaid', 'VersionHistory', 'RelatedDocs', 'ContactEmail', 'SiteAddress'].map((n) => [n, () => null]),
+  ['Callout', 'RelatedDocs', 'ContactEmail', 'SiteAddress'].map((n) => [n, () => null]),
 );
 
 test('every published document renders, with its tables as tables', async () => {
