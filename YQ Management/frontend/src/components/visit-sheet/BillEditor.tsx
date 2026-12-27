@@ -19,6 +19,8 @@ export interface VisitBill {
   /** The tax inside or on top of the total. */
   tax: number;
   paid: number;
+  /** What went back to the customer. */
+  refunded?: number;
   balanceDue: number;
   /** "Cash", "Card, Online". */
   paidWith?: string;

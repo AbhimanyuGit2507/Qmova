@@ -23,6 +23,7 @@ import {
   Building2,
   MapPin,
   Layers,
+  CircleHelp,
   Clock,
   Webhook,
   KeyRound,
@@ -45,6 +46,8 @@ export function NavIcon({ name, className, strokeWidth = 1.75 }: NavIconProps) {
     case 'home':
     case 'dashboard':
       return <LayoutDashboard className={cls} strokeWidth={strokeWidth} aria-hidden />;
+    case 'help':
+      return <CircleHelp className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'apps':
       return <LayoutGrid className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'local_hospital':

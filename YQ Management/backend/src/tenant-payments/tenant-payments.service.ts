@@ -25,7 +25,11 @@ import {
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
+import {
+  DomainEvents,
+  PaymentRefundedEvent,
+  VisitPaidEvent,
+} from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
@@ -88,6 +92,14 @@ function followStripe(account: TenantPaymentAccount, status: string) {
     ? {}
     : { accountStatus: status };
 }
+
+/** Paid on a page: a card payment through Paystack has no method of its own. */
+const ONLINE = 'ONLINE';
+const ONLINE_METHODS: PaymentMethod[] = [
+  'STRIPE_ONLINE',
+  'STRIPE_QR',
+  'STRIPE_LINK',
+];
 
 @Injectable()
 export class TenantPaymentsService {
@@ -1436,9 +1448,24 @@ export class TenantPaymentsService {
     if (receipt) await this.sendReceipt(receipt.paymentId, receipt.asked);
   }
 
+  @OnEvent(DomainEvents.PaymentRefunded)
+  async onRefunded({ paymentId, amount }: PaymentRefundedEvent) {
+    await this.tellCustomer('PAYMENT_REFUNDED', paymentId, amount);
+  }
+
   /** `asked` is the tick at the desk; without it the business setting decides. */
   async sendReceipt(paymentId: string, asked?: boolean) {
     if (asked === false) return;
+    await this.tellCustomer('INVOICE_RECEIPT', paymentId, undefined, asked);
+  }
+
+  /** A message about one payment. Never fails: the money already moved. */
+  private async tellCustomer(
+    message: 'INVOICE_RECEIPT' | 'PAYMENT_REFUNDED' | 'PAYMENT_KEPT',
+    paymentId: string,
+    amount?: number,
+    asked?: boolean,
+  ) {
     try {
       const payment = await this.prisma.bookingPayment.findUnique({
         where: { id: paymentId },
@@ -1469,41 +1496,43 @@ export class TenantPaymentsService {
       const settings = tenant.communicationConfig as {
         autoSendInvoice?: boolean;
       } | null;
-      if (!asked && settings?.autoSendInvoice === false) return;
+      if (
+        message === 'INVOICE_RECEIPT' &&
+        !asked &&
+        settings?.autoSendInvoice === false
+      ) {
+        return;
+      }
       const customer = payment.visit?.customer || payment.appointment?.customer;
       const rawPhone = customer?.phone || null;
 
       if (!rawPhone && !customer?.email) {
         this.logger.log(
-          `No phone or email for payment ${paymentId}, skipping receipt`,
+          `${message}: no phone or email for payment ${paymentId}`,
         );
         return;
       }
 
       // Email and WhatsApp, as chosen on the Messages page.
       const { visit, appointment } = payment;
-      await this.notificationOrchestrator?.dispatch(
-        tenant.id,
-        'INVOICE_RECEIPT',
-        {
-          id: visit?.id ?? appointment!.id,
-          accessToken: visit?.accessToken ?? undefined,
-          displayId: visit?.displayId ?? undefined,
-          customerName: customer?.name || undefined,
-          customerPhone: rawPhone || undefined,
-          customerEmail: customer?.email || undefined,
-          serviceId: (visit ?? appointment)?.serviceId ?? undefined,
-          serviceName: (visit ?? appointment)?.service?.name,
-          locationId: (visit ?? appointment)?.locationId ?? undefined,
-          locationName: visit?.location?.name,
-          locationTimezone: visit?.location?.timezone ?? undefined,
-          trackingUrl: visit?.accessToken ? ticketUrl(visit) : undefined,
-          amountPaid: formatMoney(payment.amount, payment.currency),
-        },
-      );
+      await this.notificationOrchestrator?.dispatch(tenant.id, message, {
+        id: visit?.id ?? appointment!.id,
+        accessToken: visit?.accessToken ?? undefined,
+        displayId: visit?.displayId ?? undefined,
+        customerName: customer?.name || undefined,
+        customerPhone: rawPhone || undefined,
+        customerEmail: customer?.email || undefined,
+        serviceId: (visit ?? appointment)?.serviceId ?? undefined,
+        serviceName: (visit ?? appointment)?.service?.name,
+        locationId: (visit ?? appointment)?.locationId ?? undefined,
+        locationName: visit?.location?.name,
+        locationTimezone: visit?.location?.timezone ?? undefined,
+        trackingUrl: visit?.accessToken ? ticketUrl(visit) : undefined,
+        amountPaid: formatMoney(amount ?? payment.amount, payment.currency),
+      });
     } catch (err: any) {
       this.logger.error(
-        `Receipt for payment ${paymentId} not sent: ${err.message}`,
+        `${message} for payment ${paymentId} not sent: ${err.message}`,
       );
     }
   }
@@ -1517,11 +1546,17 @@ export class TenantPaymentsService {
     return this.refunds.refund(tenantId, paymentId, dto, userId);
   }
 
-  /** Settles a refund question without a refund. Asking twice changes nothing. */
+  /**
+   * Settles a refund question without a refund, and tells the customer.
+   * Asking twice changes nothing.
+   */
   async keepPayment(tenantId: string, paymentId: string, userId?: string) {
     const payment = await this.prisma.bookingPayment.findFirst({
       where: { id: paymentId, tenantId },
       select: {
+        status: true,
+        amount: true,
+        refundedAmount: true,
         visit: { select: { id: true, currentState: true, metadata: true } },
       },
     });
@@ -1530,24 +1565,40 @@ export class TenantPaymentsService {
     if (visit?.currentState !== 'CANCELLED') {
       throw new BadRequestException('This visit is not cancelled.');
     }
+    if (payment.refundedAmount > 0) {
+      throw new ConflictException('This payment was already refunded.');
+    }
+    if (!isToDecide(payment)) return { success: true };
     const was = (visit.metadata ?? {}) as Prisma.JsonObject;
-    await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: {
-        metadata: {
-          ...was,
-          cancellation: {
-            ...((was.cancellation as Prisma.JsonObject | undefined) ?? {}),
-            refundRequested: false,
-            refundApplicable: false,
-            paymentKept: {
-              at: new Date().toISOString(),
-              by: userId ?? null,
+    const settled = await this.prisma.$transaction(async (tx) => {
+      // Takes the payment first, as a refund does: only one of them comes first.
+      const { count: unrefunded } = await tx.bookingPayment.updateMany({
+        where: { id: paymentId, refundedAmount: 0 },
+        data: { updatedAt: new Date() },
+      });
+      if (unrefunded === 0) {
+        throw new ConflictException('This payment was already refunded.');
+      }
+      const { count } = await tx.visit.updateMany({
+        where: { id: visit.id, OR: REFUND_TO_DECIDE.visit.OR },
+        data: {
+          metadata: {
+            ...was,
+            cancellation: {
+              ...((was.cancellation as Prisma.JsonObject | undefined) ?? {}),
+              refundRequested: false,
+              refundApplicable: false,
+              paymentKept: {
+                at: new Date().toISOString(),
+                by: userId ?? null,
+              },
             },
           },
         },
-      },
+      });
+      return count > 0;
     });
+    if (settled) await this.tellCustomer('PAYMENT_KEPT', paymentId);
     return { success: true };
   }
 
@@ -1582,7 +1633,12 @@ export class TenantPaymentsService {
       where.status = { notIn: ['CANCELLED'] };
     }
 
-    if (query.method && query.method !== 'all') {
+    if (query.method === ONLINE) {
+      where.AND = [
+        ...(where.AND ?? []),
+        { OR: [{ method: null }, { method: { in: ONLINE_METHODS } }] },
+      ];
+    } else if (query.method && query.method !== 'all') {
       where.method = query.method;
     }
 
@@ -1835,7 +1891,8 @@ export class TenantPaymentsService {
         svcItem.count += 1;
 
         // Payment method breakdown
-        const methodKey = p.method || 'OTHER';
+        const methodKey =
+          !p.method || ONLINE_METHODS.includes(p.method) ? ONLINE : p.method;
         if (!methodBreakdownMap.has(methodKey)) {
           methodBreakdownMap.set(methodKey, {
             method: methodKey,
@@ -1877,7 +1934,7 @@ export class TenantPaymentsService {
           status: p.status,
           refundedAmount: p.refundedAmount,
           toDecide: isToDecide(p),
-          method: p.method || 'OTHER',
+          method: p.method || ONLINE,
           source: p.source,
           description: p.description,
           receiptUrl: p.receiptUrl,

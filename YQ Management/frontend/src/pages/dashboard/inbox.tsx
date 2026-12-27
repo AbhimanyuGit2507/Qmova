@@ -750,7 +750,7 @@ export default function InboxPage() {
               }`}
             >
               <UserCheck className="size-3 text-amber-500" />
-              <span>Needs you</span>
+              <span className="whitespace-nowrap">Needs you</span>
               {humanNeededCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 font-mono text-xs font-semibold tabular-nums ${
@@ -772,7 +772,7 @@ export default function InboxPage() {
               }`}
             >
               <Bot className="size-3" />
-              <span>Answered by itself</span>
+              <span>Automatic</span>
               {automatedCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 font-mono text-xs tabular-nums ${

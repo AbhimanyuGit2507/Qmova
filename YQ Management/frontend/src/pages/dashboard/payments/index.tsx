@@ -53,6 +53,7 @@ import {
 import { cn } from '@/lib/utils';
 
 const METHOD_WORDS: Record<string, string> = {
+  ONLINE: 'Online',
   STRIPE_ONLINE: 'Online',
   STRIPE_QR: 'Online, QR code',
   STRIPE_LINK: 'Online, link',
@@ -60,7 +61,7 @@ const METHOD_WORDS: Record<string, string> = {
   CARD_TERMINAL: 'Card machine',
   EFT: 'Bank transfer (EFT)',
 };
-const methodWords = (method?: string | null) => METHOD_WORDS[method ?? ''] ?? 'Other';
+const methodWords = (method?: string | null) => METHOD_WORDS[method ?? 'ONLINE'] ?? 'Other';
 
 const STATUS_WORDS: Record<string, string> = {
   PENDING: 'Not paid yet',
@@ -331,7 +332,7 @@ export default function PaymentsLedgerPage() {
                     size="sm"
                     onClick={() => setShowBreakdowns((v) => !v)}
                   >
-                    {showBreakdowns ? 'Hide Breakdowns' : 'Show Breakdowns'}
+                    {showBreakdowns ? 'Hide the totals' : 'Show the totals'}
                   </Button>
                 </div>
               )}
@@ -443,7 +444,7 @@ export default function PaymentsLedgerPage() {
                     <SectionCardHeader
                       className="px-4 py-2.5"
                       icon={<Layers className="size-3.5 text-primary" />}
-                      title="By Service"
+                      title="By service"
                       actions={
                         <Badge tone="neutral" size="sm" className="tabular-nums">
                           {paymentsSummary.serviceBreakdown?.length || 0}
@@ -493,7 +494,7 @@ export default function PaymentsLedgerPage() {
                     <SectionCardHeader
                       className="px-4 py-2.5"
                       icon={<CreditCard className="size-3.5 text-primary" />}
-                      title="By Method"
+                      title="By way to pay"
                     />
                     <SectionCardBody className="p-3">
                       <div className="max-h-32 space-y-1.5 overflow-y-auto pr-1">
@@ -516,7 +517,7 @@ export default function PaymentsLedgerPage() {
                                 )}
                               >
                                 <div className="flex items-center justify-between text-xs">
-                                  <span className="truncate font-medium text-on-surface">{m.method}</span>
+                                  <span className="truncate font-medium text-on-surface">{methodWords(m.method)}</span>
                                   <span className="font-mono font-semibold tabular-nums text-on-surface">
                                     {formatMoney(m.revenue, paymentsSummary.currency)}
                                   </span>
@@ -528,7 +529,7 @@ export default function PaymentsLedgerPage() {
                             );
                           })
                         ) : (
-                          <p className="py-4 text-center text-xs text-on-surface-variant">No methods recorded yet.</p>
+                          <p className="py-4 text-center text-xs text-on-surface-variant">No payments yet.</p>
                         )}
                       </div>
                     </SectionCardBody>
@@ -602,8 +603,9 @@ export default function PaymentsLedgerPage() {
                       <option value="all">All ways to pay</option>
                       <option value="CASH">Cash</option>
                       <option value="CARD_TERMINAL">Card machine</option>
-                      <option value="STRIPE_ONLINE">Stripe</option>
-                      <option value="EFT">EFT</option>
+                      <option value="ONLINE">Online</option>
+                      <option value="EFT">Bank transfer (EFT)</option>
+                      <option value="OTHER">Other</option>
                     </select>
                   </SectionCardBody>
                 </SectionCard>
@@ -853,7 +855,7 @@ export default function PaymentsLedgerPage() {
               {selectedPaymentDetail.toDecide && (
                 <p className="text-sm text-on-surface">
                   This visit is cancelled and the customer already paid. Send the money back, or keep it if your
-                  cancellation rules say so. Let the customer know what you decide.
+                  cancellation rules say so. We tell the customer what you decide.
                 </p>
               )}
               <dl className="divide-y divide-border text-xs">

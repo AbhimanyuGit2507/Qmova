@@ -54,6 +54,17 @@ export function isToDecide(payment: {
   );
 }
 
+/** Whether a customer who looks at the visit is still waiting for an answer. */
+export const refundIsOpen = (visit: {
+  currentState: string;
+  metadata: Prisma.JsonValue;
+  bookingPayments: {
+    status: string;
+    amount: number;
+    refundedAmount: number;
+  }[];
+}): boolean => visit.bookingPayments.some((p) => isToDecide({ ...p, visit }));
+
 export function refundRequestAlertBody(input: {
   customerName?: string | null;
   displayId?: string | null;

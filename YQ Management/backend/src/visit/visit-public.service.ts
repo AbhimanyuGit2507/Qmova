@@ -3,7 +3,7 @@ import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
 import { isCalledNow } from './called-marker';
-import { holdsMoneyFor } from './customer-cancel';
+import { holdsMoneyFor, refundIsOpen } from './customer-cancel';
 import {
   NotFoundException,
   BadRequestException,
@@ -416,6 +416,7 @@ export class VisitPublicService {
         calledTo: meta.calledTo ?? null,
         payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
         bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),
+        refundToDecide: refundIsOpen(visit),
         visitSteps: mappedSteps,
         status: visit.currentState,
         customerName: visit.customer?.name,
@@ -567,6 +568,7 @@ export class VisitPublicService {
             (metadata as { calledTo?: string } | null)?.calledTo ?? null,
           payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
           bill: billOf({ ...visit, metadata, lineItems }),
+          refundToDecide: refundIsOpen({ ...visit, metadata }),
         };
       }),
     );

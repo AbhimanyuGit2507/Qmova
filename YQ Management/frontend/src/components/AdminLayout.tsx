@@ -369,6 +369,8 @@ export default function AdminLayout({
     : navItems;
   const runsBusiness = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(user?.role ?? '');
   const setup = useSetupStatus(tenant, Boolean(runsBusiness && user?.tenantId));
+  const [monthAgo] = useState(() => Date.now() - 30 * 86_400_000);
+  const settledIn = new Date(tenant?.createdAt ?? 0).getTime() < monthAgo;
   const footerLinks = isStaff
     ? [{ label: 'Your profile', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
     : [
@@ -661,7 +663,8 @@ export default function AdminLayout({
           );
         })}
 
-        {!collapsed && setup.isReady && setup.doneCount < ESSENTIALS.length && (
+        {/* Until everything works, or the first customers came and a month went by. */}
+        {!collapsed && setup.isReady && setup.doneCount < ESSENTIALS.length && !(setup.isDone('first-visit') && settledIn) && (
           <div className="pt-3">
             <Link
               href="/dashboard/setup-guide"

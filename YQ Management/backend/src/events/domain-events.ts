@@ -23,6 +23,8 @@ export const DomainEvents = {
   VisitCompleted: 'visit.completed',
   /** Money came in for a visit, at the desk or online. */
   VisitPaid: 'visit.paid',
+  /** The provider took a refund on, or the desk handed the money back. */
+  PaymentRefunded: 'payment.refunded',
   RealtimeTenant: 'realtime.tenant',
   RealtimeQueue: 'realtime.queue',
   RealtimeVisit: 'realtime.visit',
@@ -117,6 +119,14 @@ export class VisitPaidEvent {
     public readonly staffId?: string,
     /** Paid at the counter: the customer has not had a receipt yet. */
     public readonly receipt?: { paymentId: string; asked?: boolean },
+  ) {}
+}
+
+export class PaymentRefundedEvent {
+  constructor(
+    public readonly paymentId: string,
+    /** Minor units of this refund, not of all refunds together. */
+    public readonly amount: number,
   ) {}
 }
 

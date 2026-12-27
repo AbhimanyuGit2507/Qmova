@@ -9,13 +9,22 @@ interface TicketBillProps {
   /** Worked out by the server, so it is the amount the desk will ask for. */
   bill?: VisitBill | null;
   taxConfig?: AnyFixMe;
+  /** A visit that will not go ahead asks for no more money. */
+  closed?: boolean;
 }
 
 /** What the visit costs, what was paid and what is left. */
-export function TicketBill({ bill, taxConfig }: TicketBillProps) {
-  if (!bill || (bill.total === 0 && bill.paid === 0 && bill.balanceDue === 0)) return null;
+export function TicketBill({ bill, taxConfig, closed = false }: TicketBillProps) {
+  const refunded = bill?.refunded ?? 0;
+  if (!bill || (closed && bill.paid === 0 && refunded === 0) || (bill.total === 0 && bill.paid === 0 && bill.balanceDue === 0)) return null;
   const money = (n: number) => formatMinorCurrency(n, bill.currency);
-  const owes = bill.balanceDue > 0;
+  const owes = !closed && bill.balanceDue > 0;
+  const state =
+    refunded > 0 && !owes
+      ? bill.paid > 0
+        ? tr('Part refunded')
+        : tr('Refunded')
+      : null;
   const partPaid = owes && bill.paid > 0;
   const listItems = bill.items.length > 1 || bill.items.some((i) => i.quantity !== 1);
 
@@ -29,7 +38,7 @@ export function TicketBill({ bill, taxConfig }: TicketBillProps) {
           }`}
         >
           {!owes && <CheckCircle2 className="size-3" aria-hidden />}
-          {partPaid ? tr('Part paid') : owes ? tr('Not paid') : tr('Paid')}
+          {state ? state : partPaid ? tr('Part paid') : owes ? tr('Not paid') : tr('Paid')}
         </span>
       </div>
 
@@ -52,6 +61,12 @@ export function TicketBill({ bill, taxConfig }: TicketBillProps) {
         )}
         <dt className={partPaid ? '' : 'text-base font-semibold text-on-surface'}>{tr('Total')}</dt>
         <dd className={`text-right tabular-nums ${partPaid ? '' : 'text-lg font-bold text-on-surface'}`}>{money(bill.total)}</dd>
+        {refunded > 0 && (
+          <>
+            <dt>{tr('Refunded')}</dt>
+            <dd className="text-right tabular-nums">{money(refunded)}</dd>
+          </>
+        )}
         {partPaid && (
           <>
             <dt>{tr('Paid')}</dt>

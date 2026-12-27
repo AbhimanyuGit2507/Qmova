@@ -13,7 +13,7 @@ interface PlanFitEntry {
     type: string;
     price: number;
     currency: string;
-    limits?: { maxLocations?: number; maxServices?: number } & Record<string, unknown>;
+    limits?: { maxLocations?: number; maxServices?: number; maxStaff?: number } & Record<string, unknown>;
     features?: string[] | string;
   };
   fits: boolean;
@@ -37,6 +37,10 @@ function formatPlanPrice(priceMinor: number, currency: string): string {
   if (!priceMinor) return 'Free';
   return formatMinorCurrency(priceMinor, currency || 'USD').replace(/\.00$/, '');
 }
+
+/** "3 services"; the plans write "no limit" as a very high number. */
+const count = (n: number | undefined, one: string, many: string) =>
+  !n ? '' : n >= 999 ? `any number of ${many}` : `${n} ${n === 1 ? one : many}`;
 
 function parseFeatures(raw?: string[] | string): string[] {
   if (Array.isArray(raw)) return raw.filter((f) => typeof f === 'string');
@@ -147,6 +151,11 @@ export function StepPlan({
                 const active = selectedPlanKey === key;
                 const features = parseFeatures(entry.plan.features).slice(0, 3);
                 const maxLocs = entry.plan.limits?.maxLocations;
+                const room = [
+                  count(maxLocs, 'branch', 'branches'),
+                  count(entry.plan.limits?.maxServices, 'service', 'services'),
+                  count(entry.plan.limits?.maxStaff, 'person', 'people'),
+                ].filter(Boolean);
                 const isRec = entry.plan.id === recommendedId;
 
                 return (
@@ -179,6 +188,7 @@ export function StepPlan({
                         {formatPlanPrice(entry.plan.price, entry.plan.currency)}
                         <span className="text-xs font-normal text-[#5F6B8C]"> / month</span>
                       </p>
+                      {room.length > 0 && <p className="mt-1 text-[13px] text-[#45506E]">{room.join(', ')}</p>}
                       {features.length > 0 && (
                         <ul className="mt-2.5 space-y-1 text-xs text-[#45506E]">
                           {features.map((f) => (

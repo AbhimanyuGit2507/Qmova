@@ -795,11 +795,18 @@ export default function CustomerLiveStatus() {
                     : tr('Booking Cancelled')}
                 </p>
                 <p className="text-sm text-on-surface">
-                  {(data.token as AnyFixMe)?.cancelReason ||
+                  {((data.token as AnyFixMe)?.cancelledBy === 'CUSTOMER'
+                    ? tr('You cancelled this visit.')
+                    : (data.token as AnyFixMe)?.cancelReason) ||
                     (currentState === 'NO_SHOW' || currentState === 'MISSED'
                       ? tr('You were called, but nobody arrived in time.')
                       : tr('This ticket was closed and is no longer active in the live queue.'))}
                 </p>
+                {(data.token as AnyFixMe)?.refundToDecide && (
+                  <p className="text-sm text-on-surface">
+                    {tr('You already paid. The team will check it and tell you what happens with your money.')}
+                  </p>
+                )}
                 <Link
                   href={
                     tenant?.subdomain
@@ -1144,7 +1151,7 @@ export default function CustomerLiveStatus() {
             </div>
           )}
 
-          <TicketBill bill={data.token?.bill} taxConfig={tenant?.taxConfig} />
+          <TicketBill bill={data.token?.bill} taxConfig={tenant?.taxConfig} closed={currentState === 'CANCELLED'} />
           {isPaidInFull && (
             <Button type="button" variant="outline" size="lg" block className="min-h-11" onClick={handleDownloadPdf}>
               <Download className="size-4" aria-hidden />
