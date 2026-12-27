@@ -26,7 +26,7 @@ interface ApiRequest {
 
 /**
  * API for a workspace's own systems, authenticated with an API key. Described
- * for customers in docs/public-api.md; keep the two in step.
+ * for customers in frontend/content/docs/api/index.mdx; keep the two in step.
  */
 @Controller('public-api/v1')
 @UseGuards(ApiKeyGuard, ApiRateLimitGuard, ApiPlanGuard)
