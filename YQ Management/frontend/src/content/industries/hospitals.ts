@@ -87,22 +87,23 @@ const hospitals: IndustryPack = {
   extras: [
     { title: "Access by role and site", body: "Staff see only the departments and branches you give them." },
     { title: "Record of who did what", body: "Changes and views of patient notes are logged." },
+    { title: "Vitals and notes", body: "The nurse fills them in once. The doctor sees them with the patient." },
     { title: "Reminders", body: "Sent a day and two hours before a booked visit." },
     { title: "Four languages", body: "Patients can read their page in English, Afrikaans, isiZulu or Hindi." },
     { title: "Event hooks", body: "Tell your own systems when a visit starts, moves or ends.", plan: "Plus" },
-    { title: "Read-only API", body: "Read visits from your own software.", plan: "Enterprise" },
+    { title: "API", body: "Read, add and cancel visits from your own software.", plan: "Enterprise" },
   ],
   limits: [
     "It is not for emergency departments. It does not assess urgency.",
     "It does not replace your hospital information system, orders or results.",
-    "There is no ready-made HL7 or FHIR connection. We scope that with you.",
+    "There is no ready-made two-way link to hospital records. Your IT team can receive visit updates in FHIR format.",
   ],
   questions: [
     { q: "Does Qmova replace our hospital information system?", a: "No. Qmova manages the line, the appointments and the steps of an outpatient visit. Records, orders, results, wards, billing and medical-aid claims stay in the systems you use now." },
     { q: "Can it connect to our clinical records?", a: "Not out of the box. We agree with each hospital what data would move, in which direction, and whether it should move at all. Until then the two run side by side." },
     { q: "Is it for emergency departments?", a: "No. Qmova calls people in the order your team sets. It does not assess urgency and must not be used in place of clinical triage." },
     { q: "What about patients without a smartphone?", a: "The desk adds them in a few taps. They follow the wall screen and are called there, like anyone else." },
-    { q: "What happens when the internet goes down?", a: "Qmova needs a connection, so agree a paper fallback before you start, as you would for any online system." },
+    { q: "What happens when the internet goes down?", a: "Staff screens keep the last list for up to 12 hours. What staff press, such as Call or Complete, is sent when the connection is back. New patients cannot join until then, so agree a paper fallback for the door." },
     { q: "How does a hospital start?", a: "With one department for a few weeks. You keep its waiting times from the first day, so you can judge the result before adding the next." },
   ],
   guides: [

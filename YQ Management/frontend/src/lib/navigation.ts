@@ -340,7 +340,7 @@ export function getPageEntries(): PageEntry[] {
       keywords: i.keywords,
       hideFromRoles: ['STAFF'],
     })),
-    { id: 'scan', label: 'Quick Check-In', href: '/dashboard/scan', section: 'Navigate', gKey: 'k', keywords: ['scan', 'qr'], hideFromRoles: ['STAFF'] },
+    { id: 'scan', label: 'Scan to check in', href: '/dashboard/scan', section: 'Navigate', gKey: 'k', keywords: ['scan', 'qr'], hideFromRoles: ['STAFF'] },
   ];
 
   const gKeys: Record<string, string> = {

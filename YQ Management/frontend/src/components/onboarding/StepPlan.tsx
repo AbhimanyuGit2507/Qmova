@@ -95,11 +95,10 @@ export function StepPlan({
         <h1
           className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
         >
-          Start free, scale when ready
+          Try everything free for 14 days
         </h1>
         <p className="text-[14.5px] text-[#45506E]">
-          Every workspace starts with a <strong>14-day free trial</strong> — no card needed today.
-          {` Your setup so far: ${locationsCount} ${locationsCount === 1 ? 'branch' : 'branches'} and ${servicesCount} ${servicesCount === 1 ? 'service' : 'services'}.`}
+          No card needed. You choose a plan when the trial ends, or earlier if you like.
         </p>
       </header>
 
@@ -115,9 +114,9 @@ export function StepPlan({
       >
         <div className="flex flex-col gap-1">
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#090E20] px-2.5 py-0.5 text-[11px] font-semibold text-[#FFC629]">
-            <Sparkles className="size-3" aria-hidden /> Recommended · 14 days free
+            <Sparkles className="size-3" aria-hidden /> 14 days free
           </span>
-          <p className="mt-1 text-[17px] font-bold text-[#0E1733]">Start with Free Trial</p>
+          <p className="mt-1 text-[17px] font-bold text-[#0E1733]">Start with the free trial</p>
           <p className="text-[13.5px] text-[#45506E]">
             Try the Service Desk, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
           </p>
@@ -137,7 +136,7 @@ export function StepPlan({
       ) : plans.filter((p) => !p.isTrial).length > 0 ? (
         <div className="flex flex-col gap-2.5">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#5F6B8C]">
-            Plans to grow into (optional bookmark)
+            Already know which plan you want? (optional)
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {plans
@@ -165,12 +164,14 @@ export function StepPlan({
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[15px] font-bold text-[#0E1733]">{entry.plan.name}</span>
                         {entry.fits ? (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 border border-emerald-200/80">
-                            {isRec ? 'Best fit' : 'Fits setup'}
-                          </span>
+                          isRec && (
+                            <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                              Best fit
+                            </span>
+                          )
                         ) : (
                           <span className="rounded-full bg-[#F6F8FC] px-2 py-0.5 text-[10.5px] font-medium text-[#5F6B8C]">
-                            {maxLocs ? `Up to ${maxLocs} branch${maxLocs === 1 ? '' : 'es'}` : 'Smaller tier'}
+                            {maxLocs ? `Up to ${maxLocs} branch${maxLocs === 1 ? '' : 'es'}` : 'Too small'}
                           </span>
                         )}
                       </div>
@@ -191,7 +192,7 @@ export function StepPlan({
                     </div>
                     {active && (
                       <span className="text-[11.5px] font-semibold text-[#14245C]">
-                        Saved for after your trial &rarr;
+                        We keep this ready for when your trial ends
                       </span>
                     )}
                   </button>
@@ -203,7 +204,7 @@ export function StepPlan({
 
       <p className="flex items-center gap-2 text-[12.5px] text-[#5F6B8C]">
         <ShieldCheck className="size-4 shrink-0 text-[#14245C]" aria-hidden />
-        No card charged today. Switch, upgrade, or cancel anytime from Billing.
+        Nothing is charged today. You can change your mind later under Settings, Your Qmova plan.
       </p>
 
       {saveError && (
@@ -214,7 +215,7 @@ export function StepPlan({
 
       <StepFooter
         onBack={onBack}
-        nextLabel={created ? 'Continue to launch' : 'Create my workspace'}
+        nextLabel={created ? 'Continue' : 'Create my workspace'}
         loading={saving}
       />
     </form>

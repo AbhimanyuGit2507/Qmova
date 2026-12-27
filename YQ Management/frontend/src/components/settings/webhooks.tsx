@@ -169,7 +169,7 @@ export default function WebhooksSettingsPage() {
   return (
     <PremiumFeatureGate
       featureKey="crmWebhooks"
-      featureName="Webhook Integrations"
+      featureName="Webhooks"
       description="Tell another system when a visit changes."
     >
       <SectionCard>

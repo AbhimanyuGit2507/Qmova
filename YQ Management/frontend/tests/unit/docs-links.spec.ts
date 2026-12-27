@@ -12,7 +12,7 @@ test('every /docs link written in the app has a page', () => {
 });
 
 test('each section has a page and internal notes are not published', () => {
-  for (const section of ['product', 'api', 'trust', 'legal', 'compliance', 'help', 'release-notes']) {
+  for (const section of ['product', 'api', 'trust', 'legal', 'compliance', 'release-notes']) {
     expect(paths.has(`/docs/${section}`), section).toBe(true);
   }
   expect([...paths].filter((p) => p.startsWith('/docs/internal'))).toEqual([]);

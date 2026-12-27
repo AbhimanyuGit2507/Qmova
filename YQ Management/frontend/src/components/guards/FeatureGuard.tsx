@@ -45,21 +45,21 @@ export function FeatureGuard({ featureKey, featureName, description, children, f
         <Lock className="w-8 h-8 text-gray-400 dark:text-zinc-500" />
       </div>
       <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-        {featureName} Not Available
+        {featureName}: not in your plan
       </h3>
       <p className="text-gray-500 dark:text-zinc-400 max-w-md mb-8">
-        {description || `This feature is not included in your current plan. Upgrade your subscription to unlock ${featureName} and other premium features.`}
+        {description || `Choose a bigger plan to use this.`}
       </p>
       {user?.role === 'ADMIN' || user?.role === 'OWNER' ? (
         <Link 
           href="/dashboard/settings/billing" 
           className="px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-xl transition-colors shadow-sm"
         >
-          View Plans & Upgrade
+          See plans
         </Link>
       ) : (
         <p className="text-sm font-medium text-primary ">
-          Please contact your administrator to upgrade.
+          Ask the owner of your business to choose a bigger plan.
         </p>
       )}
     </div>

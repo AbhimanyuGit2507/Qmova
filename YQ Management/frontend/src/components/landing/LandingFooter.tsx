@@ -41,8 +41,8 @@ const FOOTER_COLUMNS: Array<{
       { href: "/contact", label: "Contact" },
       { href: "/book-demo", label: "Book a demo" },
       { href: "/blog", label: "Blog" },
-      { href: "/docs", label: "Documentation" },
-      { href: "/support", label: "Help centre" },
+      { href: "/help", label: "Help centre" },
+      { href: "/docs", label: "Policies and API docs" },
     ],
   },
   {

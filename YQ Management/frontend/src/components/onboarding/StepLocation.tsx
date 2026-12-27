@@ -1,9 +1,7 @@
 import * as React from 'react';
-import { CalendarCheck2, MapPin, Plus, QrCode, Repeat, Trash2 } from 'lucide-react';
+import { CalendarCheck2, MapPin, QrCode, Repeat } from 'lucide-react';
 import type { Week } from '@yq/shared';
-import { timeZoneOptions } from '@/lib/branch-time';
-import { Button, Field, Input, Notice } from '@/components/ui';
-import { NativeSelect } from '@/components/offering/controls';
+import { Field, Input, Notice } from '@/components/ui';
 import { StepFooter } from './OnboardingStepper';
 import { HoursQuestion } from './HoursQuestion';
 import type { CheckInStyle, LocationForm } from './onboarding-state';
@@ -45,7 +43,7 @@ const STYLES: Array<{
   },
 ];
 
-/** Step 2: first branch details, check-in style, and optional extra branch names. */
+/** Step 2: first branch details, and check-in style. */
 export function StepLocation({
   value,
   onChange,
@@ -57,7 +55,7 @@ export function StepLocation({
   onSubmit,
 }: Props) {
   const [attempted, setAttempted] = React.useState(false);
-  const nameError = attempted && !value.name.trim() ? 'Enter a name for your first branch.' : undefined;
+  const nameError = attempted && !value.name.trim() ? 'Enter a name for this place.' : undefined;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,8 +63,6 @@ export function StepLocation({
     if (!value.name.trim()) return;
     onSubmit();
   };
-
-  const showExtraBranches = branchCount > 1 && !locked;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
@@ -77,10 +73,10 @@ export function StepLocation({
         <h1
           className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
         >
-          Set up your first branch
+          Where do customers come?
         </h1>
         <p className="text-[14.5px] text-[#45506E]">
-          The place customers come to. You can add more branches later.
+          Your shop, office or venue. You can add more places later.
         </p>
       </header>
 
@@ -91,7 +87,7 @@ export function StepLocation({
       )}
 
       <div className="flex flex-col gap-4">
-        <Field label="Branch name" required error={nameError} hint="Shown on customer tickets and booking links.">
+        <Field label="Name of this place" required error={nameError} hint="Shown on customer tickets and booking links.">
           <Input
             value={value.name}
             onChange={(e) => onChange({ name: e.target.value })}
@@ -100,37 +96,21 @@ export function StepLocation({
           />
         </Field>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Address or area" hint="Optional. Helps customers find you.">
-            <div className="relative">
-              <MapPin
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5F6B8C]"
-                aria-hidden
-              />
-              <Input
-                value={value.address}
-                onChange={(e) => onChange({ address: e.target.value })}
-                disabled={locked}
-                placeholder="12 High Street, Sandton"
-                className="pl-9"
-              />
-            </div>
-          </Field>
-
-          <Field label="Branch time zone">
-            <NativeSelect
-              value={value.timezone}
-              onChange={(e) => onChange({ timezone: e.target.value })}
+        <Field label="Address or area" hint="Optional. Helps customers find you.">
+          <div className="relative">
+            <MapPin
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#5F6B8C]"
+              aria-hidden
+            />
+            <Input
+              value={value.address}
+              onChange={(e) => onChange({ address: e.target.value })}
               disabled={locked}
-            >
-              {timeZoneOptions(value.timezone).map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        </div>
+              placeholder="12 High Street, Sandton"
+              className="pl-9"
+            />
+          </div>
+        </Field>
       </div>
 
       <HoursQuestion value={hours} onChange={(next) => onChange({ hours: next })} disabled={locked} />
@@ -139,7 +119,7 @@ export function StepLocation({
       <section className="flex flex-col gap-3" aria-labelledby="onb-checkin-style">
         <div>
           <h2 id="onb-checkin-style" className="text-[15px] font-semibold text-[#0E1733]">
-            How do customers visit this branch?
+            How do customers visit you?
           </h2>
           <p className="text-[13px] text-[#45506E]">You can switch this per service later.</p>
         </div>
@@ -176,58 +156,13 @@ export function StepLocation({
         </div>
       </section>
 
-      {/* Optional extra branches */}
-      {showExtraBranches && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/70 p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-[14px] font-semibold text-[#0E1733]">Other branch names (optional)</h2>
-              <p className="text-[12.5px] text-[#45506E]">
-                You indicated {branchCount}+ branches. Add them now if your plan includes them, or skip and add later.
-              </p>
-            </div>
-          </div>
-
-          {value.extraBranches.map((branch, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <Input
-                value={branch}
-                onChange={(e) => {
-                  const next = [...value.extraBranches];
-                  next[idx] = e.target.value;
-                  onChange({ extraBranches: next });
-                }}
-                placeholder={`Branch ${idx + 2} name`}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove branch ${idx + 2}`}
-                onClick={() =>
-                  onChange({ extraBranches: value.extraBranches.filter((_, j) => j !== idx) })
-                }
-              >
-                <Trash2 className="size-4 text-[#5F6B8C]" />
-              </Button>
-            </div>
-          ))}
-
-          {value.extraBranches.length < 4 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start bg-white"
-              onClick={() => onChange({ extraBranches: [...value.extraBranches, ''] })}
-            >
-              <Plus className="size-4" /> Add another branch
-            </Button>
-          )}
-        </section>
+      {branchCount > 1 && !locked && (
+        <Notice tone="info">
+          Your free trial starts with this one. You add the other branches when you choose a plan that has them.
+        </Notice>
       )}
 
-      <StepFooter onBack={onBack} nextLabel="Next: First service" />
+      <StepFooter onBack={onBack} nextLabel="Next" />
     </form>
   );
 }

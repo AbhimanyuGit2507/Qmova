@@ -21,9 +21,11 @@ describe('what the plans promise', () => {
     }
   });
 
-  it('describes the API as read-only', () => {
+  it('says what an API key can do', () => {
     const api = PLAN_FEATURE_CATALOG.find((f) => f.id === 'apiAccess');
-    expect(api?.label).toBe('Read-only API');
+    expect(api?.description).toBe(
+      'API keys to read, add and cancel visits from your own software.',
+    );
   });
 
   it("puts Basic's real limits in plain words", () => {

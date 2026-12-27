@@ -290,7 +290,7 @@ const CONNECTIONS = [
   {
     icon: Mail,
     name: "Your email domain",
-    does: "Messages from your address (Enterprise)",
+    does: "Messages from your whole domain (Enterprise)",
   },
   {
     icon: KeyRound,
@@ -439,7 +439,7 @@ export const LANDING_FAQS = [
   {
     question: "Can I use my own domain, and how is my data kept apart?",
     answer:
-      "Each workspace is isolated in the database, and sensitive fields are encrypted. Your own domain, emails sent from your address and API keys come with the Enterprise plan; webhooks start at Plus.",
+      "Each workspace is isolated in the database, and sensitive fields are encrypted. Your own web address, emails from your whole domain and API keys come with the Enterprise plan. Emails from your own mailbox work on every plan, and webhooks start at Plus.",
   },
 ];
 

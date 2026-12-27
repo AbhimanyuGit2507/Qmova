@@ -100,7 +100,7 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
 
         <Link href="/dashboard/settings/billing">
           <span className="group inline-flex items-center gap-2.5 px-7 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl transition-all shadow-lg shadow-primary/25 hover:shadow-primary/40 hover:-translate-y-0.5">
-            View Plans & Upgrade
+            See plans
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </span>
         </Link>

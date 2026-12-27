@@ -18,7 +18,7 @@ const pricingFaqs = [
   },
   {
     question: 'Can I change my plan later?',
-    answer: 'Yes. Upgrade or downgrade any time from Settings, Billing. Changes take effect straight away.',
+    answer: 'Yes. You can move to a bigger plan at any time. A move to a smaller plan starts when the period you paid for ends.',
   },
   {
     question: 'Is annual billing cheaper?',
@@ -27,7 +27,7 @@ const pricingFaqs = [
   {
     question: 'What happens if I reach my daily visit limit?',
     answer:
-      'The dashboard warns you as you get close. If you regularly need more, move to the next plan in one click.',
+      'We warn you as you get close. At the limit, no more visits can be added for that day until you upgrade.',
   },
 ];
 

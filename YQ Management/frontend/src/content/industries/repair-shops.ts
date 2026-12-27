@@ -92,6 +92,7 @@ const repairShops: IndustryPack = {
   extras: [
     { title: "Drop-off bookings", body: "Set how many cars you can take each morning." },
     { title: "Reminders", body: "Sent a day and two hours before the drop-off." },
+    { title: "Phones and appliances too", body: "The job sheet asks for the make, the fault and the serial number." },
     { title: "Customer history", body: "What came in last time, and what you noted." },
     { title: "Waiting-room screen", body: "Job numbers and stages on any TV with a browser." },
     { title: "Review requests", body: "Every customer is asked the same way after collection.", plan: "Growth" },
@@ -99,7 +100,7 @@ const repairShops: IndustryPack = {
   ],
   limits: [
     "It does not track parts, stock or labour hours.",
-    "It has no digital vehicle inspection sheet.",
+    "Its job sheet covers the car or device, the work and the quote. It is not a full inspection report with photos.",
     "It does not schedule bays by itself. Your foreman decides.",
   ],
   questions: [
@@ -111,7 +112,7 @@ const repairShops: IndustryPack = {
     { q: "What if a job goes back a step?", a: "The advisor can send it back to an earlier stage or pass it to someone else." },
   ],
   start: {
-    template: "Automotive & Mechanical",
+    template: "Repairs & Automotive",
     steps: ["Rename the stages to match your workshop.", "Add your technicians and connect your WhatsApp number.", "Put one real job through before you add the rest."],
   },
   plan: { tier: "growth", why: "One workshop, ten staff and updates on WhatsApp." },

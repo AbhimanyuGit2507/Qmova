@@ -21,6 +21,7 @@ import Estimator, { Benchmarks, CurrencySwitch, useVisitorCurrency } from "./Est
 import { ObjectionList } from "./Blocks";
 import { unbroken } from "./scenes/parts";
 import { moodLogo, moodStyle, type Face, type Mood } from "./moods";
+import { signupHref } from "@/lib/signup-industry";
 
 export interface IndustryPageProps {
   pack: IndustryPack;
@@ -47,7 +48,7 @@ const LEDE = "text-[17px] leading-[1.62] text-[var(--ink-soft)] max-w-[60ch] tex
 
 function Hero({ pack, scene, sceneAt, dark }: { pack: IndustryPack; scene: React.ReactNode; sceneAt: "beside" | "below"; dark?: boolean }) {
   const sales = pack.plan.talkToSales;
-  const primary = sales ? { href: "/book-demo", label: "Talk to sales" } : { href: "/register", label: "Start free trial" };
+  const primary = sales ? { href: "/book-demo", label: "Talk to sales" } : { href: signupHref(pack.slug), label: "Start free trial" };
   const secondary = pack.demoLink ? { href: "/demo", label: "Try the demo" } : { href: "/book-demo", label: "Book a demo" };
   const below = sceneAt === "below";
   return (
@@ -378,7 +379,7 @@ function StartAndPlan({ pack, plans }: { pack: IndustryPack; plans: BackendPubli
                   Talk to sales
                 </Link>
               ) : (
-                <Link href={`/register?plan=${planTier(plan)}`} className="qm-btn qm-btn-primary">
+                <Link href={signupHref(pack.slug, planTier(plan))} className="qm-btn qm-btn-primary">
                   Start free trial
                 </Link>
               )}
@@ -439,10 +440,10 @@ function Ending({ pack }: { pack: IndustryPack }) {
         <Title className="max-w-[14ch]">{pack.finalCta.title}</Title>
         <p className="mt-5 text-[17px] lg:text-[18px] leading-[1.6] max-w-[44ch]">{pack.finalCta.body}</p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3">
-          <Link href={sales ? "/book-demo" : "/register"} className="qm-btn qm-btn-primary qh-btn-lg">
+          <Link href={sales ? "/book-demo" : signupHref(pack.slug)} className="qm-btn qm-btn-primary qh-btn-lg">
             {sales ? "Talk to sales" : "Start free trial"}
           </Link>
-          <Link href={sales ? "/register" : "/book-demo"} className="qm-btn iv-btn-line qh-btn-lg">
+          <Link href={sales ? signupHref(pack.slug) : "/book-demo"} className="qm-btn iv-btn-line qh-btn-lg">
             {sales ? "Start free trial" : "Book a demo"}
           </Link>
         </div>

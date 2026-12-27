@@ -38,8 +38,8 @@ export default function StatusPage() {
 
   return (
     <SiteShell
-      title="Qmova system status"
-      description="Check whether the Qmova service is answering right now."
+      title="Is Qmova working right now? System status | Qmova"
+      description="A live check of the Qmova service from your own browser. See whether booking pages, tickets and the dashboard can be reached right now."
       breadcrumbs={[
         { name: "Home", url: "/" },
         { name: "Status", url: "/status" },

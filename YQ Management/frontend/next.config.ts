@@ -90,6 +90,9 @@ const nextConfig: NextConfig = {
       { source: '/settings', destination: '/dashboard/settings', permanent: false },
       // The schools page was retired; events replaced it in the industry list.
       { source: '/for/education', destination: '/#industries', permanent: true },
+      { source: '/support', destination: '/help', permanent: true },
+      { source: '/docs/help', destination: '/help', permanent: true },
+      { source: '/docs/product/getting-started', destination: '/help', permanent: true },
       { source: '/dashboard/people', destination: '/dashboard/customers', permanent: false },
       { source: '/dashboard/journeys', destination: '/dashboard/services', permanent: false },
       { source: '/dashboard/queues', destination: '/dashboard/service-desk', permanent: false },

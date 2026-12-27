@@ -68,19 +68,19 @@ export default function Custom404() {
               className="qm-btn qm-btn-glass-dark w-full sm:w-auto min-h-11"
             >
               <ArrowLeft className="size-4" aria-hidden />
-              Go Back
+              Go back
             </button>
             <Link href="/" className="qm-btn qm-btn-primary w-full sm:w-auto min-h-11">
               <Home className="size-4" aria-hidden />
-              Back to Home
+              Back to the home page
             </Link>
           </div>
 
           <p className="mt-12 inline-flex items-center gap-2 text-sm text-white/60">
             <HelpCircle className="size-4" aria-hidden />
             Need help?{' '}
-            <Link href="/support" className="text-[var(--signal-400)] hover:underline">
-              Visit Support
+            <Link href="/help" className="text-[var(--signal-400)] hover:underline">
+              Open the help centre
             </Link>
           </p>
         </div>

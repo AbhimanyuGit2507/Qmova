@@ -63,8 +63,8 @@ export function LocationsSettings() {
       <SectionCard>
         <SectionCardHeader
           icon={<MapPin strokeWidth={1.75} />}
-          title="Business Locations"
-          description="Manage physical branches linked to your queues, services, and booking portals."
+          title="Branches"
+          description="Every place customers come to. Each has its own hours, services and lines."
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
               <Badge tone={atLimit ? 'warning' : 'neutral'} size="sm" className="tabular-nums">
@@ -75,10 +75,10 @@ export function LocationsSettings() {
                 size="sm"
                 onClick={handleCreateLocation}
                 disabled={atLimit}
-                title={atLimit ? 'Location limit reached on current plan' : undefined}
+                title={atLimit ? 'Your plan has no room for another branch' : undefined}
               >
                 <Plus className="size-3.5" strokeWidth={2} />
-                Create Location
+                Add branch
               </Button>
             </div>
           }
@@ -99,12 +99,12 @@ export function LocationsSettings() {
             <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
               <EmptyState
                 icon={<MapPin />}
-                title="No locations added yet"
-                description="Add your first branch location to start configuring services and queues."
+                title="No branches yet"
+                description="Add the place your customers come to."
                 action={
                   <Button type="button" size="sm" onClick={handleCreateLocation}>
                     <Plus className="size-3.5" />
-                    Create Location
+                    Add branch
                   </Button>
                 }
               />
@@ -129,7 +129,7 @@ export function LocationsSettings() {
                           {loc.latitude != null && loc.longitude != null && (
                             <>
                               <span>·</span>
-                              <span className="font-mono text-[10px] text-success">GPS Ready</span>
+                              <span className="font-mono text-[10px] text-success">On the map</span>
                             </>
                           )}
                         </div>
@@ -150,7 +150,7 @@ export function LocationsSettings() {
                           }}
                         >
                           <Copy className="size-3" />
-                          Booking Link
+                          Booking link
                         </Button>
                       )}
                       <Button

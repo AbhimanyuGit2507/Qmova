@@ -79,7 +79,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'healthcare',
     label: 'Clinics & Healthcare',
-    defaultStationLabel: 'Consult Desk',
+    defaultStationLabel: 'Consulting room',
     visitorLabel: 'Patient',
     visitorLabelPlural: 'Patients',
     ticketLabel: 'Token',
@@ -90,7 +90,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'doctor',
         label: 'Doctor / Physician',
-        stationLabel: 'Consult Desk',
+        stationLabel: 'Consulting room',
         mode: 'split',
         actions: ['call_next', 'start', 'complete', 'hold', 'transfer', 'no_show', 'payment', 'whatsapp', 'attach_photo', 'voice_note', 'ai_brief'],
         recordTemplates: ['soap', 'vitals', 'rx'],
@@ -275,7 +275,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'events',
     label: 'Event Organizers',
-    defaultStationLabel: 'Gate Scanner',
+    defaultStationLabel: 'Gate',
     visitorLabel: 'Attendee',
     visitorLabelPlural: 'Attendees',
     ticketLabel: 'Pass',
@@ -286,7 +286,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'scanner',
         label: 'Gate / Hospitality Scanner',
-        stationLabel: 'Gate Scanner',
+        stationLabel: 'Gate',
         mode: 'focus',
         actions: ['scan_qr', 'complete', 'hold', 'transfer'],
         recordTemplates: ['pickup_check'],
@@ -303,7 +303,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'retail',
     label: 'Retail & Professional Offices',
-    defaultStationLabel: 'Clienteling Desk',
+    defaultStationLabel: 'Shop floor',
     visitorLabel: 'Customer',
     visitorLabelPlural: 'Customers',
     ticketLabel: 'Ticket',
@@ -313,7 +313,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'associate',
         label: 'Sales / Pickup / Advisor',
-        stationLabel: 'Clienteling Desk',
+        stationLabel: 'Shop floor',
         mode: 'split',
         actions: ['scan_qr', 'call_next', 'start', 'complete', 'hold', 'upsell', 'payment', 'whatsapp', 'attach_photo', 'ai_brief'],
         recordTemplates: ['pickup_check', 'general_note'],

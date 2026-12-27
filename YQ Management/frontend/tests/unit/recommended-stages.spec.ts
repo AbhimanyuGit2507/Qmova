@@ -44,7 +44,7 @@ test('"Other" at sign-up saves the industry, or what the owner typed', () => {
     ['Conference hotel', 'hospitality_and_accommodation'],
     ['Personal training', 'fitness_and_recreation'],
     ['Nursing home', undefined],
-    ['Phone repairs', undefined],
+    ['Phone repairs', 'device_repair'],
     ['collaboration space', undefined],
   ];
   for (const [type, key] of typed) expect([type, recommend(type)?.templateKey]).toEqual([type, key]);

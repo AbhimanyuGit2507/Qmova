@@ -138,7 +138,7 @@ export default function DeveloperSettings() {
     <div className="flex flex-col gap-6">
       <FeatureGuard
         featureKey="apiAccess"
-        featureName="Developer API Access"
+        featureName="API keys"
         description="Connect your own systems with API keys, on the Enterprise plan."
       >
       <div className="flex flex-col gap-6">

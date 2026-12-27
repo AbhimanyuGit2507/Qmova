@@ -20,6 +20,10 @@ interface LegalDocumentShellProps {
   description?: string;
   eyebrow?: string;
   lastUpdated?: string;
+  /** Title for search results, when the document's own title says too little. */
+  seoTitle?: string;
+  /** The document in a few plain sentences, for people who will not read all of it. */
+  inShort?: string[];
   children: React.ReactNode;
 }
 
@@ -31,12 +35,14 @@ export default function LegalDocumentShell({
   description,
   eyebrow = 'Legal & Trust',
   lastUpdated,
+  seoTitle,
+  inShort,
   children,
 }: LegalDocumentShellProps) {
   const router = useRouter();
 
   return (
-    <SiteShell title={`${title} | Qmova`} description={description} clearNav>
+    <SiteShell title={seoTitle ?? `${title} | Qmova`} description={description} clearNav>
       {/* Dark Night Header Band */}
       <section className="qi-ground-night qi-grain relative pt-32 pb-14 px-6 border-b border-white/10">
         <div className="qm-container max-w-[920px] relative z-10">
@@ -89,6 +95,17 @@ export default function LegalDocumentShell({
       {/* Clean Moon/Paper Reading Column */}
       <section className="qi-ground-moon py-12 sm:py-16 px-4 sm:px-6 flex-1">
         <div className="qm-container max-w-[920px]">
+          {inShort && (
+            <section aria-labelledby="in-short" className="mb-8 rounded-3xl border border-[var(--moon-200)] bg-white p-6 sm:p-10">
+              <h2 id="in-short" className="title-face text-[24px] text-[var(--ink)]">In short</h2>
+              <ul className="mt-4 list-disc space-y-2.5 pl-5 text-[16.5px] leading-[1.65] text-[var(--ink-soft)]">
+                {inShort.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="mt-5 text-[15px] text-[var(--ink-soft)]">The full document follows below.</p>
+            </section>
+          )}
           <article className="rounded-3xl border border-[var(--moon-200)] bg-white p-6 sm:p-10 lg:p-14 shadow-[0_14px_40px_-28px_rgba(9,14,32,0.12)]">
             <div className="qi-legal-prose">{children}</div>
           </article>

@@ -42,6 +42,7 @@ import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '../lib/api';
 import { useUI } from './UIContext';
 import { usePlan } from '../hooks/usePlan';
+import { ESSENTIALS, useSetupStatus } from '../hooks/useSetupStatus';
 import { useSocket } from './SocketProvider';
 import {
   canAccessPath,
@@ -366,6 +367,8 @@ export default function AdminLayout({
   const sidebarNavItems = isStaff
     ? [{ id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', tourId: undefined as string | undefined }]
     : navItems;
+  const runsBusiness = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(user?.role ?? '');
+  const setup = useSetupStatus(tenant, Boolean(runsBusiness && user?.tenantId));
   const footerLinks = isStaff
     ? [{ label: 'Your profile', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
     : [
@@ -373,6 +376,9 @@ export default function AdminLayout({
           ? [{ label: 'Settings', href: '/dashboard/settings', icon: 'settings', id: 'tour-settings-nav' }]
           : []),
         { label: 'Switch to My Desk', href: '/dashboard/my-desk', icon: 'desk', id: undefined as string | undefined },
+        runsBusiness
+          ? { label: 'Setup guide and help', href: '/dashboard/setup-guide', icon: 'help', id: undefined }
+          : { label: 'Help', href: '/help', icon: 'help', id: undefined },
       ];
 
   const isActive = (path: string) => {
@@ -511,7 +517,7 @@ export default function AdminLayout({
             </Badge>
           </div>
           <p className="text-[11px] text-on-surface-variant leading-snug">
-            Upgrade anytime to keep uninterrupted access.
+            Choose a plan before it ends, so customers can keep joining.
           </p>
           <Link
             href="/dashboard/settings/billing"
@@ -655,26 +661,24 @@ export default function AdminLayout({
           );
         })}
 
-        {!collapsed &&
-          tenant &&
-          !tenant.setupComplete &&
-          (user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'OWNER') && (
-            <div className="pt-3">
-              <Link
-                href="/dashboard/setup-guide"
-                onClick={onCloseMobile}
-                className="block rounded-xl border border-primary/25 bg-info-soft/50 p-3 hover:bg-info-soft transition-colors"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold text-info">
-                  <Rocket className="size-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>Complete setup</span>
-                </div>
-                <p className="mt-1 text-[11px] text-on-surface-variant leading-snug">
-                  Finish configuring branches, services, and queues.
-                </p>
-              </Link>
-            </div>
-          )}
+        {!collapsed && setup.isReady && setup.doneCount < ESSENTIALS.length && (
+          <div className="pt-3">
+            <Link
+              href="/dashboard/setup-guide"
+              onClick={onCloseMobile}
+              className="block rounded-xl border border-primary/25 bg-info-soft/50 p-3 hover:bg-info-soft transition-colors"
+            >
+              <span className="flex items-center gap-2 text-xs font-semibold text-info">
+                <Rocket className="size-3.5 shrink-0" strokeWidth={1.75} />
+                Get ready to open
+              </span>
+              <span className="mt-1 block text-xs leading-snug text-on-surface-variant">
+                {setup.doneCount} of {ESSENTIALS.length} done. Next:{' '}
+                {ESSENTIALS.find((g) => !setup.isDone(g.id))?.title.toLowerCase()}.
+              </span>
+            </Link>
+          </div>
+        )}
       </nav>
       {ownLogo && !collapsed && showsPoweredBy(tenant.planFeatures, tenant.customerExperience) && (
         <div className="flex shrink-0 items-center gap-2 px-5 pb-4 pt-2 text-xs text-on-surface-variant">

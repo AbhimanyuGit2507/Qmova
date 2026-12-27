@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import SiteShell from '@/components/landing/SiteShell';
-import { Sparkles, Calendar, Check, GitCommit, ArrowUpRight } from 'lucide-react';
+import { Calendar, Check, GitCommit, ArrowUpRight } from 'lucide-react';
 
 interface ReleaseNote {
   version: string;
@@ -14,6 +14,26 @@ interface ReleaseNote {
 }
 
 const releases: ReleaseNote[] = [
+  {
+    version: 'v2.5.0',
+    title: 'Easier to set up, safer to run',
+    date: 'December 2026',
+    category: 'Major',
+    summary:
+      'A guide for every feature, bookings by asking the assistant, and a front desk that keeps working when the internet drops.',
+    highlights: [
+      'A setup guide shows what is ready, what is not, and how to test it. The same guides are in the help centre.',
+      'Customers who paid can cancel by themselves. The team decides whether the money goes back.',
+      'A waitlist offers a cancelled time to the next person who fits. Walk-ins stop when the wait runs past closing.',
+      'Ask Copilot to book, move or cancel. It shows the change first and waits for your yes.',
+      'Your own web address and email domain are checked for you, with the steps for each domain seller.',
+      'Staff screens keep the last list when the connection drops, and send what you pressed when it is back.',
+      'Block time that repeats, such as a weekly team meeting.',
+      'Download your customer list as a spreadsheet.',
+      'Ready-made setups for device repair, optometrists, vets, food trucks and more.',
+    ],
+    tags: ['Setup', 'Bookings', 'Payments', 'Copilot', 'Staff Desk'],
+  },
   {
     version: 'v2.4.0',
     title: 'My Desk and the kitchen display',
@@ -82,7 +102,7 @@ const releases: ReleaseNote[] = [
       'Run more than one branch from one workspace, each with its own staff, hours and queues.',
     highlights: [
       'Each organisation’s data is kept apart in the database, with an audit log.',
-      'Every workspace gets its own booking address, with your logo and colours.',
+      'Every workspace gets its own booking address. Your logo and colours come with the Growth plan.',
       'Kiosk mode for self check-in on any tablet, and QR passes on the phone.',
       'Compare wait times and visits across branches.',
     ],
@@ -92,31 +112,27 @@ const releases: ReleaseNote[] = [
 
 export default function ChangelogPage() {
   const [selectedTag, setSelectedTag] = useState<string>('All');
-  const allTags = ['All', 'Staff Desk', 'Queue Engine', 'WhatsApp', 'Workflows', 'Payments', 'Google Calendar', 'Enterprise'];
+  const allTags = ['All', 'Setup', 'Bookings', 'Staff Desk', 'Queue Engine', 'WhatsApp', 'Workflows', 'Payments', 'Google Calendar', 'Enterprise'];
 
   const filteredReleases =
     selectedTag === 'All' ? releases : releases.filter((r) => r.tags.includes(selectedTag));
 
   return (
     <SiteShell
-      title="What’s new | Qmova"
-      description="New features and improvements in Qmova, by release."
+      title="What’s new in Qmova: features and improvements"
+      description="What changed in Qmova, month by month: setup guide, bookings by assistant, waitlist, WhatsApp on your own number, payments, branches and more."
       clearNav
     >
       {/* Night Hero */}
       <section className="qi-ground-night qi-grain relative pt-36 pb-16 px-6 border-b border-white/10">
         <div className="qm-container max-w-5xl relative z-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold uppercase tracking-[0.12em] bg-[var(--signal-500)]/15 text-[var(--signal-400)] border border-[var(--signal-400)]/30 mb-5">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden />
-            Product updates
-          </span>
           <h1
             className="title-face text-[38px] sm:text-5xl leading-[1.12] text-white"
           >
-            Product <span className="text-[var(--signal-400)]">changelog.</span>
+            What’s new
           </h1>
           <p className="mt-5 text-[16.5px] text-white/75 max-w-2xl leading-[1.65]">
-            What has changed in queues, bookings, journeys, WhatsApp and payments.
+            New features and improvements, newest first.
           </p>
 
           {/* Filter Pills */}
@@ -184,9 +200,6 @@ export default function ChangelogPage() {
                   <p className="text-[15px] text-[var(--ink-soft)] leading-[1.65] mb-6">{release.summary}</p>
 
                   <div className="space-y-2.5 pt-5 border-t border-[var(--moon-200)]">
-                    <h3 className="text-[11.5px] uppercase tracking-[0.12em] font-semibold text-[var(--ink-mute)]">
-                      Key Highlights
-                    </h3>
                     <ul className="space-y-2 text-[14px] text-[var(--ink-soft)]">
                       {release.highlights.map((item) => (
                         <li key={item} className="flex items-start gap-2.5">

@@ -1197,7 +1197,7 @@ export default function StaffViewSettings() {
                     setEditStationLabel(e.target.value);
                     setIsDirty(true);
                   }}
-                  placeholder="e.g. Consult Desk, Triage Station, Service Bay"
+                  placeholder="For example Room 1, Reception or Bay 2"
                 />
               </Field>
               <Field label="Screen style" hint="Staff cannot change this themselves.">

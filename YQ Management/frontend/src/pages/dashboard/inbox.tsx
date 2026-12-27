@@ -750,7 +750,7 @@ export default function InboxPage() {
               }`}
             >
               <UserCheck className="size-3 text-amber-500" />
-              <span>Needs Human</span>
+              <span>Needs you</span>
               {humanNeededCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 font-mono text-xs font-semibold tabular-nums ${
@@ -772,7 +772,7 @@ export default function InboxPage() {
               }`}
             >
               <Bot className="size-3" />
-              <span>Automated</span>
+              <span>Answered by itself</span>
               {automatedCount > 0 && (
                 <span
                   className={`rounded-full px-1.5 font-mono text-xs tabular-nums ${
@@ -966,7 +966,7 @@ export default function InboxPage() {
                                 title={
                                   currentConversation?.handoverAt
                                     ? `Assigned ${formatRelativeTime(currentConversation.handoverAt)}`
-                                    : 'Human support active'
+                                    : 'You answer this chat'
                                 }
                               >
                                 <UserCheck className="size-3 shrink-0" />
@@ -993,11 +993,11 @@ export default function InboxPage() {
                     size="xs"
                     onClick={() => syncChatMutation.mutate()}
                     disabled={syncChatMutation.isPending}
-                    title="Sync complete WhatsApp chat history (including messages sent from phone)"
+                    title="Get the whole chat, also what you sent from your phone"
                     className="hidden sm:inline-flex"
                   >
                     <RefreshCw className={`size-3.5 ${syncChatMutation.isPending ? 'animate-spin text-primary' : ''}`} />
-                    <span>Sync Chat</span>
+                    <span>Refresh chat</span>
                   </Button>
 
                   <Button
@@ -1006,7 +1006,7 @@ export default function InboxPage() {
                     size="xs"
                     onClick={() => toggleBotMutation.mutate()}
                     disabled={toggleBotMutation.isPending}
-                    title={isBotActive ? 'Bot is ON — click to hand off to human agent' : 'Human mode — click to re-enable bot'}
+                    title={isBotActive ? 'The assistant answers this chat. Press to answer yourself.' : 'You answer this chat. Press to let the assistant answer again.'}
                     className={`hidden sm:inline-flex ${
                       isBotActive
                         ? 'border-success/30 bg-success-soft/50 text-success hover:bg-warning-soft/50 hover:text-warning hover:border-warning/30'
@@ -1020,7 +1020,7 @@ export default function InboxPage() {
                     ) : (
                       <ToggleLeft className="size-3.5" />
                     )}
-                    {isBotActive ? 'Bot Active' : 'Human Active'}
+                    {isBotActive ? 'Assistant answers' : 'You answer'}
                   </Button>
 
                   <a
@@ -1051,8 +1051,8 @@ export default function InboxPage() {
                     size="icon-sm"
                     onClick={() => setIsInspectorOpen(!isInspectorOpen)}
                     className="hidden lg:inline-flex"
-                    title={isInspectorOpen ? 'Hide contact dossier' : 'Show contact dossier'}
-                    aria-label={isInspectorOpen ? 'Hide contact dossier' : 'Show contact dossier'}
+                    title={isInspectorOpen ? 'Hide customer details' : 'Show customer details'}
+                    aria-label={isInspectorOpen ? 'Hide customer details' : 'Show customer details'}
                   >
                     {isInspectorOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
                   </Button>
@@ -1065,12 +1065,11 @@ export default function InboxPage() {
                   <div className="flex min-w-0 items-center gap-2.5">
                     <AlertTriangle className="size-4 shrink-0 text-warning" />
                     <p className="text-xs leading-snug text-on-surface">
-                      <span className="font-semibold">24-hour care window expired:</span>{' '}
-                      Last customer message was{' '}
-                      <span className="font-mono font-semibold tabular-nums">
-                        {lastCustomerMsgAgeHours !== null ? `${Math.round(lastCustomerMsgAgeHours)}h` : ''} ago
-                      </span>
-                      . WhatsApp restricts free-form replies — wait for customer reply or initiate with an approved template.
+                      <span className="font-semibold">
+                        This customer last wrote{' '}
+                        {lastCustomerMsgAgeHours !== null ? `${Math.round(lastCustomerMsgAgeHours)} hours` : 'more than a day'} ago.
+                      </span>{' '}
+                      WhatsApp only delivers your own words within 24 hours. After that, wait until they write, or call them.
                     </p>
                   </div>
                   <Button

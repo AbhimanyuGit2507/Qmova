@@ -182,13 +182,13 @@ export function buildGlobalSearchItems({
   if (role === 'OWNER' || role === 'ADMIN' || role === 'SUPER_ADMIN') {
     items.push({
       id: 'act:setup-guide',
-      title: 'Workspace Setup Guide',
+      title: 'Setup guide and help',
       kind: 'page',
       scope: 'pages',
       breadcrumb: ['Workspace'],
       href: '/dashboard/setup-guide',
-      keywords: ['onboarding', 'checklist', 'getting started', 'setup'],
-      meta: 'Checklist',
+      keywords: ['onboarding', 'checklist', 'getting started', 'setup', 'help', 'how to', 'guide', 'support'],
+      meta: 'Steps for every feature',
     });
   }
 

@@ -123,19 +123,19 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   {
     id: 'crossBranchAnalytics',
     label: 'Compare your branches',
-    description: 'Compare wait times, throughput, and SLA performance across all locations.',
+    description: 'Compare waiting times and visits between your branches.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'crmWebhooks',
     label: 'Updates sent to your other software',
-    description: 'Outbound webhooks for visit, queue, and appointment lifecycle events.',
+    description: 'Tell another system when a visit or booking is made, moved or finished.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'apiAccess',
-    label: 'Read-only API',
-    description: 'API keys to read your visits from your own software.',
+    label: 'API',
+    description: 'API keys to read, add and cancel visits from your own software.',
     category: 'Analytics & Integrations',
   },
 ];
