@@ -21,6 +21,7 @@ describe('findMultiplePublic', () => {
     scheduledTime: null,
     service: null,
     metadata: null,
+    bookingPayments: [],
     ...over,
   });
 

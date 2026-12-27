@@ -16,6 +16,7 @@ export const SITE_ROUTES: SiteRoute[] = [
   { path: '/demo', priority: 0.9 },
   { path: '/features', priority: 0.9 },
   { path: '/pricing', priority: 0.9 },
+  { path: '/for', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/clinics', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/hospitals', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/salons', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },

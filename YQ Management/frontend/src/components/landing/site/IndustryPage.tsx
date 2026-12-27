@@ -424,6 +424,11 @@ function More({ pack }: { pack: IndustryPack }) {
               </Link>
             </li>
           ))}
+          <li>
+            <Link href="/for" className="qh-link inline-flex items-center min-h-11 text-[16px]">
+              Every kind of business
+            </Link>
+          </li>
         </ul>
       </div>
     </nav>
@@ -472,6 +477,7 @@ export default function IndustryPage({ pack, plans, mood, face, scene, sceneAt =
       faq={pack.questions.map((o) => ({ question: o.q, answer: o.a }))}
       breadcrumbs={[
         { name: "Home", url: "/" },
+        { name: "Industries", url: "/for" },
         { name: pack.navName, url: `/for/${pack.slug}` },
       ]}
     >

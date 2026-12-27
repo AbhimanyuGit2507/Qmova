@@ -29,10 +29,10 @@ const FOOTER_COLUMNS: Array<{
   },
   {
     title: "Industries",
-    links: QMOVALANDING_INDUSTRY_ASSETS.map((ind) => ({
-      href: ind.href,
-      label: ind.title,
-    })),
+    links: [
+      ...QMOVALANDING_INDUSTRY_ASSETS.map((ind) => ({ href: ind.href, label: ind.title })),
+      { href: "/for", label: "Every kind of business" },
+    ],
   },
   {
     title: "Company",

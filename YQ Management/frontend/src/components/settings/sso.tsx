@@ -254,7 +254,7 @@ function SsoForm({ data }: { data: SsoResponse }) {
           remove.mutate();
         }}
         title="Remove single sign-on?"
-        description="Workspace members will go back to signing in with password or Google."
+        description="Your team goes back to signing in with password or Google."
         confirmText="Remove SSO"
         variant="danger"
         isLoading={remove.isPending}
@@ -276,7 +276,7 @@ function SsoForm({ data }: { data: SsoResponse }) {
               </>
             )}
             <p className="text-xs text-on-surface-variant">
-              Workspace members can sign in from the login page with &ldquo;Continue with SSO&rdquo; using their work email.
+              Your team can sign in from the login page with &ldquo;Continue with SSO&rdquo; using their work email.
             </p>
           </CardContent>
         </Card>

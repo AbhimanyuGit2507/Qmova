@@ -83,6 +83,9 @@ export function Industries() {
             );
           })}
         </ul>
+        <Link href="/for" className="mt-8 inline-flex items-center min-h-11 text-[17px] font-semibold underline underline-offset-4 decoration-1 hover:decoration-2">
+          Find your kind of business
+        </Link>
       </div>
     </section>
   );

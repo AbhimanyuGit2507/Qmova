@@ -146,7 +146,7 @@ export default function DeveloperSettings() {
         <CardHeader>
           <CardTitle>API keys</CardTitle>
           <CardDescription>
-            Let your own systems work with this workspace. Give each key only what it needs; you can
+            Let your own systems work with Qmova. Give each key only what it needs; you can
             revoke it at any time.
           </CardDescription>
         </CardHeader>
@@ -299,7 +299,7 @@ export default function DeveloperSettings() {
         <CardHeader>
           <CardTitle>Activity log</CardTitle>
           <CardDescription>
-            Download the workspace&apos;s audit trail as a CSV: who did what, when, and from where. Passwords,
+            Download the activity log of your business as a CSV: who did what, when, and from where. Passwords,
             tokens, keys and clinical details are never stored in it.
           </CardDescription>
         </CardHeader>

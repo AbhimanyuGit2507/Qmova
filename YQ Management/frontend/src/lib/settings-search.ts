@@ -234,7 +234,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     kind: 'page',
     path: '/dashboard/settings/operations',
     tab: 'locations',
-    targetLabel: 'Business Locations',
+    targetLabel: 'Branches',
     breadcrumb: ['Settings', 'Branches'],
     description: 'Add, open or remove branches.',
     keywords: [
