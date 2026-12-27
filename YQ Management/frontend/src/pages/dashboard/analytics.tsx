@@ -7,7 +7,8 @@ import Head from 'next/head';
 import Link from 'next/link';
 import AdminLayout from '../../components/AdminLayout';
 import dynamic from 'next/dynamic';
-import { fetchApi, getBackendUrl, AuthStorage } from '../../lib/api';
+import { fetchApi } from '../../lib/api';
+import { downloadFile } from '../../lib/download';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { useLocation } from '../../components/LocationContext';
 import type { AnalyticsResponse } from '@yq/shared';
@@ -216,43 +217,12 @@ export default function Analytics() {
     if (isExporting) return;
     setIsExporting(true);
     try {
-      const baseUrl = getBackendUrl();
-      const url = `${baseUrl}/analytics/export?timeframe=${timeParam}${locParam}${customRangeParam}&tz=${encodeURIComponent(tz)}`;
-      const token = AuthStorage.get();
-
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch(url, {
-        headers,
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        let errorMsg = 'Failed to export CSV';
-        try {
-          const errJson = await res.json();
-          if (errJson?.message) errorMsg = errJson.message;
-        } catch {
-          // not json
-        }
-        throw new Error(errorMsg);
-      }
-
-      const blob = await res.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = `qmova-analytics-${timeParam}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(downloadUrl);
+      await downloadFile(
+        `/analytics/export?timeframe=${timeParam}${locParam}${customRangeParam}&tz=${encodeURIComponent(tz)}`,
+        `qmova-analytics-${timeParam}.csv`,
+      );
       toast.success('The file is downloaded.');
     } catch (e: AnyFixMe) {
-      console.error('Export error:', e);
       toast.error(e?.message || 'The file could not be made. Please try again.');
     } finally {
       setIsExporting(false);
@@ -354,7 +324,7 @@ export default function Analytics() {
               icon={<Users className="size-3.5" />}
               sublabel={
                 timeRange === 'Today'
-                  ? `${kpis.totalVisits} arr · ${kpis.totalScheduled || 0} sch`
+                  ? `${kpis.totalScheduled || 0} booked ahead`
                   : timeframeLabel
               }
             />
@@ -416,7 +386,7 @@ export default function Analytics() {
               icon={<TrendingDown className="size-3.5" />}
               sublabel={
                 kpis.totalCancelled !== undefined || kpis.totalNoShow !== undefined
-                  ? `${kpis.totalCancelled || 0} can · ${kpis.totalNoShow || 0} ns`
+                  ? `${kpis.totalCancelled || 0} cancelled, ${kpis.totalNoShow || 0} did not come`
                   : 'No-shows'
               }
             />
@@ -434,7 +404,7 @@ export default function Analytics() {
                     className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-primary"
                   >
                     <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
-                    Unlock branch comparison
+                    Compare your branches
                   </Link>
                 </div>
               }

@@ -26,6 +26,7 @@ import {
   X,
   MessageCircle,
   CreditCard,
+  Download,
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
 } from 'lucide-react';
@@ -49,6 +50,7 @@ import {
   fieldBase,
 } from '@/components/ui';
 import { cn } from '../../../lib/utils';
+import { downloadFile } from '@/lib/download';
 import { useLocation } from '../../../components/LocationContext';
 import { useRouter } from 'next/router';
 import DatePicker from 'react-datepicker';
@@ -64,6 +66,12 @@ export default function RecordsPage() {
 
   // Role access check for payments sub-page
   const canAccessPayments = user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canDownload = user?.role === 'OWNER' || user?.role === 'ADMIN';
+  const download = useMutation({
+    mutationFn: () => downloadFile('/customer/export', 'customers.csv'),
+    onSuccess: () => toast.success('The file is downloaded.'),
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   // ── View Mode: Timeline vs Reviews & Ratings vs Unique Visitors ──────────
   const [viewMode, setViewMode] = useState<'timeline' | 'reviews' | 'unique_visitors'>('timeline');
@@ -586,7 +594,7 @@ export default function RecordsPage() {
               items={[
                 {
                   id: 'timeline',
-                  label: 'Timeline',
+                  label: 'Visits',
                   icon: <Clock className="size-3.5" />,
                   badge: stats.totalVisitsCount,
                 },
@@ -598,7 +606,7 @@ export default function RecordsPage() {
                 },
                 {
                   id: 'unique_visitors',
-                  label: 'Unique Visitors',
+                  label: 'People',
                   icon: <Users className="size-3.5" />,
                   badge: stats.uniqueCount,
                 },
@@ -615,7 +623,7 @@ export default function RecordsPage() {
                   { id: 'Week', label: 'Week' },
                   { id: 'Month', label: 'Month' },
                   { id: 'Year', label: 'Year' },
-                  { id: 'All', label: 'All Time' },
+                  { id: 'All', label: 'All time' },
                   { id: 'Custom', label: 'Custom' },
                 ]}
               />
@@ -645,12 +653,18 @@ export default function RecordsPage() {
                   onClick={() => router.push('/dashboard/payments')}
                 >
                   <CreditCard className="size-4" />
-                  Payments Ledger
+                  Payments
+                </Button>
+              )}
+              {canDownload && (
+                <Button type="button" variant="outline" size="sm" loading={download.isPending} onClick={() => download.mutate()}>
+                  <Download className="size-4" />
+                  Download list
                 </Button>
               )}
               <Button type="button" size="sm" onClick={() => setIsModalOpen(true)}>
                 <Plus className="size-4" />
-                Add Customer
+                Add customer
               </Button>
             </div>
           </div>
@@ -660,14 +674,14 @@ export default function RecordsPage() {
           {/* Quick Active Filter Pill Notification */}
           {(starFilter !== 'all' || selectedServiceId !== 'all' || selectedLocationId !== 'all') && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-on-surface-variant">Active Filters:</span>
+              <span className="text-xs font-medium text-on-surface-variant">Showing only:</span>
               {starFilter !== 'all' && (
                 <Badge tone="warning" size="sm" className="gap-1.5">
                   <Star className="size-3 fill-amber-400 text-amber-500" />
                   {starFilter === 'reviewed'
-                    ? 'All Reviewed'
+                    ? 'With a rating'
                     : starFilter === 'has_comment'
-                    ? 'Has Feedback'
+                    ? 'With a comment'
                     : `${starFilter} Stars`}
                   <button
                     type="button"
@@ -715,7 +729,7 @@ export default function RecordsPage() {
                   setSelectedLocationId('all');
                 }}
               >
-                Reset
+                Clear all
               </Button>
             </div>
           )}
@@ -727,7 +741,7 @@ export default function RecordsPage() {
             <MetricTile
               density="compact"
               tone="warning"
-              label="Overall Rating"
+              label="Average rating"
               icon={<Star className="size-3.5 fill-amber-400 text-amber-500" />}
               value={
                 <span className="inline-flex items-baseline gap-1 font-mono tabular-nums">
@@ -744,19 +758,19 @@ export default function RecordsPage() {
             <MetricTile
               density="compact"
               tone="primary"
-              label="Total Reviews"
+              label="Ratings"
               icon={<BarChart2 className="size-3.5" />}
               value={<span className="font-mono tabular-nums">{reviewAnalytics.totalReviews}</span>}
             />
             <MetricTile
               density="compact"
-              label="Written Comments"
+              label="With a comment"
               icon={<MessageCircle className="size-3.5" />}
               value={<span className="font-mono tabular-nums">{reviewAnalytics.commentsCount}</span>}
             />
             <MetricTile
               density="compact"
-              label="Top Rated Service"
+              label="Best rated service"
               icon={<Sparkles className="size-3.5 text-amber-500" />}
               value={
                 <span className="block truncate text-sm font-semibold">
@@ -772,7 +786,7 @@ export default function RecordsPage() {
             <MetricTile
               density="compact"
               tone="primary"
-              label={viewMode === 'unique_visitors' ? 'Unique Visitors' : 'Total Customers'}
+              label={viewMode === 'unique_visitors' ? 'People' : 'Customers'}
               icon={<Users className="size-3.5" />}
               value={<span className="font-mono tabular-nums">{stats.uniqueCount}</span>}
             />
@@ -784,13 +798,13 @@ export default function RecordsPage() {
             />
             <MetricTile
               density="compact"
-              label="Avg. Visits / Customer"
+              label="Visits per person"
               icon={<Clock className="size-3.5" />}
               value={<span className="font-mono tabular-nums">{stats.avgVisitsPerCustomer}</span>}
             />
             <MetricTile
               density="compact"
-              label="Avg. Service Time"
+              label="Average visit"
               icon={<Timer className="size-3.5" />}
               value={<span className="font-mono tabular-nums">{stats.avgDurationStr}</span>}
             />
@@ -804,7 +818,7 @@ export default function RecordsPage() {
             <SectionCard>
               <SectionCardHeader
                 icon={<Star className="size-4 fill-amber-400 text-amber-500" />}
-                title="Star Distribution"
+                title="Stars"
                 actions={
                   starFilter !== 'all' ? (
                     <Button type="button" variant="link" size="xs" onClick={() => setStarFilter('all')}>
@@ -848,7 +862,7 @@ export default function RecordsPage() {
             <SectionCard>
               <SectionCardHeader
                 icon={<Layers className="size-4 text-primary" />}
-                title="Service Rating Breakdown"
+                title="Rating per service"
                 actions={
                   <Badge tone="neutral" size="sm" className="tabular-nums">
                     {reviewAnalytics.serviceBreakdown.length} Services
@@ -904,7 +918,7 @@ export default function RecordsPage() {
             <SectionCard>
               <SectionCardHeader
                 icon={<MapPin className="size-4 text-primary" />}
-                title="Location Rating Breakdown"
+                title="Rating per branch"
                 actions={
                   <Badge tone="neutral" size="sm" className="tabular-nums">
                     {reviewAnalytics.locationBreakdown.length} Locations
@@ -1086,8 +1100,8 @@ export default function RecordsPage() {
                     <tr className="text-[0.6875rem] font-semibold uppercase tracking-wider text-on-surface-variant">
                       <th className="px-3.5 py-2.5">Customer</th>
                       <th className="px-3.5 py-2.5">Contact</th>
-                      <th className="px-3.5 py-2.5 text-center">Visits in Period</th>
-                      <th className="px-3.5 py-2.5 text-center">Avg. Time</th>
+                      <th className="px-3.5 py-2.5 text-center">Visits</th>
+                      <th className="px-3.5 py-2.5 text-center">Average visit</th>
                       <th className="px-3.5 py-2.5">Last Visit</th>
                       <th className="px-3.5 py-2.5 text-right">Actions</th>
                     </tr>
@@ -1211,7 +1225,7 @@ export default function RecordsPage() {
                   !search ? (
                     <Button type="button" size="sm" onClick={() => setIsModalOpen(true)}>
                       <Plus className="size-4" />
-                      Add Customer Manually
+                      Add customer
                     </Button>
                   ) : undefined
                 }
@@ -1521,7 +1535,7 @@ export default function RecordsPage() {
                   !search && viewMode !== 'reviews' ? (
                     <Button type="button" size="sm" onClick={() => setIsModalOpen(true)}>
                       <Plus className="size-4" />
-                      Create Visit
+                      Add a visit
                     </Button>
                   ) : undefined
                 }
