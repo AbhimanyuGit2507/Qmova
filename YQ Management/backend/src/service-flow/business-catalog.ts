@@ -158,6 +158,62 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           },
         ],
       },
+      {
+        key: 'optometrist',
+        name: 'Optometrist',
+        description: 'Eye tests, and glasses to collect a few days later.',
+        flowTemplateKey: 'optometry',
+        services: [
+          {
+            name: 'Eye Test',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Eye Test & Glasses',
+            stages: ['Eye test', 'Choose frames', 'Glasses ready'],
+            expectedDuration: 45,
+            allowAppointments: true,
+          },
+          {
+            name: 'Contact Lens Fitting',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Glasses Collection',
+            expectedDuration: 10,
+            allowAppointments: true,
+          },
+        ],
+      },
+      {
+        key: 'veterinary_clinic',
+        name: 'Veterinary Clinic',
+        description: 'Pets and their owners, booked or walked in.',
+        flowTemplateKey: 'healthcare',
+        services: [
+          {
+            name: 'Pet Consultation',
+            expectedDuration: 20,
+            allowAppointments: true,
+          },
+          {
+            name: 'Pet Vaccination',
+            expectedDuration: 10,
+            allowAppointments: true,
+          },
+          {
+            name: 'Drop-off for a Procedure',
+            expectedDuration: 15,
+            allowAppointments: true,
+          },
+          {
+            name: 'Medicine Collection',
+            expectedDuration: 5,
+          },
+        ],
+      },
     ],
   },
   {
@@ -220,6 +276,24 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             expectedDuration: 5,
           },
           { name: 'Dine-in Table', expectedDuration: 45 },
+        ],
+      },
+      {
+        key: 'food_truck',
+        name: 'Food Truck / Market Stall',
+        description: 'Order, walk around, and come back when it is ready.',
+        flowTemplateKey: 'food_and_beverage',
+        services: [
+          {
+            name: 'Food Order',
+            stages: ['Order', 'Preparing your order', 'Ready to collect'],
+            expectedDuration: 10,
+          },
+          {
+            name: 'Pre-order Pickup',
+            expectedDuration: 5,
+            allowAppointments: true,
+          },
         ],
       },
     ],
@@ -292,6 +366,27 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           { name: 'Passport Collection', expectedDuration: 10 },
         ],
       },
+      {
+        key: 'municipal_office',
+        name: 'Municipal Office',
+        description: 'Rates, permits and payments under one roof.',
+        flowTemplateKey: 'government_and_civic',
+        services: [
+          {
+            name: 'Accounts & Payments',
+            expectedDuration: 10,
+          },
+          {
+            name: 'Permits & Plans',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Report a Problem',
+            expectedDuration: 10,
+          },
+        ],
+      },
     ],
   },
   {
@@ -318,6 +413,42 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         services: [
           { name: 'Guest Check-in', expectedDuration: 5 },
           { name: 'Cloakroom Service', expectedDuration: 5 },
+        ],
+      },
+      {
+        key: 'festival_concert',
+        name: 'Festival / Concert',
+        description: 'A gate, wristbands and collection points.',
+        flowTemplateKey: 'events_and_invitations',
+        services: [
+          {
+            name: 'Gate Entry',
+            stages: ['Wristband'],
+            expectedDuration: 5,
+          },
+          {
+            name: 'VIP Entry',
+            stages: ['Wristband', 'Drinks'],
+            expectedDuration: 5,
+          },
+        ],
+      },
+      {
+        key: 'gala_staff_event',
+        name: 'Gala, Awards or Staff Event',
+        description: 'Seats, one meal, drinks and a gift per guest.',
+        flowTemplateKey: 'events_and_invitations',
+        services: [
+          {
+            name: 'Guest Arrival',
+            stages: ['Find your seat', 'Meal', 'Drinks', 'Gift bag'],
+            expectedDuration: 5,
+          },
+          {
+            name: 'Staff Day Check-in',
+            stages: ['Meal', 'Drinks'],
+            expectedDuration: 5,
+          },
         ],
       },
     ],
@@ -381,6 +512,30 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         ],
       },
       {
+        key: 'skin_brow_studio',
+        name: 'Brows, Lashes & Skin',
+        description:
+          'Short treatments back to back, often with a consent form.',
+        flowTemplateKey: 'beauty_and_wellness',
+        services: [
+          {
+            name: 'Brow Shape & Tint',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Lash Extensions',
+            expectedDuration: 90,
+            allowAppointments: true,
+          },
+          {
+            name: 'Skin Treatment',
+            expectedDuration: 60,
+            allowAppointments: true,
+          },
+        ],
+      },
+      {
         key: 'spa_wellness',
         name: 'Spa & Wellness Centre',
         description: 'Massages, facials, and relaxation treatments.',
@@ -430,6 +585,28 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           },
         ],
       },
+      {
+        key: 'guest_house',
+        name: 'Guest House / Lodge',
+        description: 'A few rooms and a small team.',
+        flowTemplateKey: 'hospitality_and_accommodation',
+        services: [
+          {
+            name: 'Guest Check-in',
+            expectedDuration: 10,
+            allowAppointments: true,
+          },
+          {
+            name: 'Guest Check-out',
+            expectedDuration: 5,
+          },
+          {
+            name: 'Activity Booking',
+            expectedDuration: 60,
+            allowAppointments: true,
+          },
+        ],
+      },
     ],
   },
   {
@@ -457,6 +634,29 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             allowAppointments: true,
           },
           { name: 'Customer Service', expectedDuration: 20 },
+        ],
+      },
+      {
+        key: 'credit_lender',
+        name: 'Credit Union / Lender',
+        description: 'Loan meetings beside walk-in payments.',
+        flowTemplateKey: 'finance_and_insurance',
+        services: [
+          {
+            name: 'Loan Application',
+            stages: ['ID check', 'Consultation', 'Approval', 'Sign'],
+            expectedDuration: 45,
+            allowAppointments: true,
+          },
+          {
+            name: 'Payments & Statements',
+            expectedDuration: 10,
+          },
+          {
+            name: 'Open an Account',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
         ],
       },
       {
@@ -527,8 +727,8 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
   },
   {
     key: 'automotive_and_mechanical',
-    name: 'Automotive & Mechanical',
-    description: 'Service centers, mechanics, and car washes.',
+    name: 'Repairs & Automotive',
+    description: 'Car services, panel shops, car washes and device repairs.',
     subTypes: [
       {
         key: 'auto_repair_shop',
@@ -597,6 +797,42 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             name: 'Vehicle Collection',
             expectedDuration: 15,
             allowAppointments: true,
+          },
+        ],
+      },
+      {
+        key: 'device_repair',
+        name: 'Phone, Computer & Appliance Repair',
+        description:
+          'Book in a device, agree a price, and collect it when it is ready.',
+        stages: [
+          'Book in the device',
+          'Check and quote',
+          'Repair',
+          'Ready to collect',
+        ],
+        flowTemplateKey: 'device_repair',
+        services: [
+          {
+            name: 'Screen or Battery Replacement',
+            stages: ['Book in the device', 'Repair', 'Ready to collect'],
+            expectedDuration: 60,
+            allowAppointments: true,
+          },
+          {
+            name: 'Fault Finding & Repair',
+            stages: [
+              'Book in the device',
+              'Check and quote',
+              'Repair',
+              'Ready to collect',
+            ],
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Device Collection',
+            expectedDuration: 5,
           },
         ],
       },
@@ -784,6 +1020,29 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             name: 'Fitting / Alterations',
             expectedDuration: 30,
             allowAppointments: true,
+          },
+        ],
+      },
+      {
+        key: 'phone_store',
+        name: 'Phone & Electronics Store',
+        description:
+          'Contracts, upgrades and quick questions in separate lists.',
+        flowTemplateKey: 'retail_and_commerce',
+        services: [
+          {
+            name: 'New Contract or Upgrade',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Set Up a Device',
+            expectedDuration: 20,
+            allowAppointments: true,
+          },
+          {
+            name: 'Order Collection',
+            expectedDuration: 5,
           },
         ],
       },

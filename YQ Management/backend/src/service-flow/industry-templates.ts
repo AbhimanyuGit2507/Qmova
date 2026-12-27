@@ -108,7 +108,6 @@ export const INDUSTRY_TEMPLATES: FlowTemplate[] = [
       'gp',
       'doctor',
       'dentist',
-      'optometrist',
       'specialist',
       'physio',
       'pharmacy',
@@ -545,10 +544,10 @@ export const INDUSTRY_TEMPLATES: FlowTemplate[] = [
   },
   {
     key: 'automotive_and_mechanical',
-    name: 'Automotive & Mechanical',
+    name: 'Car Service & Repair',
     description:
       'From handing in the car to collecting the keys, with a quote the customer agrees to.',
-    industry: 'Automotive & Mechanical',
+    industry: 'Repairs & Automotive',
     businessTypes: [
       'automotive',
       'mechanic',
@@ -601,6 +600,88 @@ export const INDUSTRY_TEMPLATES: FlowTemplate[] = [
         'set of keys',
         'Your car is ready. Please collect your keys at the front desk.',
         'Go through the work done, then hand over the keys. If they turned the quote down, ask the front desk to change the bill.',
+      ),
+    ]),
+  },
+  {
+    key: 'device_repair',
+    name: 'Phone, Computer & Appliance Repair',
+    description:
+      'From booking in the device to collection, with a price the customer agrees to.',
+    industry: 'Repairs & Automotive',
+    businessTypes: [
+      'phone repair',
+      'cellphone repair',
+      'device repair',
+      'laptop repair',
+      'computer repair',
+      'appliance repair',
+    ],
+    steps: inOrder([
+      work(
+        'Book in the device',
+        5,
+        'We will look at your device with you and write down what is wrong.',
+        'Note the serial number, any marks and what the customer told you. Ask them to back up their data.',
+      ),
+      work(
+        'Check and quote',
+        20,
+        'We are checking your device. We will agree the price with you before we start.',
+        'Find the fault, add parts and work to the bill, then agree the price with the customer.',
+        {
+          ...optional,
+          outcomeOptions: ['Quote approved', 'Quote declined'],
+          goTo: { 'Quote declined': 'Ready to collect' },
+        },
+      ),
+      work(
+        'Repair',
+        60,
+        "We are working on your device. You don't have to wait here.",
+        'Do the repair, then test the screen, sound, camera and charging. Tell the customer if a part must be ordered.',
+      ),
+      handOver(
+        'Ready to collect',
+        'device',
+        'Your device is ready. Please collect it at the counter.',
+        'Check the ticket, show the customer that it works, then hand it over.',
+      ),
+    ]),
+  },
+  {
+    key: 'optometry',
+    name: 'Optometry',
+    description:
+      'Test the eyes, choose frames, and tell the customer when the glasses are ready.',
+    industry: 'Healthcare',
+    businessTypes: [
+      'optometry',
+      'optometrist',
+      'optician',
+      'eye clinic',
+      'eye test',
+    ],
+    steps: inOrder([
+      work(
+        'Eye test',
+        25,
+        'The optometrist will see you now.',
+        'Test the eyes and write up the prescription.',
+      ),
+      work(
+        'Choose frames',
+        20,
+        'Take your time to choose frames. Our team will measure you for lenses.',
+        'Help with frames, take the measurements and place the order.',
+        optional,
+      ),
+      handOver(
+        'Glasses ready',
+        'pair of glasses',
+        'Your glasses are ready. Please come in so that we can fit them.',
+        'Check the lenses against the prescription, then fit the glasses.',
+        optional,
       ),
     ]),
   },
