@@ -105,7 +105,12 @@ export default function CustomerLiveStatus() {
         tenantId: data?.token?.tenant?.id,
         eventType: 'CANCEL_VISIT',
       });
-      toast.success(tr('Booking Cancelled'));
+      const done = await res.json().catch(() => null);
+      toast.success(
+        done?.refundRequested
+          ? tr('Cancelled. The team will tell you what happens with your money.')
+          : tr('Booking Cancelled'),
+      );
       setShowCancelAppointmentConfirm(false);
       refetchRef.current();
     } catch (err: unknown) {
@@ -1256,7 +1261,10 @@ export default function CustomerLiveStatus() {
         onClose={() => setShowCancelAppointmentConfirm(false)}
         onConfirm={handleCancelAppointment}
         title={tr('Cancel Appointment')}
-        description={tr('Are you sure you want to cancel this appointment? This action cannot be undone.')}
+        description={
+          tr('Are you sure you want to cancel this appointment? This action cannot be undone.') +
+          ((bill?.paid ?? 0) > 0 ? ` ${tr('You already paid. The team will check it and tell you what happens with your money.')}` : '')
+        }
         confirmText={tr('Yes, Cancel Appointment')}
         variant="danger"
         isLoading={isCancellingAppointment}

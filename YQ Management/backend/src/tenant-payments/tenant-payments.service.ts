@@ -43,6 +43,7 @@ import {
   isSlotGone,
   PAYMENT_ABANDONED,
 } from './confirm-paid-visit';
+import { isToDecide, REFUND_TO_DECIDE } from '../visit/customer-cancel';
 import { raiseRecoveryAlert } from '../communication/csat-recovery';
 import type {
   BookingPayment,
@@ -1516,6 +1517,40 @@ export class TenantPaymentsService {
     return this.refunds.refund(tenantId, paymentId, dto, userId);
   }
 
+  /** Settles a refund question without a refund. Asking twice changes nothing. */
+  async keepPayment(tenantId: string, paymentId: string, userId?: string) {
+    const payment = await this.prisma.bookingPayment.findFirst({
+      where: { id: paymentId, tenantId },
+      select: {
+        visit: { select: { id: true, currentState: true, metadata: true } },
+      },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    const { visit } = payment;
+    if (visit?.currentState !== 'CANCELLED') {
+      throw new BadRequestException('This visit is not cancelled.');
+    }
+    const was = (visit.metadata ?? {}) as Prisma.JsonObject;
+    await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: {
+        metadata: {
+          ...was,
+          cancellation: {
+            ...((was.cancellation as Prisma.JsonObject | undefined) ?? {}),
+            refundRequested: false,
+            refundApplicable: false,
+            paymentKept: {
+              at: new Date().toISOString(),
+              by: userId ?? null,
+            },
+          },
+        },
+      },
+    });
+    return { success: true };
+  }
+
   /**
    * Comprehensive list of booking payment records for the tenant, with full service, location,
    * customer, visitInvoice, staff recorder details, and aggregates.
@@ -1538,7 +1573,9 @@ export class TenantPaymentsService {
     const { tenantId } = user;
     const where: any = { tenantId };
 
-    if (query.status && query.status !== 'all') {
+    if (query.status === 'TO_DECIDE') {
+      where.AND = [REFUND_TO_DECIDE];
+    } else if (query.status && query.status !== 'all') {
       where.status = query.status;
     } else {
       // By default, exclude CANCELLED (abandoned checkouts) so tenant only sees real transactions & active receivables
@@ -1570,7 +1607,11 @@ export class TenantPaymentsService {
         { appointment: { serviceId: query.serviceId } },
       ];
       if (where.OR) {
-        where.AND = [{ OR: where.OR }, { OR: serviceCondition }];
+        where.AND = [
+          ...(where.AND ?? []),
+          { OR: where.OR },
+          { OR: serviceCondition },
+        ];
         delete where.OR;
       } else {
         where.OR = serviceCondition;
@@ -1649,7 +1690,7 @@ export class TenantPaymentsService {
     const limit = Math.min(Number(query.limit) || 100, 500);
     const offset = Number(query.offset) || 0;
 
-    const [payments, totalCount, tenant] = await Promise.all([
+    const [payments, totalCount, tenant, toDecide] = await Promise.all([
       this.prisma.bookingPayment.findMany({
         where,
         take: limit,
@@ -1677,6 +1718,16 @@ export class TenantPaymentsService {
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { id: true, name: true, taxConfig: true },
+      }),
+      // Whatever the filters show: nobody should miss a customer who is waiting.
+      this.prisma.bookingPayment.count({
+        where: {
+          tenantId,
+          AND: [
+            REFUND_TO_DECIDE,
+            ...(here ? [{ visit: { locationId: here } }] : []),
+          ],
+        },
       }),
     ]);
 
@@ -1825,6 +1876,7 @@ export class TenantPaymentsService {
           currency: p.currency || 'ZAR',
           status: p.status,
           refundedAmount: p.refundedAmount,
+          toDecide: isToDecide(p),
           method: p.method || 'OTHER',
           source: p.source,
           description: p.description,
@@ -1885,6 +1937,7 @@ export class TenantPaymentsService {
         refundedCount,
         refundedAmount,
         pendingCount,
+        toDecide,
         currency: payments[0]?.currency || 'ZAR',
         locationBreakdown,
         serviceBreakdown,

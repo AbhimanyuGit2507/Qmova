@@ -368,4 +368,17 @@ export class TenantPaymentsController {
       req.user.id ?? req.user.userId,
     );
   }
+
+  /** The customer cancelled and the business keeps the money, as its rules say. */
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('payments:record')
+  @Post(':id/keep')
+  keepPayment(@Req() req: any, @Param('id') id: string) {
+    return this.tenantPaymentsService.keepPayment(
+      req.user.tenantId,
+      id,
+      req.user.id ?? req.user.userId,
+    );
+  }
 }

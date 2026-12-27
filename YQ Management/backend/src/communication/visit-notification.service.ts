@@ -19,6 +19,7 @@ import type {
   NotificationEventType,
 } from '../notifications/notification-orchestrator.service';
 import { RealtimeBus } from '../events/realtime.bus';
+import { refundRequestAlertBody } from '../visit/customer-cancel';
 import {
   ASKED_FOR_RATING,
   DEFAULT_LONG_WAIT_MINS,
@@ -383,9 +384,11 @@ export class VisitNotificationService {
       customMessage?: string;
       reasonCategory?: string;
       refundApplicable?: boolean;
+      refundRequested?: boolean;
     },
   ): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
+    if (visit && payload.refundRequested) await this.alertOnRefund(visit);
     if (!this.maySend(visit)) return;
     if (payload.reasonCategory === 'CHAT') return;
 
@@ -413,11 +416,36 @@ export class VisitNotificationService {
           payload.customMessage !== reason && payload.customMessage,
           (payload.refundApplicable ?? cancellation?.refundApplicable) &&
             'Your payment will be refunded.',
+          payload.refundRequested &&
+            'You already paid. Our team will tell you what happens with your money.',
         ]
           .filter(Boolean)
           .join('\n'),
       },
     );
+  }
+
+  /** A private Inbox note: the customer cancelled and the team has their money. */
+  private async alertOnRefund(visit: VisitRow): Promise<void> {
+    try {
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId: visit.tenantId,
+          customerPhone: visit.customer?.phone,
+          visitId: visit.id,
+          body: refundRequestAlertBody({
+            customerName: visit.customer?.name,
+            displayId: visit.displayId,
+          }),
+        },
+        this.realtime,
+      );
+    } catch (err: any) {
+      this.logger.error(
+        `VISIT_CANCELLED: no refund note for visit ${visit.id}: ${err?.message}`,
+      );
+    }
   }
 
   private async handleVisitMissed(payload: VisitEventPayload): Promise<void> {

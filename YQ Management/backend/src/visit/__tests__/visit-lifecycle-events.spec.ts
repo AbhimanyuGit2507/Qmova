@@ -62,13 +62,15 @@ describe('visit lifecycle domain events', () => {
           appointmentId: null,
           tenant: {},
         }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest
           .fn()
           .mockResolvedValue({ id: 'v1', tenantId: 't1', queueId: 'q1' }),
       },
-      bookingPayment: { findFirst: jest.fn().mockResolvedValue(null) },
+      bookingPayment: { findMany: jest.fn().mockResolvedValue([]) },
       outboxEvent: { create: outbox },
     };
+    prisma.$transaction = (fn: any) => fn(prisma);
     const svc = new VisitPublicService(prisma, events, {} as never);
 
     const res = await svc.cancelPublicVisit('tok', 'changed my mind');

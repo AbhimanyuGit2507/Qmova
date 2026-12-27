@@ -34,6 +34,7 @@ const TAKES_MONEY = [
   'recordManualPayment',
   'listPayments',
   'refundPayment',
+  'keepPayment',
 ];
 
 describe('TenantPaymentsController authorization', () => {
@@ -52,12 +53,8 @@ describe('TenantPaymentsController authorization', () => {
     expect(rolesOf(m)).toEqual([Role.OWNER, Role.ADMIN]);
   });
 
-  it('refund excludes STAFF', () => {
-    expect(rolesOf('refundPayment')).toEqual([
-      Role.OWNER,
-      Role.ADMIN,
-      Role.MANAGER,
-    ]);
+  it.each(['refundPayment', 'keepPayment'])('%s excludes STAFF', (m) => {
+    expect(rolesOf(m)).toEqual([Role.OWNER, Role.ADMIN, Role.MANAGER]);
   });
 
   it.each(ALL_TENANT_ROLES)('%s declares every tenant role', (m) => {

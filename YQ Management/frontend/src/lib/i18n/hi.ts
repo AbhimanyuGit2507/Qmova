@@ -368,6 +368,8 @@ export const words: Record<string, string> = {
   'WhatsApp / Mobile number': 'WhatsApp / मोबाइल नंबर',
   'When would you like to visit?': 'आप कब आना चाहेंगे?',
   'Wing {wing}': 'विंग {wing}',
+  'You already paid. The team will check it and tell you what happens with your money.': 'आप पहले ही भुगतान कर चुके हैं। टीम इसे देखकर बताएगी कि आपके पैसों का क्या होगा।',
+  'Cancelled. The team will tell you what happens with your money.': 'रद्द हो गया। टीम आपको बताएगी कि आपके पैसों का क्या होगा।',
   'Yes, Cancel Appointment': 'हाँ, अपॉइंटमेंट रद्द करें',
   'You can close this page or hand the device back to the receptionist.': 'आप यह पेज बंद कर सकते हैं या डिवाइस रिसेप्शन को लौटा सकते हैं।',
   'You selected services with different currencies. Consider booking separately if paying online.': 'आपने अलग-अलग मुद्राओं वाली सेवाएँ चुनी हैं। ऑनलाइन भुगतान के लिए उन्हें अलग-अलग बुक करें।',

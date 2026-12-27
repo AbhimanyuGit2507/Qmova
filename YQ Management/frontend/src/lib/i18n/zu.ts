@@ -368,6 +368,8 @@ export const words: Record<string, string> = {
   'WhatsApp / Mobile number': 'Inombolo ye-WhatsApp / yeselula',
   'When would you like to visit?': 'Ungathanda ukuza nini?',
   'Wing {wing}': 'Uphiko {wing}',
+  'You already paid. The team will check it and tell you what happens with your money.': 'Usukhokhile kakade. Ithimba lizokuhlola bese likutshela ukuthi kwenzekani ngemali yakho.',
+  'Cancelled. The team will tell you what happens with your money.': 'Kukhanseliwe. Ithimba lizokutshela ukuthi kwenzekani ngemali yakho.',
   'Yes, Cancel Appointment': 'Yebo, khansela i-aphoyintimenti',
   'You can close this page or hand the device back to the receptionist.': 'Ungavala leli khasi noma ubuyisele idivayisi kowamukela izivakashi.',
   'You selected services with different currencies. Consider booking separately if paying online.': 'Ukhethe amasevisi anezimali ezihlukene. Cabanga ukuwabhuka ngokwehlukana uma ukhokha ku-inthanethi.',

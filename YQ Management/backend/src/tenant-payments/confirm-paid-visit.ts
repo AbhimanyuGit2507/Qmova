@@ -41,6 +41,22 @@ export async function confirmPaidVisit(
     visit.currentState === 'CANCELLED' &&
     visit.cancelReason === PAYMENT_ABANDONED;
   if (visit.currentState !== 'PENDING_PAYMENT' && !(online && abandoned)) {
+    // They cancelled while the payment was on its way: the team decides.
+    if (online && visit.currentState === 'CANCELLED') {
+      const was = (visit.metadata ?? {}) as Prisma.JsonObject;
+      await tx.visit.update({
+        where: { id: visit.id },
+        data: {
+          metadata: {
+            ...was,
+            cancellation: {
+              ...((was.cancellation as Prisma.JsonObject | undefined) ?? {}),
+              refundRequested: true,
+            },
+          },
+        },
+      });
+    }
     return;
   }
 

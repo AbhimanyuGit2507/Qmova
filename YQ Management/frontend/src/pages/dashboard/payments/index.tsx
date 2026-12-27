@@ -3,7 +3,8 @@ import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import {
@@ -50,6 +51,35 @@ import {
   fieldBase,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
+
+const METHOD_WORDS: Record<string, string> = {
+  STRIPE_ONLINE: 'Online',
+  STRIPE_QR: 'Online, QR code',
+  STRIPE_LINK: 'Online, link',
+  CASH: 'Cash',
+  CARD_TERMINAL: 'Card machine',
+  EFT: 'Bank transfer (EFT)',
+};
+const methodWords = (method?: string | null) => METHOD_WORDS[method ?? ''] ?? 'Other';
+
+const STATUS_WORDS: Record<string, string> = {
+  PENDING: 'Not paid yet',
+  PENDING_COUNTER: 'Pay at the desk',
+  PROCESSING: 'On its way',
+  SUCCEEDED: 'Paid',
+  PAID: 'Paid',
+  FAILED: 'Failed',
+  REFUNDED: 'Refunded',
+  PARTIALLY_REFUNDED: 'Part refunded',
+  DISPUTED: 'Disputed',
+  CANCELLED: 'Cancelled',
+};
+const statusWords = (p: { status: string; refundedAmount?: number | null; toDecide?: boolean }) =>
+  p.toDecide
+    ? 'Refund to decide'
+    : p.status === 'SUCCEEDED' && (p.refundedAmount ?? 0) > 0
+    ? 'Part refunded'
+    : STATUS_WORDS[p.status] ?? p.status;
 
 type PaymentsTab = 'transactions' | 'charges';
 type TimeframeOption = 'Today' | 'Week' | 'Month' | 'Year' | 'All' | 'Custom';
@@ -160,6 +190,7 @@ export default function PaymentsLedgerPage() {
           refundedCount: number;
           refundedAmount: number;
           pendingCount: number;
+          toDecide: number;
           currency: string;
           locationBreakdown: Array<{ id: string; name: string; revenue: number; count: number }>;
           serviceBreakdown: Array<{ id: string; name: string; revenue: number; count: number }>;
@@ -179,11 +210,23 @@ export default function PaymentsLedgerPage() {
     refundedCount: 0,
     refundedAmount: 0,
     pendingCount: 0,
+    toDecide: 0,
     currency: 'ZAR',
     locationBreakdown: [],
     serviceBreakdown: [],
     methodBreakdown: [],
   };
+
+  const queryClient = useQueryClient();
+  const keep = useMutation({
+    mutationFn: (id: string) => fetchApi(`/tenant-payments/${id}/keep`, { method: 'POST' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payments-records'] });
+      setSelectedPaymentDetail(null);
+      toast.success('Noted. You keep this payment.');
+    },
+    onError: (err: Error) => toast.error(err.message || 'Could not save that. Please try again.'),
+  });
 
   const sortedPayments = useMemo(() => {
     return [...paymentsData].sort(
@@ -203,11 +246,35 @@ export default function PaymentsLedgerPage() {
         {!canAccessPayments ? (
           <EmptyState
             icon={<ShieldAlert className="size-6 text-danger" />}
-            title="Access Restricted"
-            description="You do not have permission to view payment transactions and financial ledgers."
+            title="You cannot see payments"
+            description="Ask the owner to give you access under Settings, Team."
           />
         ) : (
           <>
+            {paymentsSummary.toDecide > 0 && paymentStatusFilter !== 'TO_DECIDE' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3">
+                <p className="text-sm text-on-surface">
+                  <span className="font-semibold">
+                    {paymentsSummary.toDecide === 1
+                      ? '1 cancelled visit was already paid.'
+                      : `${paymentsSummary.toDecide} cancelled visits were already paid.`}
+                  </span>{' '}
+                  Refund the customer or keep the money.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setTab('transactions');
+                    setTimeRange('All');
+                    setPaymentStatusFilter('TO_DECIDE');
+                  }}
+                >
+                  Show {paymentsSummary.toDecide === 1 ? 'it' : 'them'}
+                </Button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Tabs<PaymentsTab>
                 value={tab}
@@ -216,17 +283,17 @@ export default function PaymentsLedgerPage() {
                 items={[
                   {
                     id: 'transactions',
-                    label: 'Transactions & Invoices',
+                    label: 'Payments and invoices',
                     badge: paymentsSummary.successfulCount || paymentsData.length,
                   },
                   {
                     id: 'charges',
-                    label: 'Deposits & Fee Charges',
+                    label: 'Deposits and fees',
                   },
                 ]}
               />
 
-              {tab === 'transactions' && (
+            {tab === 'transactions' && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Tabs<TimeframeOption>
                     variant="pills"
@@ -277,31 +344,36 @@ export default function PaymentsLedgerPage() {
                   <MetricTile
                     density="compact"
                     tone="success"
-                    label="Gross Revenue"
+                    label="Money in"
                     icon={<DollarSign className="size-3.5" />}
                     value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.totalRevenue, paymentsSummary.currency)}</span>}
-                    sublabel={`${paymentsSummary.successfulCount} cleared`}
+                    sublabel={`${paymentsSummary.successfulCount} payment${paymentsSummary.successfulCount === 1 ? '' : 's'}`}
                   />
 
                   <MetricTile
                     density="compact"
                     tone="primary"
-                    label="Collected Tax"
+                    label="Tax in it"
                     icon={<Receipt className="size-3.5" />}
                     value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.totalTaxAmount, paymentsSummary.currency)}</span>}
-                    sublabel={`Net ${formatMoney(paymentsSummary.netRevenue, paymentsSummary.currency)}`}
+                    sublabel={`Without tax ${formatMoney(paymentsSummary.netRevenue, paymentsSummary.currency)}`}
                   />
 
                   <MetricTile
                     density="compact"
-                    label="Cleared"
+                    label="Average payment"
                     icon={<CheckCircle className="size-3.5" />}
-                    value={<span className="font-mono tabular-nums">{paymentsSummary.successfulCount}</span>}
-                    sublabel={
-                      paymentsSummary.successfulCount > 0
-                        ? `Avg ${formatMoney(Math.round(paymentsSummary.totalRevenue / paymentsSummary.successfulCount), paymentsSummary.currency)}`
-                        : 'No sales'
+                    value={
+                      <span className="font-mono tabular-nums">
+                        {formatMoney(
+                          paymentsSummary.successfulCount > 0
+                            ? Math.round(paymentsSummary.totalRevenue / paymentsSummary.successfulCount)
+                            : 0,
+                          paymentsSummary.currency,
+                        )}
+                      </span>
                     }
+                    sublabel={paymentsSummary.successfulCount > 0 ? 'Per payment received' : 'No payments yet'}
                   />
 
                   <MetricTile
@@ -310,7 +382,7 @@ export default function PaymentsLedgerPage() {
                     label="Refunded"
                     icon={<RefreshCw className="size-3.5" />}
                     value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.refundedAmount, paymentsSummary.currency)}</span>}
-                    sublabel={`${paymentsSummary.pendingCount} pending`}
+                    sublabel={`${paymentsSummary.pendingCount} not paid yet`}
                   />
                 </div>
 
@@ -321,7 +393,7 @@ export default function PaymentsLedgerPage() {
                     <SectionCardHeader
                       className="px-4 py-2.5"
                       icon={<MapPin className="size-3.5 text-success" />}
-                      title="By Location"
+                      title="By branch"
                       actions={
                         <Badge tone="neutral" size="sm" className="tabular-nums">
                           {paymentsSummary.locationBreakdown?.length || 0}
@@ -484,7 +556,7 @@ export default function PaymentsLedgerPage() {
                       aria-label="Location filter"
                       className={cn(fieldBase, 'h-8 w-auto text-xs')}
                     >
-                      <option value="all">All Locations</option>
+                      <option value="all">All branches</option>
                       {locations.map((l: AnyFixMe) => (
                         <option key={l.id} value={l.id}>
                           {l.name}
@@ -498,7 +570,7 @@ export default function PaymentsLedgerPage() {
                       aria-label="Service filter"
                       className={cn(fieldBase, 'h-8 w-auto text-xs')}
                     >
-                      <option value="all">All Services</option>
+                      <option value="all">All services</option>
                       {(services || []).map((s: AnyFixMe) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
@@ -512,9 +584,10 @@ export default function PaymentsLedgerPage() {
                       aria-label="Payment status filter"
                       className={cn(fieldBase, 'h-8 w-auto text-xs')}
                     >
-                      <option value="all">All Statuses</option>
-                      <option value="SUCCEEDED">Succeeded</option>
-                      <option value="PENDING">Pending</option>
+                      <option value="all">All statuses</option>
+                      <option value="TO_DECIDE">Refund to decide</option>
+                      <option value="SUCCEEDED">Paid</option>
+                      <option value="PENDING">Not paid yet</option>
                       <option value="REFUNDED">Refunded</option>
                       <option value="FAILED">Failed</option>
                       <option value="CANCELLED">Cancelled</option>
@@ -526,9 +599,9 @@ export default function PaymentsLedgerPage() {
                       aria-label="Payment method filter"
                       className={cn(fieldBase, 'h-8 w-auto text-xs')}
                     >
-                      <option value="all">All Methods</option>
+                      <option value="all">All ways to pay</option>
                       <option value="CASH">Cash</option>
-                      <option value="CARD_TERMINAL">Card POS</option>
+                      <option value="CARD_TERMINAL">Card machine</option>
                       <option value="STRIPE_ONLINE">Stripe</option>
                       <option value="EFT">EFT</option>
                     </select>
@@ -626,7 +699,7 @@ export default function PaymentsLedgerPage() {
                                 </td>
                                 <td className="whitespace-nowrap px-3.5 py-2.5">
                                   <Badge tone="neutral" size="sm">
-                                    {payment.method || 'OTHER'}
+                                    {methodWords(payment.method)}
                                   </Badge>
                                 </td>
                                 <td className="whitespace-nowrap px-3.5 py-2.5">
@@ -667,7 +740,9 @@ export default function PaymentsLedgerPage() {
                                 <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
                                   <Badge
                                     tone={
-                                      payment.status === 'SUCCEEDED' || payment.status === 'PAID'
+                                      payment.toDecide
+                                        ? 'warning'
+                                        : payment.status === 'SUCCEEDED' || payment.status === 'PAID'
                                         ? 'success'
                                         : payment.status === 'REFUNDED'
                                         ? 'warning'
@@ -678,9 +753,7 @@ export default function PaymentsLedgerPage() {
                                     size="sm"
                                   >
                                     {payment.status === 'FAILED' && <AlertCircle className="size-3" />}
-                                    {payment.status === 'SUCCEEDED' && (payment.refundedAmount ?? 0) > 0
-                                      ? 'PART REFUNDED'
-                                      : payment.status}
+                                    {statusWords(payment)}
                                   </Badge>
                                 </td>
                                 <td className="whitespace-nowrap px-3.5 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
@@ -714,7 +787,7 @@ export default function PaymentsLedgerPage() {
                     aria-label="Charge status filter"
                     className={cn(fieldBase, 'h-9 w-auto text-xs')}
                   >
-                    <option value="all">All Charge Statuses</option>
+                    <option value="all">All statuses</option>
                     <option value="PENDING">Pending</option>
                     <option value="COLLECTED">Collected</option>
                     <option value="WAIVED">Waived</option>
@@ -727,10 +800,10 @@ export default function PaymentsLedgerPage() {
                     aria-label="Charge type filter"
                     className={cn(fieldBase, 'h-9 w-auto text-xs')}
                   >
-                    <option value="all">All Charge Types</option>
-                    <option value="DEPOSIT">Booking Deposit</option>
-                    <option value="CANCELLATION_FEE">Late Cancellation Fee</option>
-                    <option value="NO_SHOW_FEE">No-Show Fee</option>
+                    <option value="all">All kinds</option>
+                    <option value="DEPOSIT">Deposit</option>
+                    <option value="CANCELLATION_FEE">Late cancellation fee</option>
+                    <option value="NO_SHOW_FEE">Missed visit fee</option>
                     <option value="ADJUSTMENT">Adjustment</option>
                   </select>
                 </div>
@@ -763,7 +836,7 @@ export default function PaymentsLedgerPage() {
                 setSelectedPaymentDetail(null);
               }}
             >
-              <DialogTitle>Payment Details</DialogTitle>
+              <DialogTitle>Payment</DialogTitle>
             </DialogHeader>
             <DialogBody className="space-y-4">
               <div className="flex items-center justify-between rounded-xl border border-success/25 bg-success-soft p-4">
@@ -773,10 +846,16 @@ export default function PaymentsLedgerPage() {
                     {formatMoney(selectedPaymentDetail.amount, selectedPaymentDetail.currency)}
                   </p>
                 </div>
-                <Badge tone={selectedPaymentDetail.status === 'SUCCEEDED' ? 'success' : 'neutral'} size="sm">
-                  {selectedPaymentDetail.status}
+                <Badge tone={selectedPaymentDetail.toDecide ? 'warning' : selectedPaymentDetail.status === 'SUCCEEDED' ? 'success' : 'neutral'} size="sm">
+                  {statusWords(selectedPaymentDetail)}
                 </Badge>
               </div>
+              {selectedPaymentDetail.toDecide && (
+                <p className="text-sm text-on-surface">
+                  This visit is cancelled and the customer already paid. Send the money back, or keep it if your
+                  cancellation rules say so. Let the customer know what you decide.
+                </p>
+              )}
               <dl className="divide-y divide-border text-xs">
                 <div className="flex justify-between py-2.5">
                   <dt className="text-on-surface-variant">Customer</dt>
@@ -794,7 +873,7 @@ export default function PaymentsLedgerPage() {
                 )}
                 <div className="flex justify-between py-2.5">
                   <dt className="text-on-surface-variant">Method</dt>
-                  <dd className="font-medium text-on-surface">{selectedPaymentDetail.method}</dd>
+                  <dd className="font-medium text-on-surface">{methodWords(selectedPaymentDetail.method)}</dd>
                 </div>
                 <div className="flex justify-between py-2.5">
                   <dt className="text-on-surface-variant">Recorded</dt>
@@ -805,6 +884,17 @@ export default function PaymentsLedgerPage() {
               </dl>
             </DialogBody>
             <DialogFooter>
+              {selectedPaymentDetail.toDecide && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={keep.isPending}
+                  onClick={() => keep.mutate(selectedPaymentDetail.id)}
+                >
+                  Keep the money
+                </Button>
+              )}
               {selectedPaymentDetail.status === 'SUCCEEDED' && (
                 <Button
                   type="button"
@@ -827,7 +917,7 @@ export default function PaymentsLedgerPage() {
                   }
                 >
                   <FileText className="size-4" />
-                  View Invoice
+                  View invoice
                 </Button>
               )}
             </DialogFooter>

@@ -3,6 +3,7 @@ import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
 import { isCalledNow } from './called-marker';
+import { holdsMoneyFor } from './customer-cancel';
 import {
   NotFoundException,
   BadRequestException,
@@ -603,73 +604,72 @@ export class VisitPublicService {
       );
     }
 
-    const hasPayment = await this.prisma.bookingPayment.findFirst({
-      where: { visitId: visit.id, status: 'SUCCEEDED' },
-    });
-    if (hasPayment) {
-      const tenantEmail = visit.tenant.supportEmail || 'the business directly';
-      throw new BadRequestException(
-        `This ticket has an active payment. Please contact ${tenantEmail} for assistance with cancellations and refunds.`,
-      );
-    }
-
     const existingMeta =
       typeof visit.metadata === 'object' && visit.metadata !== null
         ? (visit.metadata as Record<string, any>)
         : {};
-
     const formattedReason = reason?.trim() || 'Cancelled by customer';
 
-    const updated = await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: {
-        currentState: 'CANCELLED',
-        completedAt: new Date(),
-        cancelledBy: 'CUSTOMER',
-        cancelReason: formattedReason,
-        metadata: {
-          ...existingMeta,
-          cancellation: {
-            reason: formattedReason,
-            category: 'CUSTOMER_REQUEST',
-            cancelledAt: new Date().toISOString(),
-            cancelledBy: 'CUSTOMER',
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Take the visit first: a second press, or staff who start at the same
+      // moment, find it changed. A payment that lands now sees it cancelled.
+      const { count } = await tx.visit.updateMany({
+        where: { id: visit.id, currentState: visit.currentState },
+        data: { currentState: 'CANCELLED', completedAt: new Date() },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Your visit has just changed. Please check it and try again.',
+        );
+      }
+      const refundRequested = await holdsMoneyFor(tx, visit.id);
+      const updated = await tx.visit.update({
+        where: { id: visit.id },
+        data: {
+          cancelledBy: 'CUSTOMER',
+          cancelReason: formattedReason,
+          metadata: {
+            ...existingMeta,
+            cancellation: {
+              reason: formattedReason,
+              category: 'CUSTOMER_REQUEST',
+              cancelledAt: new Date().toISOString(),
+              cancelledBy: 'CUSTOMER',
+              refundRequested,
+            },
           },
         },
-      },
-      include: { customer: true, queue: true, service: true, tenant: true },
-    });
-
-    if (visit.appointmentId) {
-      await this.prisma.appointment
-        .updateMany({
+        include: { customer: true, queue: true, service: true, tenant: true },
+      });
+      if (visit.appointmentId) {
+        await tx.appointment.updateMany({
           // REJECTED = never paid for: not a cancellation, so no fee.
           where: { id: visit.appointmentId, status: { not: 'REJECTED' } },
           data: { status: 'CANCELLED' },
-        })
-        .catch((e) =>
-          console.error(
-            'Failed to sync appointment status on cancelPublicVisit',
-            e,
-          ),
-        );
-    }
-
-    await this.prisma.outboxEvent.create({
-      data: {
-        type: 'VISIT_CANCELLED',
-        payload: {
-          visitId: updated.id,
-          queueId: updated.queueId,
-          tenantId: updated.tenantId,
-          cancelledBy: 'CUSTOMER',
-          cancelReason: formattedReason,
-          reasonCategory: 'CUSTOMER_REQUEST',
+        });
+      }
+      await tx.outboxEvent.create({
+        data: {
+          type: 'VISIT_CANCELLED',
+          payload: {
+            visitId: updated.id,
+            queueId: updated.queueId,
+            tenantId: updated.tenantId,
+            cancelledBy: 'CUSTOMER',
+            cancelReason: formattedReason,
+            reasonCategory: 'CUSTOMER_REQUEST',
+            refundRequested,
+          },
         },
-      },
+      });
+      return { updated, refundRequested };
     });
 
-    return { success: true, visit: updated };
+    return {
+      success: true,
+      visit: result.updated,
+      refundRequested: result.refundRequested,
+    };
   }
 
   /**
