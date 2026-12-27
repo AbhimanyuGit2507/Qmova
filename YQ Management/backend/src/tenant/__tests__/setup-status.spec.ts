@@ -86,6 +86,19 @@ describe('what a business has switched on', () => {
     );
   });
 
+  it('counts an own logo or an own colour as an own look, once it is switched on', () => {
+    const look = (branding: object) =>
+      setupStatus(
+        business({ tenant: { branding }, features: { customBranding: true } }),
+      ).branding;
+    expect(look({ enabled: true, primaryColor: '#14245C', logoUrl: '' })).toBe(
+      'off',
+    );
+    expect(look({ enabled: true, primaryColor: '#0f766e' })).toBe('on');
+    expect(look({ enabled: true, logoUrl: '/logo.png' })).toBe('on');
+    expect(look({ enabled: false, logoUrl: '/logo.png' })).toBe('off');
+  });
+
   it('reads questions from the business and from a service', () => {
     const questions = (over: Partial<SetupFacts>) =>
       setupStatus(business(over)).questions;

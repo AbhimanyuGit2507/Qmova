@@ -1,3 +1,5 @@
+import { DEFAULT_PRIMARY } from '@yq/shared';
+
 /** on: working. off: not set up yet. locked: not in the plan. */
 export type SetupState = 'on' | 'off' | 'locked';
 
@@ -108,7 +110,14 @@ export function setupStatus(f: SetupFacts) {
         (t.emailSettings?.googleReviewUrl ||
           f.locations.some((l) => l.googlePlaceId)),
     ),
-    branding: within('customBranding', yes(brand.logoUrl && brand.enabled)),
+    branding: within(
+      'customBranding',
+      yes(
+        brand.enabled &&
+          (brand.logoUrl ||
+            (brand.primaryColor && brand.primaryColor !== DEFAULT_PRIMARY)),
+      ),
+    ),
     'own-address': within(
       'customDomain',
       yes(t.customPortalDomainStatus === 'VERIFIED'),

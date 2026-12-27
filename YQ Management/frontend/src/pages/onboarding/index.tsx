@@ -236,12 +236,12 @@ export default function Onboarding() {
     queryFn: async () => {
       if (!debouncedSubdomain) return null;
       try {
-        const { available } = await fetchApi(
+        const { available, suggestion } = await fetchApi(
           `/tenant/subdomain-available?subdomain=${encodeURIComponent(debouncedSubdomain)}`,
         );
-        return { taken: !available, error: false };
+        return { taken: !available, suggestion: (suggestion as string | null) ?? null, error: false };
       } catch {
-        return { taken: false, error: true };
+        return { taken: false, suggestion: null, error: true };
       }
     },
     enabled: phase === 'business' && !inviteCode && debouncedSubdomain.length > 0,
@@ -250,6 +250,7 @@ export default function Onboarding() {
   const subdomainStatus = {
     checking: subdomainQuery.isFetching || debouncedSubdomain !== derivedSubdomain,
     taken: Boolean(subdomainQuery.data?.taken),
+    suggestion: subdomainQuery.data?.suggestion ?? null,
     error: Boolean(subdomainQuery.data?.error),
   };
 
@@ -280,7 +281,7 @@ export default function Onboarding() {
       const formattedPhone = phoneTrimmed.startsWith('+')
         ? phoneTrimmed
         : `${business.countryCode} ${phoneTrimmed.replace(/^0/, '')}`;
-      const subdomain = derivedSubdomain || undefined;
+      const subdomain = (subdomainStatus.taken && subdomainStatus.suggestion) || derivedSubdomain || undefined;
       return fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify({
@@ -292,6 +293,8 @@ export default function Onboarding() {
         }),
       });
     },
+    // Somebody else may have taken the address a moment ago: look for the next one.
+    onError: () => void subdomainQuery.refetch(),
     onSuccess: () => {
       if (inviteCode) {
         setPhase('invite-confirm');

@@ -8,7 +8,12 @@ import {
   forwardRef,
   BadRequestException,
 } from '@nestjs/common';
-import { claimWebName, toWebName, webNameIsFree } from './web-address';
+import {
+  claimWebName,
+  suggestWebName,
+  toWebName,
+  webNameIsFree,
+} from './web-address';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptColumn, encryptFields } from '../crypto/field-crypto';
 import { promises as fs } from 'node:fs';
@@ -148,9 +153,13 @@ export class TenantService {
    */
   async subdomainAvailability(raw: string, ownTenantId?: string) {
     const subdomain = toWebName(raw);
+    const available = await webNameIsFree(this.prisma, subdomain, ownTenantId);
     return {
-      available: await webNameIsFree(this.prisma, subdomain, ownTenantId),
+      available,
       subdomain,
+      suggestion: available
+        ? null
+        : await suggestWebName(this.prisma, subdomain),
     };
   }
 

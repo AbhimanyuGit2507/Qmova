@@ -24,7 +24,7 @@ interface Props {
 }
 
 const POLICIES: { value: PayPolicy; title: string; description: string; needsOnline?: boolean }[] = [
-  { value: 'FREE', title: 'Free', description: 'No payment is collected for this service.' },
+  { value: 'FREE', title: 'Nothing to pay', description: 'We never ask for money. A price is only shown.' },
   { value: 'COUNTER', title: 'Pay at the counter', description: 'Cash or card, taken by your team.' },
   { value: 'ONLINE', title: 'Pay online', description: 'Card or instant EFT through your payment account.', needsOnline: true },
   { value: 'BOTH', title: 'Customer chooses', description: 'Pay online or at the counter.', needsOnline: true },
@@ -57,7 +57,7 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
               </Link>
             }
           >
-            Bookings are collected at the counter until you activate online payments.
+            Customers pay at the counter until you connect them.
           </Notice>
         )}
 
@@ -80,6 +80,12 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
           })}
         </div>
       </section>
+
+      {policy === 'FREE' && numericPrice > 0 && (
+        <Notice tone="warning" title="Customers see the price, but nobody asks them to pay">
+          Choose <strong>Pay at the counter</strong> to have your team collect it.
+        </Notice>
+      )}
 
       {policy !== 'FREE' && (
         <section className="flex flex-col gap-3" aria-labelledby="pay-timing-heading">

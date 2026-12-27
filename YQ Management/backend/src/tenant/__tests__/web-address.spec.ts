@@ -1,4 +1,4 @@
-import { claimWebName, toWebName } from '../web-address';
+import { claimWebName, suggestWebName, toWebName } from '../web-address';
 
 const db = (owner?: string) =>
   ({
@@ -23,5 +23,26 @@ describe('the web address of a business', () => {
     await expect(claimWebName(prisma, name, 't1')).rejects.toThrow(
       'not available',
     );
+  });
+
+  it('offers the second shop with the same name an address of its own', async () => {
+    const taken = (...names: string[]) =>
+      ({
+        tenant: {
+          findMany: async () => names.map((subdomain) => ({ subdomain })),
+        },
+      }) as any;
+    expect(await suggestWebName(taken(), 'corner-hardware')).toBe(
+      'corner-hardware-2',
+    );
+    expect(
+      await suggestWebName(
+        taken('Corner-Hardware-2', 'corner-hardware-3'),
+        'corner-hardware',
+      ),
+    ).toBe('corner-hardware-4');
+    const long = await suggestWebName(taken(), 'a'.repeat(63));
+    expect(long!.length).toBeLessThanOrEqual(63);
+    expect(await suggestWebName(taken(), '')).toBeNull();
   });
 });

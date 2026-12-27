@@ -83,7 +83,6 @@ function world(initial: Row | null) {
     location: { findFirst: jest.fn().mockResolvedValue(null) },
     user: { findFirst: jest.fn().mockResolvedValue(null) },
     queue: none,
-    location: none,
     service: none,
   };
   return { state, prisma };

@@ -678,7 +678,7 @@ export default function AdminLayout({
               </span>
               <span className="mt-1 block text-xs leading-snug text-on-surface-variant">
                 {setup.doneCount} of {ESSENTIALS.length} done. Next:{' '}
-                {ESSENTIALS.find((g) => !setup.isDone(g.id))?.title.toLowerCase()}.
+                {ESSENTIALS.find((g) => !setup.isDone(g.id))?.title.replace(/^./, (c) => c.toLowerCase())}.
               </span>
             </Link>
           </div>

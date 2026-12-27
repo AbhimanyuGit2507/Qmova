@@ -59,6 +59,8 @@ const BRANCH_OPTIONS = [
 export interface SubdomainStatus {
   checking: boolean;
   taken: boolean;
+  /** A free address close to the one that is taken. */
+  suggestion: string | null;
   error: boolean;
 }
 
@@ -115,7 +117,7 @@ export function StepBusiness({
   if (!form.fullName.trim()) errors.fullName = 'Enter your name.';
   if (!inviteMode) {
     if (!form.companyName.trim()) errors.companyName = 'Enter your business name.';
-    else if (subdomain.taken) errors.companyName = 'That name is taken. Try adding your town or a number.';
+    else if (subdomain.taken && !subdomain.suggestion) errors.companyName = 'That name is taken. Try adding your town or a number.';
     if (!form.industryKey) errors.industry = 'Pick the closest match. You can change this later.';
     else if (form.industryKey !== 'other' && !form.subTypeKey) errors.subType = 'Pick your exact business type.';
   }
@@ -134,10 +136,11 @@ export function StepBusiness({
     set({ industryKey: key, subTypeKey: key === 'other' ? 'other' : '' });
   };
 
+  const given = subdomain.taken && !subdomain.checking ? subdomain.suggestion : null;
   const domainHint = form.companyName.trim() ? (
     <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[11.5px] text-[#45506E]">
       <span className="truncate">
-        {derivedSubdomain || 'your-business'}.{domainBase}
+        {given || derivedSubdomain || 'your-business'}.{domainBase}
       </span>
       {subdomain.checking ? (
         <span className="inline-flex shrink-0 items-center gap-1 text-[#5F6B8C]">
@@ -147,7 +150,7 @@ export function StepBusiness({
         <span className="inline-flex shrink-0 items-center gap-1 text-amber-700">
           <AlertCircle className="size-3" aria-hidden /> retry check
         </span>
-      ) : subdomain.taken ? null : (
+      ) : subdomain.taken && !given ? null : (
         <span className="inline-flex shrink-0 items-center gap-1 font-sans font-semibold text-emerald-700">
           <CheckCircle2 className="size-3" aria-hidden /> available
         </span>

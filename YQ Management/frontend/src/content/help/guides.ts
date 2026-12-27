@@ -152,6 +152,10 @@ export const HELP_GUIDES: HelpGuide[] = [
     test: ['Your visit moves from Waiting to Done, and you get a message on every channel you switched on.'],
     problems: [
       {
+        q: 'You practise while you are closed',
+        a: 'That works too. The button then says **Add anyway**.',
+      },
+      {
         q: 'You would rather look at an example first',
         a: 'Press **Try it with sample customers** on an empty Service Desk. They get no messages, and you can remove them with one click.',
       },
@@ -352,7 +356,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     action: 'Add an alert',
     steps: [
       'Open **Settings**, then **Waiting time alerts**, and press **Add alert**.',
-      'Fill in when a wait is long and when the team must be told, for example 15 and 30 minutes.',
+      'Give it a name. Fill in when a wait is long and when the team must be told, for example 15 and 30 minutes.',
       'Choose the services it is for and press **Save alert**.',
     ],
     test: ['Set 1 and 2 minutes, add a test visitor and wait. The ticket turns amber, then red. Then set your real times.'],
@@ -537,7 +541,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     before: ['The service needs a price. For deposits, online payments must be on.'],
     steps: [
       'Open the service and stay on **Basics & Payments**. Scroll down to **Deposit & cancellation**.',
-      'Switch on **Charge cancellation and no-show fees**.',
+      'Switch on **Ask for a deposit or charge fees**.',
       'Set **Free cancellation up to (hours before)**, the fees, and **Deposit when booking (%)**.',
       'Press **Save changes**. Customers see the rules before they book.',
     ],

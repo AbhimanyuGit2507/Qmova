@@ -85,8 +85,15 @@ export default function WaitingTimeAlerts() {
   });
 
   const problem = draft && Object.keys(waitAlertErrors(draft)).length > 0;
+  // One alert for everything is what most businesses need, so the first one starts like that.
+  const first = alerts.length === 0;
+  const start = (): Draft => ({
+    ...NEW_WAIT_ALERT,
+    name: first ? 'Normal visits' : '',
+    serviceIds: first ? services.map((s) => s.id) : [],
+  });
   const add = (
-    <Button type="button" size="sm" onClick={() => setDraft({ ...NEW_WAIT_ALERT, name: '', serviceIds: [] })}>
+    <Button type="button" size="sm" onClick={() => setDraft(start())}>
       <Plus className="size-3.5" />
       Add alert
     </Button>
@@ -131,7 +138,7 @@ export default function WaitingTimeAlerts() {
               <Button type="button" variant="outline" size="sm" onClick={() => setDraft(null)}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" loading={save.isPending} disabled={!draft.name.trim() || Boolean(problem)}>
+              <Button type="submit" size="sm" loading={save.isPending} disabled={!draft.name.trim() || draft.serviceIds.length === 0 || Boolean(problem)}>
                 Save alert
               </Button>
             </SectionCardFooter>

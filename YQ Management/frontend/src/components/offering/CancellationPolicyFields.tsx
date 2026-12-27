@@ -57,18 +57,20 @@ export function CancellationPolicyFields({ value, onChange, onUseDefault, errors
           title="Deposit & cancellation"
           description="Ask for a deposit when booking, and charge for late cancellations or no-shows."
         />
-        <Badge tone={value.custom ? 'info' : 'neutral'} size="sm">
-          {value.custom ? 'Set for this service' : 'Workspace default'}
-        </Badge>
+        {(value.custom || value.isActive) && (
+          <Badge tone={value.custom ? 'info' : 'neutral'} size="sm">
+            {value.custom ? 'Set for this service' : 'Same for all services'}
+          </Badge>
+        )}
       </div>
       <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">
         <SwitchRow
-          label="Charge cancellation and no-show fees"
-          description="When off, customers can cancel without a charge."
+          label="Ask for a deposit or charge fees"
+          description="When off, customers book and cancel without paying a deposit or a fee."
           checked={value.isActive}
           onCheckedChange={(isActive) => set({ isActive })}
         />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {value.isActive && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Free cancellation up to (hours before)" error={errors.policyWindow}>
             <Input
               type="number"
@@ -105,11 +107,11 @@ export function CancellationPolicyFields({ value, onChange, onUseDefault, errors
             (noShowFeeType) => set({ noShowFeeType }),
             (noShowFee) => set({ noShowFee }),
           )}
-        </div>
+        </div>}
         {value.custom && (
           <div className="flex justify-end">
             <Button type="button" variant="ghost" size="sm" onClick={onUseDefault}>
-              Use workspace default
+              Use the rules of your business
             </Button>
           </div>
         )}
