@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useTheme, type Theme } from './ThemeProvider';
+import { showsPoweredBy } from '@yq/shared';
+import { BusinessMark } from './BusinessMark';
 import { Logo } from './Logo';
 import { DashboardTour } from './DashboardTour';
 import { useAuth } from './AuthContext';
@@ -579,6 +581,10 @@ export default function AdminLayout({
     return null;
   };
 
+  // The same switch as on the pages customers see.
+  const ownLogo: string | undefined =
+    (tenant?.branding?.enabled !== false && tenant?.branding?.logoUrl) || undefined;
+
   const renderMainSidebarContent = (onCloseMobile?: () => void) => (
     <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand header */}
@@ -594,7 +600,7 @@ export default function AdminLayout({
             onClick={onCloseMobile}
             className="flex min-w-0 flex-col focus:outline-none"
           >
-            <Logo height={28} href="" />
+            {ownLogo ? <BusinessMark name={tenant.name} logoUrl={ownLogo} /> : <Logo height={28} href="" />}
           </Link>
         )}
 
@@ -670,6 +676,11 @@ export default function AdminLayout({
             </div>
           )}
       </nav>
+      {ownLogo && !collapsed && showsPoweredBy(tenant.planFeatures, tenant.customerExperience) && (
+        <div className="flex shrink-0 items-center gap-2 px-5 pb-4 pt-2 text-xs text-on-surface-variant">
+          Runs on <Logo height={18} href="" />
+        </div>
+      )}
 
       {/* Footer (Plan Card + Bottom Utility Links) */}
       <div className="shrink-0 border-t border-sidebar-border p-2.5 space-y-2.5">

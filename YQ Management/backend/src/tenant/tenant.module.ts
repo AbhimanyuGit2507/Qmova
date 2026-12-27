@@ -2,6 +2,7 @@ import { Module, Global, forwardRef } from '@nestjs/common';
 import { TenantService } from './tenant.service';
 import { TenantController } from './tenant.controller';
 import { CustomDomainService } from './custom-domain.service';
+import { OwnDomainCron } from './own-domain.cron';
 import { ServiceModule } from '../service/service.module';
 import { ServiceFlowModule } from '../service-flow/service-flow.module';
 
@@ -11,7 +12,7 @@ import { ServiceFlowModule } from '../service-flow/service-flow.module';
     forwardRef(() => ServiceModule),
     forwardRef(() => ServiceFlowModule),
   ],
-  providers: [TenantService, CustomDomainService],
+  providers: [TenantService, CustomDomainService, OwnDomainCron],
   controllers: [TenantController],
   exports: [TenantService, CustomDomainService],
 })

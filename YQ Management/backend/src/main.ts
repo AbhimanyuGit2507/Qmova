@@ -9,12 +9,14 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './redis/redis-io.adapter';
 import * as express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { join, posix } from 'path';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import { validateEnvOrExit } from './config/env.validation';
 import { createGracefulShutdown } from './common/shutdown/graceful-shutdown';
 import { CustomDomainService } from './tenant/custom-domain.service';
+import { mayUseSession } from './common/platform-origin';
 
 // Ensure BigInt values from database raw queries serialize safely to JSON
 (BigInt.prototype as any).toJSON = function () {
@@ -99,68 +101,27 @@ async function bootstrap() {
   );
   app.use(compression());
   app.use(cookieParser());
+  // Only our own pages act for signed-in staff: see platform-origin.ts.
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    if (!mayUseSession(req.headers.origin)) {
+      delete (req.cookies as Record<string, unknown>).token;
+    }
+    next();
+  });
   app.use(passport.initialize());
 
-  // Build the list of allowed CORS origins from environment variables.
-  // EXTRA_ALLOWED_ORIGINS is a comma-separated list of additional origins
-  // (e.g. your production domain). This avoids hardcoding any hostnames here.
-  const allowedOrigins = [
-    process.env.FRONTEND_URL,
-    process.env.APP_URL,
-    'http://localhost:3000',
-    'http://localhost:3001',
-    `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}`,
-    `${process.env.BACKEND_URL || 'https://api.qmova.yqbuddy.com'}`,
-    ...(process.env.EXTRA_ALLOWED_ORIGINS || '')
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
-  ].filter(Boolean) as string[];
-
   const customDomainService = app.get(CustomDomainService);
-
   app.enableCors({
     origin: async (
       origin: string,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      if (
-        process.env.NODE_ENV !== 'production' &&
-        origin.match(
-          /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1)(:\d+)?$/i,
-        )
-      ) {
-        return callback(null, true);
-      }
-      if (
-        origin.match(
-          /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1):(3000|3001)$/i,
-        )
-      )
-        return callback(null, true);
-
-      // Allow dynamic subdomains of allowed origins (e.g. test.qmova.yqbuddy.com)
-      const isSubdomain = allowedOrigins.some((allowed) => {
-        try {
-          const allowedHost = new URL(allowed).hostname;
-          // Only allow subdomains if allowedHost is a valid domain (has a dot)
-          if (!allowedHost.includes('.')) return false;
-          const originHost = new URL(origin).hostname;
-          return originHost.endsWith(`.${allowedHost}`);
-        } catch (e) {
-          return false;
-        }
-      });
-      if (isSubdomain) return callback(null, true);
-
-      // Allow verified or pending tenant custom booking domains
-      if (await customDomainService.isKnownCustomDomainOrigin(origin)) {
-        return callback(null, true);
-      }
-
-      callback(null, false);
+      callback(
+        null,
+        mayUseSession(origin) ||
+          // Customers' pages on an address a business has shown to be its own.
+          (await customDomainService.isKnownCustomDomainOrigin(origin)),
+      );
     },
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     credentials: true,

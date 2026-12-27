@@ -17,6 +17,7 @@ describe('CustomDomainService & shared domain utilities', () => {
     subscription: { findUnique: jest.fn() },
     tenant: {
       findFirst: jest.fn(),
+      findMany: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
     },
@@ -100,7 +101,9 @@ describe('CustomDomainService & shared domain utilities', () => {
       service.connectDomain('t-1', 'app.qmova.yqbuddy.com', false),
     ).rejects.toThrow(BadRequestException);
 
-    mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't-other' });
+    mockPrisma.tenant.findMany.mockResolvedValue([
+      { id: 't-other', customPortalDomainStatus: 'VERIFIED' },
+    ]);
     await expect(
       service.connectDomain('t-1', 'book.acmeclinic.com', false),
     ).rejects.toThrow(ConflictException);

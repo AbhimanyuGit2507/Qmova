@@ -197,6 +197,9 @@ export function CustomerPortalShell({
           <meta name="theme-color" content={brandTheme.brandSolid} />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
           {faviconUrl && <link rel="icon" href={faviconUrl} />}
+          {(faviconUrl || logoUrl) && (
+            <link key="touch-icon" rel="apple-touch-icon" href={faviconUrl || logoUrl} />
+          )}
           <link key="portal-manifest" rel="manifest" href={manifestHref} />
           {tenant?.customerExperience?.pwa?.enabled !== false && (
             <>

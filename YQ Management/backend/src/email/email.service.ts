@@ -239,6 +239,18 @@ export class EmailService {
     }
   }
 
+  /** Something an owner should know about their own set-up. */
+  async sendNotice(
+    to: string,
+    mail: {
+      subject: string;
+      lines: string[];
+      button?: { text: string; path: string };
+    },
+  ) {
+    return this.say(to, mail);
+  }
+
   async sendOTP(
     email: string,
     otpCode: string,

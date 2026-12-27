@@ -22,11 +22,11 @@ import { MailServerFields, mailServerPayload } from './email/MailServerFields';
 import { OwnSender } from './email/OwnSender';
 import type { EmailSettings, MailServerForm, SenderMode } from './email/types';
 
-const SENDERS: { id: SenderMode; title: string; hint: string; own?: boolean }[] = [
+const SENDERS: { id: SenderMode; title: string; hint: string; needs?: 'ownSenderAvailable' | 'ownDomainAvailable' }[] = [
   { id: 'DEFAULT', title: 'Qmova sends them for you', hint: 'Nothing to set up. Customers see your business name.' },
   { id: 'CUSTOM_SMTP', title: 'Your own mailbox', hint: 'Gmail, Microsoft 365, Zoho or any other.' },
-  { id: 'CUSTOM_EMAIL', title: 'Your email address', hint: 'We send, but it comes from your address.', own: true },
-  { id: 'CUSTOM_DOMAIN', title: 'Your own domain', hint: 'Every email comes from @yourbusiness.', own: true },
+  { id: 'CUSTOM_EMAIL', title: 'Your email address', hint: 'We send, but it comes from your address.', needs: 'ownSenderAvailable' },
+  { id: 'CUSTOM_DOMAIN', title: 'Your own domain', hint: 'Every email comes from @yourbusiness.', needs: 'ownDomainAvailable' },
 ];
 
 export default function EmailChannel() {
@@ -69,6 +69,11 @@ function EmailForm({ settings }: { settings: EmailSettings }) {
   const [testTo, setTestTo] = useState('');
   const [previewing, setPreviewing] = useState(false);
 
+  const backToOurs = () => {
+    setMode('DEFAULT');
+    setFromEmail('');
+  };
+
   const save = useMutation({
     mutationFn: () =>
       fetchApi('/communication/email/settings', {
@@ -106,8 +111,16 @@ function EmailForm({ settings }: { settings: EmailSettings }) {
     onError: (err: AnyFixMe) => toast.error(err?.message || 'The email was not sent.'),
   });
 
-  const senders = SENDERS.filter((s) => !s.own || settings.ownSenderAvailable || s.id === settings.senderMode);
-  const from = mode === 'CUSTOM_SMTP' ? server.from || server.user : settings.platformSender;
+  const senders = SENDERS.filter((s) => !s.needs || settings[s.needs] || s.id === settings.senderMode);
+  const confirmed = settings.sesVerificationStatus === 'SUCCESS';
+  const from =
+    mode === 'CUSTOM_SMTP'
+      ? server.from || server.user
+      : confirmed && mode === 'CUSTOM_DOMAIN' && settings.customDomain
+        ? fromEmail || `bookings@${settings.customDomain}`
+        : confirmed && mode === 'CUSTOM_EMAIL' && !settings.customDomain && settings.customFromEmail
+          ? settings.customFromEmail
+          : settings.platformSender;
 
   return (
     <div className="space-y-6">
@@ -158,7 +171,12 @@ function EmailForm({ settings }: { settings: EmailSettings }) {
               ))}
             </div>
             {mode === 'CUSTOM_SMTP' && (
-              <div className="rounded-xl border border-border p-4">
+              <div className="space-y-4 rounded-xl border border-border p-4">
+                {settings.senderMode === 'CUSTOM_SMTP' && settings.ownSenderError && (
+                  <Notice tone="warning" title="The last email came from our address">
+                    {settings.ownSenderError} Check your details below.
+                  </Notice>
+                )}
                 <MailServerFields
                   server={server}
                   onChange={(patch) => setServer((prev) => ({ ...prev, ...patch }))}
@@ -170,7 +188,7 @@ function EmailForm({ settings }: { settings: EmailSettings }) {
             )}
             {mode === 'CUSTOM_EMAIL' && (
               <div className="rounded-xl border border-border p-4">
-                <OwnSender kind={mode} settings={settings} fromEmail={fromEmail} onFromEmail={setFromEmail} />
+                <OwnSender kind={mode} settings={settings} fromEmail={fromEmail} onFromEmail={setFromEmail} onRemoved={backToOurs} />
               </div>
             )}
             {mode === 'CUSTOM_DOMAIN' && (
@@ -180,7 +198,7 @@ function EmailForm({ settings }: { settings: EmailSettings }) {
                 description="Let every email come from your own domain."
               >
                 <div className="rounded-xl border border-border p-4">
-                  <OwnSender kind={mode} settings={settings} fromEmail={fromEmail} onFromEmail={setFromEmail} />
+                  <OwnSender kind={mode} settings={settings} fromEmail={fromEmail} onFromEmail={setFromEmail} onRemoved={backToOurs} />
                 </div>
               </FeatureGuard>
             )}

@@ -11,10 +11,13 @@ import {
 import { claimWebName, toWebName, webNameIsFree } from './web-address';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptColumn, encryptFields } from '../crypto/field-crypto';
+import { promises as fs } from 'node:fs';
+import * as path from 'node:path';
 import { withTenant } from '../prisma/with-tenant';
 import { RedisService } from '../redis/redis.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
+import { portalUrl } from '../utils/portal-url';
 import { ServiceService } from '../service/service.service';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
 import {
@@ -112,13 +115,18 @@ export class TenantService {
     const match = await this.prisma.tenant.findFirst({
       where: {
         customPortalDomain: { in: candidates },
-        customPortalDomainStatus: 'VERIFIED',
+        customPortalDomainStatus: { in: ['VERIFIED', 'PAUSED'] },
       },
-      select: { subdomain: true },
+      select: { subdomain: true, customPortalDomainStatus: true },
     });
 
     if (!match) {
       throw new NotFoundException(`No verified custom domain for ${host}`);
+    }
+    // Links people already have keep working when the plan no longer includes
+    // the address: visitors go on to our own address for this business.
+    if (match.customPortalDomainStatus === 'PAUSED') {
+      return { redirectTo: portalUrl({ subdomain: match.subdomain }) };
     }
 
     try {
@@ -695,20 +703,27 @@ export class TenantService {
     if (!tenant) throw new NotFoundException('Tenant not found');
 
     const sharp = require('sharp');
-    const fs = require('fs');
-    const path = require('path');
-
     const uploadDir = path.join(process.cwd(), 'uploads', 'logos');
-    await fs.promises.mkdir(uploadDir, { recursive: true });
+    await fs.mkdir(uploadDir, { recursive: true });
 
-    const filename = `tenant-${tenantId}-${Date.now()}.webp`;
-    const filepath = path.join(uploadDir, filename);
-
-    // Resize to max 256x256, maintain aspect ratio, convert to webp to save space
-    await sharp(file.buffer)
-      .resize({ width: 256, height: 256, fit: 'inside' })
-      .webp({ quality: 80 })
-      .toFile(filepath);
+    // PNG: some email programs and phone home screens do not show WebP.
+    const filename = `tenant-${tenantId}-${Date.now()}.png`;
+    try {
+      await sharp(file.buffer)
+        .rotate()
+        .resize({
+          width: 512,
+          height: 512,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .png({ compressionLevel: 9 })
+        .toFile(path.join(uploadDir, filename));
+    } catch {
+      throw new BadRequestException(
+        'We could not open that file. Use a PNG or JPG picture.',
+      );
+    }
 
     const logoUrl = `${baseUrl}/uploads/logos/${filename}`;
 

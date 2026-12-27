@@ -62,7 +62,7 @@ export function LookTab({ form, setForm, setExperience, tenant, allowed, onUpgra
           label="Use your own logo and colours"
           hint={
             allowed.branding
-              ? 'On your booking page, tickets, check-in page and lobby screen.'
+              ? 'On your booking page, tickets, emails, lobby screen and your team’s dashboard.'
               : 'Your plan uses the standard Qmova look. Move to a bigger plan to use your own.'
           }
           checked={branding.enabled}

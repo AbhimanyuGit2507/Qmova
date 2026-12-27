@@ -1,17 +1,9 @@
+import { isOwnAddress, PLATFORM_BASES, SYSTEM_SUBDOMAINS, visitedHost } from './lib/customer-host';
 import { withPortalBaseHeader } from './lib/portal-routes';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 const SUPER_ADMIN_EMAIL = process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || '';
-
-const SYSTEM_SUBDOMAINS = new Set([
-  'www',
-  'api',
-  'evo',
-  'superadmin',
-  'admin',
-  'app',
-]);
 
 // Routes restricted strictly to the SaaS marketing site & merchant admin;
 // never exposed when serving a tenant's pure white-label custom domain.
@@ -69,6 +61,50 @@ function getBackendInternalOrPublicUrl() {
   );
 }
 
+interface Owner {
+  subdomain?: string;
+  /** The plan no longer includes the address: visitors go on to this one. */
+  redirectTo?: string;
+  /** False when nobody could tell us. */
+  known: boolean;
+}
+
+async function whoOwns(host: string): Promise<Owner> {
+  // A second try covers the moment one of our servers restarts.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(
+        `${getBackendInternalOrPublicUrl()}/tenant/public/by-host?host=${encodeURIComponent(host)}`,
+        { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000), next: { revalidate: 30 } },
+      );
+      if (res.status === 404) return { known: true };
+      if (res.ok) return { ...((await res.json()) as Omit<Owner, 'known'>), known: true };
+    } catch {
+      // Try once more.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return { known: false };
+}
+
+/** Says why there is no booking page here, without anyone's logo on it. */
+function plainPage(known: boolean) {
+  const [title, text] = known
+    ? ['This address is not in use yet', 'If it is yours, finish connecting it in your settings.']
+    : ['This page is away for a moment', 'Please try again in a minute.'];
+  return new NextResponse(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#1e293b;background:#f8fafc;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#475569}@media(prefers-color-scheme:dark){body{color:#f1f5f9;background:#0f172a}p{color:#cbd5e1}}</style></head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`,
+    {
+      status: known ? 404 : 503,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        ...(known ? {} : { 'retry-after': '60' }),
+      },
+    },
+  );
+}
+
 export async function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
   // Rewritten requests carry a cleaned header set: a client can never forge
@@ -84,88 +120,35 @@ export async function middleware(req: NextRequest) {
     return rewrite(url);
   }
 
-  // Get raw hostname from proxy header or host header
-  const rawHost =
-    req.headers.get('x-forwarded-host') ||
-    req.headers.get('host') ||
-    req.nextUrl.host ||
-    '';
-  const hostname = rawHost.split(',')[0].split(':')[0].trim().toLowerCase();
+  const hostname = visitedHost({
+    forwarded: req.headers.get('x-forwarded-host'),
+    host: req.headers.get('host') || req.nextUrl.host,
+  });
   const isLocal =
     hostname === 'localhost' ||
     hostname.endsWith('.localhost') ||
     hostname === '127.0.0.1';
-  const isVercelPreview = hostname.endsWith('.vercel.app');
-
-  // Check known platform base domains
-  const baseCandidates: string[] = [];
-
-  const envAppUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
-  if (envAppUrl) {
-    try {
-      baseCandidates.push(new URL(envAppUrl).hostname.toLowerCase());
-    } catch {}
-  }
-  const envDomainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || process.env.DOMAIN_BASE;
-  if (envDomainBase) {
-    baseCandidates.push(
-      envDomainBase.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].toLowerCase(),
-    );
-  }
-
-  baseCandidates.push('qmova.yqbuddy.com');
-  baseCandidates.push('qmova.com');
-  baseCandidates.push('qmova.app');
-
-  const uniqueBases = Array.from(new Set(baseCandidates.filter(Boolean)));
 
   let subdomain = '';
   let isCustomDomain = false;
-  let matchesKnownPlatformHost = false;
 
   if (isLocal) {
-    matchesKnownPlatformHost = true;
     const parts = hostname.split('.');
     if (parts.length > 1 && parts[0] !== 'localhost' && parts[0] !== '127') {
       subdomain = parts[0];
     }
+  } else if (isOwnAddress(hostname)) {
+    const owner = await whoOwns(hostname);
+    if (owner.redirectTo) {
+      return NextResponse.redirect(new URL(url.pathname + url.search, owner.redirectTo), 307);
+    }
+    // Never our own website: visitors would think the business sent them there.
+    if (!owner.subdomain) return plainPage(owner.known);
+    subdomain = owner.subdomain;
+    isCustomDomain = true;
   } else {
-    const isRootDomain = uniqueBases.some((base) => hostname === base);
-    if (isRootDomain) {
-      matchesKnownPlatformHost = true;
-    } else {
-      for (const base of uniqueBases) {
-        if (hostname.endsWith(`.${base}`)) {
-          matchesKnownPlatformHost = true;
-          subdomain = hostname.slice(0, hostname.length - base.length - 1);
-          break;
-        }
-      }
-    }
-
-    // If hostname is NOT under any known platform domain (or preview host), resolve as tenant Custom Portal Domain
-    if (!matchesKnownPlatformHost && !isVercelPreview && hostname) {
-      const backendUrl = getBackendInternalOrPublicUrl();
-      try {
-        const res = await fetch(
-          `${backendUrl}/tenant/public/by-host?host=${encodeURIComponent(hostname)}`,
-          {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            next: { revalidate: 30 },
-          },
-        );
-        if (res.ok) {
-          const data = (await res.json()) as { subdomain?: string };
-          if (data?.subdomain) {
-            subdomain = data.subdomain;
-            isCustomDomain = true;
-          }
-        }
-      } catch {
-        // Fallback silently; don't crash edge middleware if backend temporarily unavailable
-      }
-    }
+    const base = PLATFORM_BASES.find((b) => hostname.endsWith(`.${b}`));
+    if (base) subdomain = hostname.slice(0, -base.length - 1);
   }
 
   const isSuperAdminSubdomain =
@@ -297,7 +280,7 @@ export async function middleware(req: NextRequest) {
         url.searchParams.forEach((v, k) => redirectUrl.searchParams.set(k, v));
         return NextResponse.redirect(redirectUrl);
       } else {
-        const baseDomain = uniqueBases[0] || 'qmova.yqbuddy.com';
+        const baseDomain = PLATFORM_BASES[0];
         const redirectUrl = new URL(`https://${candidateTenant}.${baseDomain}${targetPath}`);
         url.searchParams.forEach((v, k) => redirectUrl.searchParams.set(k, v));
         return NextResponse.redirect(redirectUrl);

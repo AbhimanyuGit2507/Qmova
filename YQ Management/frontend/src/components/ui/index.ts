@@ -18,6 +18,7 @@ export {
   DialogFooter,
   type DialogSize,
 } from './dialog';
+export { ConfirmDialog } from './confirm-dialog';
 export { ChoiceCard, type ChoiceCardProps } from './choice-card';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { Field, type FieldProps } from './field';

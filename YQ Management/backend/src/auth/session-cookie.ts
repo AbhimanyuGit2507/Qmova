@@ -5,7 +5,8 @@ function cookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     secure: live,
-    sameSite: live ? 'none' : 'lax',
+    // Our pages and our API share one site, so other sites never need it.
+    sameSite: 'lax',
     path: '/',
     domain:
       process.env.COOKIE_DOMAIN ||

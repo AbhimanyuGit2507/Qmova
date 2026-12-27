@@ -1,11 +1,49 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
+import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowLeft, Home, HelpCircle } from 'lucide-react';
 import SiteShell from '@/components/landing/SiteShell';
+import { buttonVariants } from '@/components/ui';
+import { isCustomerHost } from '@/lib/customer-host';
+
+/** Shared links can also start with /t/<business> on our own address. */
+const bookingPage = () => `${window.location.pathname.match(/^\/t\/[^/]+/)?.[0] ?? ''}/booking`;
+
+/** On the pages of a business there is nothing of ours, also when a link is wrong. */
+function CustomerNotFound() {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-canvas px-6 text-center text-on-surface">
+      <div className="space-y-3">
+        <h1 className="text-xl font-semibold">We cannot find this page</h1>
+        <p className="text-sm text-on-surface-variant">The link may be old, or a letter is missing.</p>
+        <a href={bookingPage()} className={buttonVariants({ size: 'touch' })}>
+          Go to the booking page
+        </a>
+      </div>
+    </main>
+  );
+}
 
 export default function Custom404() {
   const router = useRouter();
+  // The page is made once for every address, so only the browser knows where it is.
+  const customers = useSyncExternalStore<boolean | null>(
+    () => () => {},
+    () => isCustomerHost(window.location.hostname.toLowerCase()) || window.location.pathname.startsWith('/t/'),
+    () => null,
+  );
+  if (customers !== false) {
+    return (
+      <>
+        <Head>
+          <title>Page not found</title>
+          <meta name="robots" content="noindex" />
+        </Head>
+        {customers ? <CustomerNotFound /> : <div className="min-h-dvh bg-canvas" />}
+      </>
+    );
+  }
 
   return (
     <SiteShell title="Page Not Found | Qmova" description="This page could not be found." clearNav>

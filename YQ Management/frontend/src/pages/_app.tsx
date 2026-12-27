@@ -1,5 +1,6 @@
 import "@/styles/globals.css";
 import type { AppProps } from "next/app";
+import Head from "next/head";
 import { Plus_Jakarta_Sans, Geist, Geist_Mono, Instrument_Serif, Newsreader, Inter } from "next/font/google";
 import { AppProviders } from "../components/AppProviders";
 import type { NextPage } from "next";
@@ -28,6 +29,10 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
 
   return (
     <>
+      <Head>
+        {/* Pages of a business replace it with its own logo. */}
+        <link key="touch-icon" rel="apple-touch-icon" href="/icons/icon-192.png" />
+      </Head>
       <style jsx global>{`
         :root {
           --font-jakarta: ${jakarta.style.fontFamily};

@@ -18,6 +18,7 @@ import {
   RealtimeBroadcastEvent,
   RealtimePeopleEvent,
 } from '../events/domain-events';
+import { mayUseSession } from '../common/platform-origin';
 import { deskScope } from '../membership/desk-scope';
 import {
   getBranchScope,
@@ -167,7 +168,7 @@ export class QueueGateway
     }
 
     const cookie = client.handshake?.headers?.cookie;
-    if (cookie) {
+    if (cookie && mayUseSession(client.handshake.headers.origin)) {
       for (const part of cookie.split(';')) {
         const [k, ...v] = part.trim().split('=');
         if (k === 'token') return decodeURIComponent(v.join('='));

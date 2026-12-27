@@ -38,10 +38,18 @@ export async function connectMailServer(config: MailServer) {
   return nodemailer.createTransport({
     host,
     port,
-    secure: config.secure ?? port === 465,
+    // 465 starts secure; the other mail ports switch to it after connecting.
+    // Any other combination hangs, whatever was ticked.
+    secure:
+      port === 465 || Boolean(config.secure && !MAIL_PORTS.includes(port)),
+    // Never send the password over an open line.
+    requireTLS: process.env.NODE_ENV === 'production',
     auth: { user: config.user, pass: config.pass },
     tls: { servername: config.host.trim() },
     connectionTimeout: 8000,
+    // Customers wait for some of these emails: a silent server is a broken one.
+    greetingTimeout: 8000,
+    socketTimeout: 15000,
   });
 }
 
@@ -57,6 +65,9 @@ export function mailServerProblem(err: unknown): string {
     e?.code === 'ESOCKET'
   ) {
     return 'We could not reach that mail server. Check the server name, the port and the secure connection switch.';
+  }
+  if (e?.code === 'ETLS') {
+    return 'That mail server does not offer a secure connection, so we did not send your password. Try port 465 or 587.';
   }
   return e?.message || 'We could not connect to that mail server.';
 }

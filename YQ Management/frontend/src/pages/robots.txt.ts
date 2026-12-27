@@ -1,11 +1,13 @@
 import type { GetServerSideProps } from 'next';
 import { SITE } from '@/config/site';
-import { robotsTxt } from '@/config/site-routes';
+import { customerRobotsTxt, robotsTxt } from '@/config/site-routes';
+import { isCustomerHost, visitedHost } from '@/lib/customer-host';
 
-export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
+  const host = visitedHost({ forwarded: req.headers['x-forwarded-host'], host: req.headers.host });
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
-  res.end(robotsTxt(SITE.url));
+  res.end(isCustomerHost(host) ? customerRobotsTxt : robotsTxt(SITE.url));
   return { props: {} };
 };
 

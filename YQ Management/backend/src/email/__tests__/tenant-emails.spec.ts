@@ -112,11 +112,8 @@ describe('sending', () => {
     ]);
   });
 
-  it('refuses a domain or address another business confirmed', async () => {
+  it('refuses an address another business confirmed', async () => {
     const svc = service(null, { tenantId: 't2' });
-    expect(await svc.configureCustomDomain('t1', 'acme.co.za')).toMatchObject({
-      success: false,
-    });
     expect(
       await svc.verifyCustomEmailIdentity('t1', 'me@acme.co.za'),
     ).toMatchObject({ success: false });

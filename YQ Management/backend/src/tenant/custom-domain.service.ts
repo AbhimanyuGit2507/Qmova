@@ -5,25 +5,39 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as dns from 'node:dns/promises';
-import { randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { OWN_SITES } from './web-address';
+import { EmailService } from '../email/email.service';
+import { WebhookUrlValidator } from '../webhooks/webhook-url-validator.service';
+import {
+  askDns,
+  domainProof,
+  hasProof,
+  PLAN_GRACE_MS,
+  proofRecord,
+} from './domain-proof';
+import { isPlatformDomain, OWN_SITES } from './web-address';
 import {
   extractDomainHostLabel,
   extractRegistrableDomain,
   isApexPortalDomain,
   normalizePortalDomainInput,
+  planFeaturesOf,
 } from '@yq/shared';
 
 export type DnsProviderId =
   'hostinger' | 'namecheap' | 'cloudflare' | 'godaddy' | 'direct';
 
+/** PAUSED: it works, but the plan no longer includes it. */
+export type PortalDomainStatus = 'NONE' | 'PENDING_DNS' | 'VERIFIED' | 'PAUSED';
+
 export interface CustomDomainCheckResult {
   domain: string | null;
-  status: 'NONE' | 'PENDING_DNS' | 'VERIFIED' | 'ERROR';
+  status: PortalDomainStatus;
   isApex: boolean;
   hostLabel: string;
   registrableDomain: string | null;
@@ -56,6 +70,38 @@ export interface CustomDomainCheckResult {
 
 const VALID_HOSTNAME_RE =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+/** Someone who has not shown that a domain is theirs may hold it this long. */
+export const HOLD_UNPROVEN_MS = DAY;
+/** How long an address must be broken before links go back to our address. */
+export const BROKEN_FOR_MS = HOUR;
+
+/** What we remember about an address next to its status. */
+interface DomainMeta {
+  detectedProvider?: DnsProviderId;
+  nameservers?: string[];
+  checks?: CustomDomainCheckResult['checks'];
+  addedAt?: string;
+  /** Connected by Qmova itself, whatever the plan says. */
+  grantedByQmova?: boolean;
+  failingSince?: string | null;
+  notIncludedSince?: string | null;
+}
+
+const metaOf = (value: unknown): DomainMeta =>
+  value && typeof value === 'object' ? value : {};
+const since = (iso?: string | null) =>
+  iso ? Date.now() - new Date(iso).getTime() : 0;
+
+interface Inspection {
+  checks: CustomDomainCheckResult['checks'];
+  ok: boolean;
+  /** DNS did not answer: we know nothing new. */
+  unsure: boolean;
+  error: string | null;
+}
+
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 async function withTimeout<T>(
@@ -79,6 +125,7 @@ async function withTimeout<T>(
 @Injectable()
 export class CustomDomainService {
   private readonly logger = new Logger(CustomDomainService.name);
+  private readonly urls = new WebhookUrlValidator();
   private cachedServerIp: { ip: string | null; expiresAt: number } = {
     ip: null,
     expiresAt: 0,
@@ -91,6 +138,7 @@ export class CustomDomainService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
+    @Optional() private readonly emailService?: EmailService,
   ) {}
 
   getPlatformDomainBase(): string {
@@ -134,22 +182,11 @@ export class CustomDomainService {
   }
 
   isReservedPlatformDomain(domain: string): boolean {
-    const base = this.getPlatformDomainBase();
-    const blockedBases = new Set([
-      base,
-      'qmova.com',
-      'qmova.app',
-      'qmova.yqbuddy.com',
-      'yqbuddy.com',
-      'localhost',
-      '127.0.0.1',
-    ]);
-    for (const b of blockedBases) {
-      if (domain === b || domain.endsWith(`.${b}`)) {
-        return true;
-      }
-    }
-    return domain.endsWith('.local') || IPV4_RE.test(domain);
+    return (
+      isPlatformDomain(domain) ||
+      domain.endsWith('.local') ||
+      IPV4_RE.test(domain)
+    );
   }
 
   async detectNameservers(
@@ -180,8 +217,8 @@ export class CustomDomainService {
     return { provider, nameservers: ns };
   }
 
-  async assertCustomDomainEntitled(tenantId: string, isSuperAdmin: boolean) {
-    if (isSuperAdmin) return;
+  /** Whether the plan of this business includes its own domain. */
+  async planIncludesDomain(tenantId: string): Promise<boolean> {
     const sub = await this.prisma.subscription.findUnique({
       where: { tenantId },
       select: {
@@ -190,21 +227,24 @@ export class CustomDomainService {
         plan: { select: { features: true } },
       },
     });
-    const meta = (sub?.metadata as Record<string, unknown>) || {};
-    const customFeatures =
-      (meta.customFeatures as Record<string, unknown>) || {};
-    const planFeatures =
-      sub?.plan?.features && typeof sub.plan.features === 'object'
-        ? (sub.plan.features as Record<string, unknown>)
-        : {};
-    const effective = { ...planFeatures, ...customFeatures };
-
     const active = sub?.status === 'ACTIVE' || sub?.status === 'TRIAL';
-    if (!active || effective.customDomain !== true) {
-      throw new ForbiddenException(
-        'Custom booking domains require an active plan with the Custom Domain feature enabled.',
-      );
-    }
+    return (
+      active && planFeaturesOf({ subscriptions: sub }).customDomain === true
+    );
+  }
+
+  async assertCustomDomainEntitled(tenantId: string, isSuperAdmin: boolean) {
+    if (isSuperAdmin || (await this.planIncludesDomain(tenantId))) return;
+    throw new ForbiddenException(
+      'Your plan does not include your own web address. Move to a bigger plan to use it.',
+    );
+  }
+
+  /** Our address for this business. Pointing a domain at it shows it is theirs. */
+  private targetFor(subdomain?: string | null): string {
+    const platform = this.getCnameTarget();
+    const base = this.getPlatformDomainBase();
+    return subdomain && platform === base ? `${subdomain}.${base}` : platform;
   }
 
   private buildRecommendedRecords(params: {
@@ -215,47 +255,48 @@ export class CustomDomainService {
   }): CustomDomainCheckResult['recommendedRecords'] {
     const isApex = isApexPortalDomain(params.domain);
     const hostLabel = extractDomainHostLabel(params.domain);
+    const ownTarget = params.cnameTarget !== this.getCnameTarget();
     const records: CustomDomainCheckResult['recommendedRecords'] = [];
+    const add = (
+      type: 'A' | 'CNAME' | 'TXT',
+      host: string,
+      value: string,
+      purpose: string,
+      required = true,
+    ) => records.push({ type, host, value, ttl: 'Auto', required, purpose });
 
     if (isApex) {
-      records.push({
-        type: 'A',
-        host: '@',
-        value: params.serverIp || params.cnameTarget,
-        ttl: 'Auto / 300',
-        required: true,
-        purpose:
-          'Routes your root domain (e.g. yourdomain.com/booking) to your booking portal',
-      });
-      records.push({
-        type: 'CNAME',
-        host: 'www',
-        value: params.domain,
-        ttl: 'Auto / 300',
-        required: false,
-        purpose:
-          'Ensures www.yourdomain.com also resolves to the same booking portal',
-      });
+      add(
+        params.serverIp ? 'A' : 'CNAME',
+        '@',
+        params.serverIp || params.cnameTarget,
+        'Sends visitors to your booking page.',
+      );
+      add(
+        'CNAME',
+        'www',
+        params.domain,
+        `So that www.${params.domain} works too.`,
+        false,
+      );
     } else {
-      records.push({
-        type: 'CNAME',
-        host: hostLabel,
-        value: params.cnameTarget,
-        ttl: 'Auto / 300',
-        required: true,
-        purpose: `Routes ${params.domain}/booking to your pure white-label booking portal`,
-      });
+      add(
+        'CNAME',
+        hostLabel,
+        params.cnameTarget,
+        'Sends visitors to your booking page.',
+      );
     }
-
-    records.push({
-      type: 'TXT',
-      host: hostLabel === '@' ? '_verify' : `_verify.${hostLabel}`,
-      value: `portal-verify=${params.token}`,
-      ttl: 'Auto / 300',
-      required: false,
-      purpose:
-        'Optional pre-cutover verification record before switching live traffic',
-    });
+    const proof = proofRecord(params.domain, params.token);
+    add(
+      'TXT',
+      extractDomainHostLabel(proof.name),
+      proof.value,
+      isApex || !ownTarget
+        ? 'Shows that this address is yours.'
+        : 'Only needed with Cloudflare’s orange cloud on.',
+      isApex || !ownTarget,
+    );
 
     return records;
   }
@@ -265,6 +306,7 @@ export class CustomDomainService {
       where: { id: tenantId },
       select: {
         id: true,
+        subdomain: true,
         customPortalDomain: true,
         customPortalDomainStatus: true,
         customPortalDomainToken: true,
@@ -276,7 +318,7 @@ export class CustomDomainService {
     });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
-    const cnameTarget = this.getCnameTarget();
+    const cnameTarget = this.targetFor(tenant.subdomain);
     const serverIp = await this.resolveServerIp();
 
     if (!tenant.customPortalDomain) {
@@ -308,21 +350,18 @@ export class CustomDomainService {
     }
 
     const domain = tenant.customPortalDomain;
-    const meta =
-      tenant.customPortalDomainMeta &&
-      typeof tenant.customPortalDomainMeta === 'object'
-        ? (tenant.customPortalDomainMeta as Record<string, any>)
-        : {};
-    const token = tenant.customPortalDomainToken || '';
+    const meta = metaOf(tenant.customPortalDomainMeta);
+    const token =
+      tenant.customPortalDomainToken || domainProof(tenant.id, domain);
 
     return {
       domain,
-      status: (tenant.customPortalDomainStatus as any) || 'PENDING_DNS',
+      status: tenant.customPortalDomainStatus as PortalDomainStatus,
       isApex: isApexPortalDomain(domain),
       hostLabel: extractDomainHostLabel(domain),
       registrableDomain: extractRegistrableDomain(domain),
-      detectedProvider: (meta.detectedProvider as DnsProviderId) || 'direct',
-      nameservers: Array.isArray(meta.nameservers) ? meta.nameservers : [],
+      detectedProvider: meta.detectedProvider || 'direct',
+      nameservers: meta.nameservers ?? [],
       verificationToken: token || null,
       cnameTarget,
       serverIp,
@@ -374,18 +413,7 @@ export class CustomDomainService {
     const altDomain = domain.startsWith('www.')
       ? domain.slice(4)
       : `www.${domain}`;
-    const conflict = await this.prisma.tenant.findFirst({
-      where: {
-        id: { not: tenantId },
-        customPortalDomain: { in: [domain, altDomain] },
-      },
-      select: { id: true },
-    });
-    if (conflict) {
-      throw new ConflictException(
-        'This domain is already connected to another workspace.',
-      );
-    }
+    await this.makeRoomFor(tenantId, domain, altDomain);
 
     const existing = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -395,40 +423,50 @@ export class CustomDomainService {
         customPortalDomainToken: true,
         customPortalDomainStatus: true,
         customPortalDomainVerifiedAt: true,
+        customPortalDomainMeta: true,
       },
     });
     if (!existing) throw new NotFoundException('Tenant not found');
 
-    const token =
-      existing.customPortalDomain === domain && existing.customPortalDomainToken
-        ? existing.customPortalDomainToken
-        : randomBytes(16).toString('hex');
+    const { provider, nameservers } = await this.detectNameservers(
+      extractRegistrableDomain(domain),
+    );
+    const same = existing.customPortalDomain === domain;
+    const before = same ? metaOf(existing.customPortalDomainMeta) : {};
+    const proven = same && existing.customPortalDomainStatus === 'VERIFIED';
+    const meta: DomainMeta = {
+      ...before,
+      detectedProvider: provider,
+      nameservers,
+      addedAt: before.addedAt ?? new Date().toISOString(),
+      grantedByQmova: before.grantedByQmova || isSuperAdmin,
+    };
 
-    const registrable = extractRegistrableDomain(domain);
-    const { provider, nameservers } = await this.detectNameservers(registrable);
-
-    const isSameVerifiedDomain =
-      existing.customPortalDomain === domain &&
-      existing.customPortalDomainStatus === 'VERIFIED';
-
-    await this.prisma.tenant.update({
-      where: { id: tenantId },
-      data: {
-        customPortalDomain: domain,
-        customPortalDomainStatus: isSameVerifiedDomain
-          ? 'VERIFIED'
-          : 'PENDING_DNS',
-        customPortalDomainToken: token,
-        customPortalDomainVerifiedAt: isSameVerifiedDomain
-          ? existing.customPortalDomainVerifiedAt
-          : null,
-        customPortalDomainError: null,
-        customPortalDomainMeta: {
-          detectedProvider: provider,
-          nameservers,
+    try {
+      await this.prisma.tenant.update({
+        where: { id: tenantId },
+        data: {
+          customPortalDomain: domain,
+          customPortalDomainStatus: proven ? 'VERIFIED' : 'PENDING_DNS',
+          customPortalDomainToken:
+            (same && existing.customPortalDomainToken) ||
+            domainProof(tenantId, domain),
+          customPortalDomainVerifiedAt: proven
+            ? existing.customPortalDomainVerifiedAt
+            : null,
+          customPortalDomainError: null,
+          customPortalDomainMeta: meta as Prisma.InputJsonObject,
         },
-      },
-    });
+      });
+    } catch (err) {
+      // Two businesses added it in the same moment.
+      if ((err as { code?: string }).code === 'P2002') {
+        throw new ConflictException(
+          'Another business has just added this address. Contact us if it is yours.',
+        );
+      }
+      throw err;
+    }
 
     await this.invalidateDomainCaches(
       existing.subdomain,
@@ -438,195 +476,55 @@ export class CustomDomainService {
     return this.getStatus(tenantId);
   }
 
-  private async probeHttpChallenge(
-    domain: string,
-    expectedToken: string,
-  ): Promise<{ reachedUs: boolean; httpsReady: boolean }> {
-    const urls: Array<{ url: string; isHttps: boolean }> = [
-      { url: `https://${domain}/.well-known/portal-verify`, isHttps: true },
-      { url: `http://${domain}/.well-known/portal-verify`, isHttps: false },
-    ];
-
-    let reachedUs = false;
-    let httpsReady = false;
-
-    for (const item of urls) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(item.url, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            token?: string;
-            host?: string;
-          } | null;
-          if (data?.token && data.token === expectedToken) {
-            reachedUs = true;
-            if (item.isHttps) httpsReady = true;
-            break;
-          }
-        }
-      } catch {
-        // continue to fallback protocol
-      }
-    }
-
-    return { reachedUs, httpsReady };
-  }
-
-  async verifyDomain(
+  /**
+   * An address that is in use belongs to the business that proved it. One that
+   * was only typed in is held for a day, and gives way at once to a business
+   * that shows the domain is its own.
+   */
+  private async makeRoomFor(
     tenantId: string,
-    isSuperAdmin = false,
-  ): Promise<CustomDomainCheckResult> {
-    await this.assertCustomDomainEntitled(tenantId, isSuperAdmin);
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
+    domain: string,
+    altDomain: string,
+  ) {
+    const others = await this.prisma.tenant.findMany({
+      where: {
+        id: { not: tenantId },
+        customPortalDomain: { in: [domain, altDomain] },
+      },
       select: {
         id: true,
         subdomain: true,
         customPortalDomain: true,
-        customPortalDomainToken: true,
+        customPortalDomainStatus: true,
         customPortalDomainMeta: true,
       },
     });
-    if (!tenant || !tenant.customPortalDomain) {
-      throw new BadRequestException('No custom domain has been added yet.');
-    }
-
-    const domain = tenant.customPortalDomain;
-    const token = tenant.customPortalDomainToken || '';
-    const cnameTarget = this.getCnameTarget();
-    const serverIp = await this.resolveServerIp();
-    const hostLabel = extractDomainHostLabel(domain);
-    const verifyHost =
-      hostLabel === '@'
-        ? `_verify.${extractRegistrableDomain(domain)}`
-        : `_verify.${domain}`;
-
-    const [
-      resolvedIps,
-      resolvedCnames,
-      verifyTxtRaw,
-      rootTxtRaw,
-      nsResult,
-      httpProbe,
-    ] = await Promise.all([
-      withTimeout(
-        dns.resolve4(domain).catch(() => [] as string[]),
-        3000,
-        [] as string[],
-      ),
-      withTimeout(
-        dns.resolveCname(domain).catch(() => [] as string[]),
-        3000,
-        [] as string[],
-      ),
-      withTimeout(
-        dns.resolveTxt(verifyHost).catch(() => [] as string[][]),
-        3000,
-        [] as string[][],
-      ),
-      withTimeout(
-        dns.resolveTxt(domain).catch(() => [] as string[][]),
-        3000,
-        [] as string[][],
-      ),
-      this.detectNameservers(extractRegistrableDomain(domain)),
-      token
-        ? this.probeHttpChallenge(domain, token)
-        : Promise.resolve({ reachedUs: false, httpsReady: false }),
-    ]);
-
-    const resolvedTxt = [...verifyTxtRaw, ...rootTxtRaw].map((parts) =>
-      parts.join(''),
-    );
-
-    const expectedTxtVal = `portal-verify=${token}`;
-    const txtMatches = Boolean(
-      token &&
-      resolvedTxt.some(
-        (val) => val.includes(expectedTxtVal) || val.trim() === token,
-      ),
-    );
-
-    const normalizedCnames = resolvedCnames.map((c) =>
-      normalizePortalDomainInput(c),
-    );
-    const cnameMatchesTarget = normalizedCnames.some(
-      (c) =>
-        c === cnameTarget || c.endsWith(`.${this.getPlatformDomainBase()}`),
-    );
-    const ipMatchesServer = Boolean(serverIp && resolvedIps.includes(serverIp));
-
-    const routingOk =
-      cnameMatchesTarget || ipMatchesServer || httpProbe.reachedUs;
-    const ownershipOk = txtMatches || httpProbe.reachedUs;
-    const verified = routingOk && ownershipOk;
-
-    let error: string | null = null;
-    if (!verified) {
-      if (!routingOk) {
-        error = isApexPortalDomain(domain)
-          ? `A record for @ does not resolve to ${serverIp || cnameTarget} yet (found: ${resolvedIps.join(', ') || 'none'}).`
-          : `CNAME record for ${hostLabel} does not resolve to ${cnameTarget} yet (found: ${normalizedCnames.join(', ') || resolvedIps.join(', ') || 'none'}).`;
-      } else if (!ownershipOk) {
-        error =
-          'DNS points to the platform, but ownership verification is pending. Add the TXT record or wait for HTTPS challenge routing.';
+    for (const other of others) {
+      if (other.customPortalDomainStatus !== 'PENDING_DNS') {
+        throw new ConflictException(
+          'This address is already used by another business on Qmova. Contact us if it is yours.',
+        );
+      }
+      const { addedAt } = metaOf(other.customPortalDomainMeta);
+      if (addedAt && since(addedAt) < HOLD_UNPROVEN_MS) {
+        const proof = domainProof(tenantId, domain);
+        if ((await hasProof(domain, [proof])).found) continue;
+        const record = proofRecord(domain, proof);
+        throw new ConflictException(
+          `Another business added this address today. If it is yours, add a TXT record where you bought the domain, then try again. Name: ${extractDomainHostLabel(record.name)} Value: ${record.value}`,
+        );
       }
     }
-
-    const now = new Date();
-    const existingMeta =
-      tenant.customPortalDomainMeta &&
-      typeof tenant.customPortalDomainMeta === 'object'
-        ? (tenant.customPortalDomainMeta as Record<string, any>)
-        : {};
-
-    await this.prisma.tenant.update({
-      where: { id: tenantId },
-      data: {
-        customPortalDomainStatus: verified ? 'VERIFIED' : 'PENDING_DNS',
-        customPortalDomainVerifiedAt: verified ? now : null,
-        customPortalDomainLastCheckedAt: now,
-        customPortalDomainError: error,
-        customPortalDomainMeta: {
-          ...existingMeta,
-          detectedProvider: nsResult.provider,
-          nameservers: nsResult.nameservers,
-          checks: {
-            routingOk,
-            ownershipOk,
-            httpsReady: Boolean(httpProbe.httpsReady),
-            resolvedIps,
-            resolvedCnames: normalizedCnames,
-            resolvedTxt,
-            viaProxy:
-              !ipMatchesServer && !cnameMatchesTarget && httpProbe.reachedUs,
-          },
-        },
-      },
-    });
-
-    await this.invalidateDomainCaches(tenant.subdomain, domain);
-    return this.getStatus(tenantId);
+    for (const other of others) await this.release(other);
   }
 
-  async disconnectDomain(tenantId: string): Promise<void> {
-    const existing = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { subdomain: true, customPortalDomain: true },
-    });
-    if (!existing) throw new NotFoundException('Tenant not found');
-
+  private async release(tenant: {
+    id: string;
+    subdomain: string;
+    customPortalDomain: string | null;
+  }) {
     await this.prisma.tenant.update({
-      where: { id: tenantId },
+      where: { id: tenant.id },
       data: {
         customPortalDomain: null,
         customPortalDomainStatus: 'NONE',
@@ -637,13 +535,275 @@ export class CustomDomainService {
         customPortalDomainMeta: {},
       },
     });
-
     await this.invalidateDomainCaches(
-      existing.subdomain,
-      existing.customPortalDomain,
+      tenant.subdomain,
+      tenant.customPortalDomain,
     );
   }
 
+  /** Opens the address as a visitor would. Says whether it reached us. */
+  private async opensHere(host: string, token?: string): Promise<boolean> {
+    try {
+      const res = await fetch(`https://${host}/.well-known/portal-verify`, {
+        headers: { Accept: 'application/json' },
+        // It is a stranger's server until we know better: never follow it.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!token) return true;
+      const body = (await res.json().catch(() => null)) as {
+        token?: string;
+      } | null;
+      return res.ok && body?.token === token;
+    } catch {
+      return false;
+    }
+  }
+
+  private async inspect(tenant: {
+    id: string;
+    subdomain: string;
+    domain: string;
+    token: string;
+    wasVerified: boolean;
+  }): Promise<Inspection> {
+    const { domain } = tenant;
+    const base = this.getPlatformDomainBase();
+    const target = this.targetFor(tenant.subdomain);
+    const [serverIp, ips, ipv6, ourIpv6, cnames, proof] = await Promise.all([
+      this.resolveServerIp(),
+      askDns(() => dns.resolve4(domain)),
+      askDns(() => dns.resolve6(domain)),
+      askDns(() => dns.resolve6(target)),
+      askDns(() => dns.resolveCname(domain)),
+      hasProof(domain, [tenant.token, domainProof(tenant.id, domain)]),
+    ]);
+
+    const names = (cnames ?? []).map((c) => normalizePortalDomainInput(c));
+    const addresses = ips ?? [];
+    const toUs = Boolean(serverIp && addresses.includes(serverIp));
+    const namedToUs = names.some(
+      (c) => c === target || c === base || c.endsWith(`.${base}`),
+    );
+    const isPublic = !addresses.some((ip) =>
+      this.urls.isPrivateOrReservedIp(ip),
+    );
+    const opens =
+      addresses.length > 0 &&
+      isPublic &&
+      (await this.opensHere(domain, tenant.token));
+
+    // Old records next to ours send some visitors to the old website.
+    const strayIps = toUs ? addresses.filter((ip) => ip !== serverIp) : [];
+    const strayIpv6 =
+      toUs || namedToUs
+        ? (ipv6 ?? []).filter((ip) => !(ourIpv6 ?? []).includes(ip))
+        : [];
+    const routingOk =
+      (toUs || namedToUs || opens) && !strayIps.length && !strayIpv6.length;
+    // Where it points can be the work of an earlier owner of the business name;
+    // pointing at this business's own address, or our code, cannot.
+    const ownershipOk =
+      tenant.wasVerified ||
+      proof.found ||
+      (target !== this.getCnameTarget() && names.includes(target));
+    // Some servers cannot open their own public address. Then DNS decides.
+    const httpsReady = opens || (routingOk && !(await this.opensHere(base)));
+
+    const isApex = isApexPortalDomain(domain);
+    const label = extractDomainHostLabel(domain);
+    const found = [...names, ...addresses].join(', ');
+    let error: string | null = null;
+    if (strayIps.length) {
+      error = `There is more than one A record. Delete the one with ${strayIps.join(' and ')}, or some visitors end up on your old website.`;
+    } else if (strayIpv6.length) {
+      error = `Delete the AAAA record with ${strayIpv6.join(' and ')}. It sends some visitors somewhere else.`;
+    } else if (!routingOk) {
+      error = found
+        ? `The address points to ${found}. Change the ${isApex && serverIp ? 'A' : 'CNAME'} record “${label}” to ${isApex && serverIp ? serverIp : target}.`
+        : 'We cannot find your record yet. It can take up to an hour after you add it.';
+    } else if (!ownershipOk) {
+      error = `The address points to us. Now add the TXT record, so we know it is yours.`;
+    } else if (!httpsReady) {
+      error =
+        'Almost there. The secure padlock is being made, which can take a few minutes. We keep checking.';
+    }
+
+    return {
+      ok: routingOk && ownershipOk && httpsReady,
+      unsure: !routingOk && ips === null,
+      error,
+      checks: {
+        routingOk,
+        ownershipOk,
+        httpsReady,
+        resolvedIps: addresses,
+        resolvedCnames: names,
+        resolvedTxt: proof.texts.filter((t) => t.startsWith('portal-verify=')),
+        viaProxy: opens && !toUs && !namedToUs,
+      },
+    };
+  }
+
+  /** "Check now". */
+  async verifyDomain(
+    tenantId: string,
+    isSuperAdmin = false,
+  ): Promise<CustomDomainCheckResult> {
+    await this.assertCustomDomainEntitled(tenantId, isSuperAdmin);
+    await this.checkDomain(tenantId);
+    return this.getStatus(tenantId);
+  }
+
+  /**
+   * Looks at an address again and saves what we found. An address that works
+   * is not switched off by one bad answer, only when it stays broken.
+   */
+  async checkDomain(
+    tenantId: string,
+  ): Promise<{ from: PortalDomainStatus; to: PortalDomainStatus }> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        subdomain: true,
+        customPortalDomain: true,
+        customPortalDomainStatus: true,
+        customPortalDomainToken: true,
+        customPortalDomainVerifiedAt: true,
+        customPortalDomainMeta: true,
+      },
+    });
+    if (!tenant || !tenant.customPortalDomain) {
+      throw new BadRequestException('Add your address first.');
+    }
+
+    const domain = tenant.customPortalDomain;
+    const from = tenant.customPortalDomainStatus as PortalDomainStatus;
+    const meta = metaOf(tenant.customPortalDomainMeta);
+    const wasVerified = from === 'VERIFIED' || from === 'PAUSED';
+    const [found, included, host] = await Promise.all([
+      this.inspect({
+        id: tenant.id,
+        subdomain: tenant.subdomain,
+        domain,
+        token: tenant.customPortalDomainToken || domainProof(tenantId, domain),
+        wasVerified,
+      }),
+      meta.grantedByQmova || this.planIncludesDomain(tenantId),
+      this.detectNameservers(extractRegistrableDomain(domain)),
+    ]);
+
+    const now = new Date();
+    const failingSince =
+      wasVerified && !found.ok && !found.unsure
+        ? (meta.failingSince ?? now.toISOString())
+        : null;
+    const notIncludedSince = included
+      ? null
+      : (meta.notIncludedSince ?? now.toISOString());
+
+    let to: PortalDomainStatus = found.ok ? 'VERIFIED' : 'PENDING_DNS';
+    if (wasVerified && since(failingSince) < BROKEN_FOR_MS) to = 'VERIFIED';
+    if (to === 'VERIFIED' && !included) {
+      if (from !== 'VERIFIED' || since(notIncludedSince) >= PLAN_GRACE_MS) {
+        to = 'PAUSED';
+      }
+    }
+
+    const next: DomainMeta = {
+      ...meta,
+      detectedProvider: host.nameservers.length
+        ? host.provider
+        : meta.detectedProvider,
+      nameservers: host.nameservers.length
+        ? host.nameservers
+        : meta.nameservers,
+      // No answer: keep showing what we saw last.
+      checks: found.unsure && meta.checks ? meta.checks : found.checks,
+      failingSince: to === 'PENDING_DNS' ? null : failingSince,
+      notIncludedSince,
+    };
+    const saved = await this.prisma.tenant.updateMany({
+      // Someone may have changed or removed the address while we looked.
+      where: { id: tenantId, customPortalDomain: domain },
+      data: {
+        customPortalDomainStatus: to,
+        customPortalDomainVerifiedAt:
+          to === 'PENDING_DNS'
+            ? null
+            : (tenant.customPortalDomainVerifiedAt ?? now),
+        customPortalDomainLastCheckedAt: now,
+        customPortalDomainError:
+          found.unsure && wasVerified ? null : found.error,
+        customPortalDomainMeta: next as Prisma.InputJsonObject,
+      },
+    });
+    if (saved.count === 0) return { from, to: from };
+    if (from !== to) {
+      await this.invalidateDomainCaches(tenant.subdomain, domain);
+    }
+    return { from, to };
+  }
+
+  /** Tells the owners when an address starts or stops working by itself. */
+  async tellOwners(tenantId: string, to: PortalDomainStatus): Promise<void> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        customPortalDomain: true,
+        customPortalDomainError: true,
+        subdomain: true,
+        users: { where: { role: 'OWNER' }, select: { email: true } },
+      },
+    });
+    const domain = tenant?.customPortalDomain;
+    if (!tenant || !domain) return;
+    const ours = `${tenant.subdomain}.${this.getPlatformDomainBase()}`;
+    const news = {
+      VERIFIED: {
+        subject: `${domain} works now`,
+        lines: [
+          `Customers can book at https://${domain}/booking. New messages use this address from now on.`,
+        ],
+      },
+      PENDING_DNS: {
+        subject: `${domain} stopped working`,
+        lines: [
+          `Links in your messages use ${ours} again, so customers can still book.`,
+          tenant.customPortalDomainError ?? '',
+        ].filter(Boolean),
+      },
+      PAUSED: {
+        subject: `${domain} now sends customers to ${ours}`,
+        lines: [
+          'Your plan does not include your own web address. Links you shared keep working, but customers see our address.',
+        ],
+      },
+      NONE: null,
+    }[to];
+    if (!news) return;
+    for (const { email } of tenant.users) {
+      await this.emailService?.sendNotice(email, {
+        ...news,
+        button: {
+          text: 'Open settings',
+          path: '/dashboard/settings/workspace?tab=customer#custom-domain',
+        },
+      });
+    }
+  }
+
+  async disconnectDomain(tenantId: string): Promise<void> {
+    const existing = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, subdomain: true, customPortalDomain: true },
+    });
+    if (!existing) throw new NotFoundException('Tenant not found');
+    await this.release(existing);
+  }
+
+  /** Only addresses a business has shown to be its own. */
   async isKnownCustomDomainOrigin(origin: string): Promise<boolean> {
     try {
       const hostname = normalizePortalDomainInput(new URL(origin).hostname);
@@ -653,7 +813,7 @@ export class CustomDomainService {
         const rows = await this.prisma.tenant.findMany({
           where: {
             customPortalDomain: { not: null },
-            customPortalDomainStatus: { in: ['PENDING_DNS', 'VERIFIED'] },
+            customPortalDomainStatus: 'VERIFIED',
           },
           select: { customPortalDomain: true },
         });
@@ -714,7 +874,7 @@ export class CustomDomainService {
     const match = await this.prisma.tenant.findFirst({
       where: {
         customPortalDomain: { in: candidates },
-        customPortalDomainStatus: { in: ['PENDING_DNS', 'VERIFIED'] },
+        customPortalDomainStatus: { not: 'NONE' },
       },
       select: { id: true },
     });
@@ -733,7 +893,7 @@ export class CustomDomainService {
     const tenant = await this.prisma.tenant.findFirst({
       where: {
         customPortalDomain: { in: candidates },
-        customPortalDomainStatus: { in: ['PENDING_DNS', 'VERIFIED'] },
+        customPortalDomainStatus: { not: 'NONE' },
       },
       select: {
         subdomain: true,

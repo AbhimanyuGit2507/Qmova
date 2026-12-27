@@ -1,543 +1,367 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Copy,
-  ExternalLink,
-  Globe,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, ExternalLink, Globe, RefreshCw, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
-import { Badge, Button, Field, Input, Notice } from '@/components/ui';
+import { Badge, Button, buttonVariants, ConfirmDialog, Field, Input, Notice, Select, SelectItem, Spinner } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { DnsRecordList } from './DnsRecordList';
 
-type RegistrarTab = 'hostinger' | 'namecheap' | 'cloudflare' | 'direct';
+type Provider = 'hostinger' | 'namecheap' | 'cloudflare' | 'godaddy' | 'direct';
 
-interface CustomDomainStatusPayload {
+interface DomainStatus {
   domain: string | null;
-  status: 'NONE' | 'PENDING_DNS' | 'VERIFIED' | 'ERROR';
+  status: 'NONE' | 'PENDING_DNS' | 'VERIFIED' | 'PAUSED';
   isApex: boolean;
-  hostLabel: string;
   registrableDomain: string | null;
-  detectedProvider: RegistrarTab | 'godaddy';
-  nameservers: string[];
-  verificationToken: string | null;
-  cnameTarget: string;
-  serverIp: string | null;
-  verifiedAt: string | null;
+  detectedProvider: Provider;
   lastCheckedAt: string | null;
   error: string | null;
-  checks: {
-    routingOk: boolean;
-    ownershipOk: boolean;
-    httpsReady: boolean;
-    resolvedIps: string[];
-    resolvedCnames: string[];
-    resolvedTxt: string[];
-    viaProxy: boolean;
-  };
-  recommendedRecords: Array<{
-    type: 'A' | 'CNAME' | 'TXT';
-    host: string;
-    value: string;
-    ttl: string;
-    required: boolean;
-    purpose: string;
-  }>;
+  checks: { routingOk: boolean; ownershipOk: boolean; httpsReady: boolean; viaProxy: boolean };
+  recommendedRecords: { type: string; host: string; value: string; required: boolean; purpose: string }[];
 }
 
-const REGISTRAR_GUIDES: Record<
-  RegistrarTab,
-  { label: string; steps: string[]; note: string }
-> = {
+const PROVIDERS: Record<Provider, { label: string; steps: string[]; note?: string }> = {
   hostinger: {
     label: 'Hostinger',
-    steps: [
-      'Log in to Hostinger hPanel -> Domains -> click Manage on your domain.',
-      'Open DNS / Nameservers -> Manage DNS records.',
-      'Add the record below (enter only "@" for root domains or the prefix e.g. "book" in Name).',
-      'Click Add Record, wait 1–2 minutes, then click Check now below.',
-    ],
-    note: 'Hostinger automatically appends your domain name in the Name column — do not type your full domain twice.',
+    steps: ['Log in to Hostinger and open Domains.', 'Click Manage next to your domain, then DNS / Nameservers.', 'Add each record below and save.'],
   },
   namecheap: {
     label: 'Namecheap',
-    steps: [
-      'Sign in to Namecheap -> Domain List -> Manage next to your domain.',
-      'Click the Advanced DNS tab (requires Namecheap BasicDNS or PremiumDNS).',
-      'Click Add New Record, select the exact Type and Host below, and save.',
-      'Wait 1–5 minutes for propagation, then click Check now.',
-    ],
-    note: 'In Namecheap Advanced DNS, enter only "@" or "book" as Host — never "book.yourdomain.com".',
+    steps: ['Log in to Namecheap and open Domain List.', 'Click Manage next to your domain, then Advanced DNS.', 'Click Add New Record for each record below and save.'],
   },
   cloudflare: {
     label: 'Cloudflare',
-    steps: [
-      'Open your zone in Cloudflare Dashboard -> DNS -> Records.',
-      'Click Add record and enter the Name and Target / IPv4 address below.',
-      'You may leave Proxy status On (Orange Cloud) or DNS Only (Grey Cloud) — both work.',
-      'Click Check now.',
-    ],
-    note: 'If Proxied (Orange) is enabled, ensure SSL/TLS encryption mode in Cloudflare is set to Full or Full (Strict).',
+    steps: ['Log in to Cloudflare and open your domain.', 'Open DNS, then Records.', 'Click Add record for each record below and save.'],
+    note: 'Switch the orange cloud off (DNS only) for the first record. It is the simplest way to get the secure padlock.',
+  },
+  godaddy: {
+    label: 'GoDaddy',
+    steps: ['Log in to GoDaddy and open My Products.', 'Click DNS next to your domain.', 'Click Add New Record for each record below and save.'],
   },
   direct: {
     label: 'Somewhere else',
-    steps: [
-      'Open DNS Zone Management at your registrar (GoDaddy, Porkbun, Route53, Domains.co.za, etc.).',
-      'Add the A record (for root domain) or CNAME record (for booking subdomain) below.',
-      'Optionally add the TXT record if pre-verifying before DNS cutover.',
-      'Return here and click Check now.',
-    ],
-    note: 'The secure padlock appears by itself once the address works.',
+    steps: ['Log in where you bought your domain.', 'Open the DNS settings. They can also be called DNS zone or name records.', 'Add each record below and save.'],
   },
 };
 
-interface CustomDomainPanelProps {
-  tenantId: string;
-  isEntitled: boolean;
-  onRequestUpgrade?: () => void;
+function Step({ done, title, text }: { done: boolean; title: string; text: string }) {
+  const Icon = done ? CheckCircle2 : AlertCircle;
+  return (
+    <li className="flex items-start gap-3 rounded-lg border border-border p-3">
+      <Icon className={cn('mt-0.5 size-4 shrink-0', done ? 'text-success' : 'text-warning')} aria-hidden />
+      <span>
+        <span className="block text-sm font-medium text-on-surface">{title}</span>
+        <span className="block text-xs text-on-surface-variant">{text}</span>
+      </span>
+    </li>
+  );
 }
+
+const cleanHost = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, '')
+    .split(/[/?#]/)[0];
 
 export function CustomDomainPanel({
   tenantId,
   isEntitled,
   onRequestUpgrade,
-}: CustomDomainPanelProps) {
+}: {
+  tenantId: string;
+  isEntitled: boolean;
+  onRequestUpgrade?: () => void;
+}) {
   const queryClient = useQueryClient();
-  const [domainInput, setDomainInput] = useState('');
-  const [registrarOverride, setRegistrarOverride] = useState<RegistrarTab | null>(null);
-  const [showSubpathGuide, setShowSubpathGuide] = useState(false);
+  const key = ['tenant', tenantId, 'custom-domain'];
+  const [input, setInput] = useState('');
+  const [chosenProvider, setChosenProvider] = useState<Provider | null>(null);
+  const [asking, setAsking] = useState<'change' | 'remove' | null>(null);
 
-  const { data: statusData, isLoading } = useQuery<CustomDomainStatusPayload | null>({
-    queryKey: ['tenant', tenantId, 'custom-domain'],
-    queryFn: () => fetchApi(`/tenant/${tenantId}/custom-domain`),
+  const { data, isLoading, isError, refetch } = useQuery<DomainStatus>({
+    queryKey: key,
+    queryFn: () => fetchApi(`/tenant/${tenantId}/custom-domain`) as Promise<DomainStatus>,
     enabled: Boolean(tenantId),
+    // We look by ourselves every few minutes: show it when it starts to work.
+    refetchInterval: (query) => (query.state.data?.status === 'PENDING_DNS' ? 20_000 : false),
   });
 
-  const activeRegistrar: RegistrarTab = useMemo(() => {
-    if (registrarOverride) return registrarOverride;
-    const detected = statusData?.detectedProvider;
-    if (
-      detected === 'hostinger' ||
-      detected === 'namecheap' ||
-      detected === 'cloudflare'
-    ) {
-      return detected;
-    }
-    return 'hostinger';
-  }, [registrarOverride, statusData?.detectedProvider]);
+  const saved = (status: DomainStatus) => {
+    queryClient.setQueryData(key, status);
+    queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
+  };
+  const failed = (fallback: string) => (err: AnyFixMe) => toast.error(err?.message || fallback);
 
-  const connectMutation = useMutation({
-    mutationFn: (domain: string) =>
-      fetchApi<CustomDomainStatusPayload>(`/tenant/${tenantId}/custom-domain`, {
-        method: 'POST',
-        body: JSON.stringify({ domain }),
-      }),
-    onSuccess: (res) => {
-      queryClient.setQueryData(['tenant', tenantId, 'custom-domain'], res);
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Saved. Now add the record below where you bought the address.');
-    },
-    onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'We could not save that address.');
-    },
-  });
-
-  const verifyMutation = useMutation({
-    mutationFn: () =>
-      fetchApi<CustomDomainStatusPayload>(`/tenant/${tenantId}/custom-domain/verify`, {
-        method: 'POST',
-      }),
-    onSuccess: (res) => {
-      queryClient.setQueryData(['tenant', tenantId, 'custom-domain'], res);
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      if (res?.status === 'VERIFIED') {
-        toast.success(`Done. https://${res.domain}/booking works now.`);
-      } else {
-        toast.warning(res?.error || 'Not there yet. Changes can take up to an hour.');
-      }
-    },
-    onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'We could not check. Try again in a minute.');
-    },
-  });
-
-  const disconnectMutation = useMutation({
+  const connect = useMutation({
     mutationFn: () =>
       fetchApi(`/tenant/${tenantId}/custom-domain`, {
-        method: 'DELETE',
-      }),
-    onSuccess: () => {
-      setDomainInput('');
-      queryClient.invalidateQueries({ queryKey: ['tenant', tenantId, 'custom-domain'] });
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Your own address is no longer used');
+        method: 'POST',
+        body: JSON.stringify({ domain: input.trim() }),
+      }) as Promise<DomainStatus>,
+    onSuccess: (res) => {
+      saved(res);
+      setInput('');
+      setAsking(null);
+      toast.success('Saved. Now add the records below where you bought the domain.');
     },
-    onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'Could not disconnect. Try again.');
-    },
+    onError: () => setAsking(null),
   });
 
-  const copyText = (val: string, label: string) => {
-    navigator.clipboard?.writeText(val);
-    toast.success(`${label} copied`);
-  };
+  const check = useMutation({
+    mutationFn: () => fetchApi(`/tenant/${tenantId}/custom-domain/verify`, { method: 'POST' }) as Promise<DomainStatus>,
+    onSuccess: (res) => {
+      saved(res);
+      if (res.status === 'VERIFIED' && !res.error) toast.success(`${res.domain} works.`);
+      else toast.warning(res.error || 'Not there yet. Changes can take up to an hour.');
+    },
+    onError: failed('We could not check. Try again in a minute.'),
+  });
 
-  const connectedDomain = statusData?.domain;
-  const isVerified = statusData?.status === 'VERIFIED';
-  const liveBookingUrl = connectedDomain ? `https://${connectedDomain}/booking` : '';
-  const cleanPreviewHost = (domainInput || connectedDomain || 'book.yourdomain.com')
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .split('/')[0];
+  const remove = useMutation({
+    mutationFn: () => fetchApi(`/tenant/${tenantId}/custom-domain`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setAsking(null);
+      queryClient.invalidateQueries({ queryKey: key });
+      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
+      toast.success('Links use our address again.');
+    },
+    onError: failed('Could not remove it. Try again.'),
+  });
 
-  const guide = REGISTRAR_GUIDES[activeRegistrar];
+  const domain = data?.domain;
+  const works = data?.status === 'VERIFIED';
+  const paused = data?.status === 'PAUSED';
+  const provider = chosenProvider ?? data?.detectedProvider ?? 'direct';
+  const guide = PROVIDERS[provider];
+  const typed = cleanHost(input);
+
+  const records = data && domain && (
+    <div className="space-y-4">
+      <Field label="Where did you buy the domain?">
+        <Select value={provider} onValueChange={(v) => v && setChosenProvider(v as Provider)}>
+          {(Object.keys(PROVIDERS) as Provider[]).map((id) => (
+            <SelectItem key={id} value={id}>
+              {PROVIDERS[id].label}
+            </SelectItem>
+          ))}
+        </Select>
+      </Field>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-on-surface-variant">
+        {guide.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      {guide.note && <p className="text-sm text-on-surface-variant">{guide.note}</p>}
+      <DnsRecordList records={data.recommendedRecords.map((r) => ({ ...r, optional: !r.required }))} />
+    </div>
+  );
 
   return (
-    <div id="custom-domain" className="space-y-4 border-t border-border pt-6">
+    <section id="custom-domain" className="scroll-mt-24 space-y-4 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
-              <Globe className="size-4 text-primary" />
-              Your own web address
-            </h3>
-            {isVerified ? (
-              <Badge tone="success" size="sm">Working</Badge>
-            ) : connectedDomain ? (
-              <Badge tone="warning" size="sm">Not connected yet</Badge>
-            ) : null}
-          </div>
+        <div className="min-w-0">
+          <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-on-surface">
+            <Globe className="size-4 text-primary" aria-hidden />
+            Your own web address
+            {works && (
+              <Badge tone="success" size="sm">
+                Working
+              </Badge>
+            )}
+            {paused && (
+              <Badge tone="warning" size="sm">
+                Not in your plan
+              </Badge>
+            )}
+            {data?.status === 'PENDING_DNS' && (
+              <Badge tone="warning" size="sm">
+                Not connected yet
+              </Badge>
+            )}
+          </h3>
           <p className="mt-1 text-xs text-on-surface-variant">
-            Customers book on an address you own, for example{' '}
-            <code className="font-mono text-on-surface">book.yourbusiness.co.za</code>. We set up the secure padlock for you.
+            Customers book on an address you own, for example book.yourbusiness.co.za. They see your name, not ours.
           </p>
         </div>
-
         {!isEntitled && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onRequestUpgrade?.()}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => onRequestUpgrade?.()}>
             <Sparkles className="size-3.5 text-warning" />
             See plans
           </Button>
         )}
       </div>
 
-      {!isEntitled ? null : isLoading ? (
-        <div className="flex items-center gap-2 py-4 text-xs text-on-surface-variant">
-          <Loader2 className="size-4 animate-spin" />
-          Loading
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {/* Domain Input Form */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!domainInput.trim()) return;
-              connectMutation.mutate(domainInput.trim());
-            }}
-            className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface-container-low/40 p-4 sm:flex-row sm:items-end"
-          >
-            <div className="flex-1 min-w-0">
-              <Field
-                label="The address you want to use"
-                hint={`Customers will open https://${cleanPreviewHost}/booking`}
-              >
-                <Input
-                  type="text"
-                  value={domainInput}
-                  onChange={(e) => setDomainInput(e.target.value)}
-                  placeholder={connectedDomain || 'book.yourbusiness.co.za'}
-                  className="font-mono text-xs"
-                />
-              </Field>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 sm:pb-6">
-              <Button
-                type="submit"
-                size="sm"
-                loading={connectMutation.isPending}
-                disabled={!domainInput.trim()}
-              >
-                {connectedDomain ? 'Change address' : 'Connect'}
-              </Button>
-              {connectedDomain && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => disconnectMutation.mutate()}
-                  loading={disconnectMutation.isPending}
-                  aria-label="Stop using this address"
+      {isLoading && isEntitled && <Spinner />}
+      {isError && isEntitled && (
+        <Notice tone="danger" title="We could not load your address">
+          <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>
+            Try again
+          </Button>
+        </Notice>
+      )}
+
+      {domain && data && (
+        <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 break-all text-base font-semibold text-on-surface">{domain}</p>
+            <div className="flex flex-wrap gap-2">
+              {works && (
+                <a
+                  href={`https://${domain}/booking`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
-                  <Trash2 className="size-3.5 text-danger" />
+                  <ExternalLink className="size-3.5" aria-hidden />
+                  Open booking page
+                </a>
+              )}
+              {isEntitled && (
+                <Button type="button" size="sm" loading={check.isPending} onClick={() => check.mutate()}>
+                  <RefreshCw className="size-3.5" />
+                  Check now
                 </Button>
               )}
+              <Button type="button" size="sm" variant="outline" onClick={() => setAsking('remove')}>
+                Remove
+              </Button>
             </div>
-          </form>
+          </div>
 
-          {/* DNS Wizard & Live Verification */}
-          {connectedDomain && statusData && (
-            <div className="rounded-xl border border-border bg-card p-4 space-y-5">
-              {/* Header Status Row */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-on-surface">
-                      {connectedDomain}
-                    </span>
-                    <Badge tone={statusData.isApex ? 'neutral' : 'info'} size="sm">
-                      {statusData.isApex ? 'Main address' : 'Part of your address'}
-                    </Badge>
-                    {statusData.detectedProvider !== 'direct' && (
-                      <Badge tone="neutral" size="sm" className="capitalize">
-                        Bought at {statusData.detectedProvider}
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-on-surface-variant">
-                    Booking page:{' '}
-                    <a
-                      href={liveBookingUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={cn(
-                        'font-mono underline-offset-2 hover:underline',
-                        isVerified ? 'text-success font-medium' : 'text-on-surface-variant',
-                      )}
-                    >
-                      {liveBookingUrl}
-                    </a>
-                  </p>
-                </div>
+          {paused && (
+            <Notice tone="warning" title="Your plan does not include your own web address">
+              Visitors to {domain} go on to our address for your business, so links you shared keep working.
+            </Notice>
+          )}
+          {works && !isEntitled && (
+            <Notice tone="warning" title="Your plan no longer includes this">
+              {domain} works for two weeks after your plan changed. After that, visitors go on to our address for your business.
+            </Notice>
+          )}
+          {works && data.error && (
+            <Notice tone="warning" title="Something changed at your domain">
+              {data.error} If it stays like this for an hour, links in your messages use our address again.
+            </Notice>
+          )}
 
-                <div className="flex items-center gap-2">
-                  {isVerified && (
-                    <a href={liveBookingUrl} target="_blank" rel="noopener noreferrer">
-                      <Button type="button" size="xs" variant="outline">
-                        <ExternalLink className="size-3.5" />
-                        Open /booking
-                      </Button>
-                    </a>
-                  )}
-                  <Button
-                    type="button"
-                    size="xs"
-                    onClick={() => verifyMutation.mutate()}
-                    loading={verifyMutation.isPending}
-                  >
-                    <RefreshCw className="size-3.5" />
-                    Check now
-                  </Button>
-                </div>
-              </div>
-
-              {/* Verification Diagnostic Pills */}
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-container-low/40 px-3 py-2 text-xs">
-                  {statusData.checks.routingOk ? (
-                    <CheckCircle2 className="size-4 text-success shrink-0" />
-                  ) : (
-                    <AlertCircle className="size-4 text-warning shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-medium text-on-surface">Points to Qmova</div>
-                    <div className="text-[11px] text-on-surface-variant">
-                      {statusData.checks.routingOk
-                        ? statusData.checks.viaProxy
-                          ? 'Yes, through Cloudflare'
-                          : 'Yes'
-                        : 'Not yet'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-container-low/40 px-3 py-2 text-xs">
-                  {statusData.checks.ownershipOk ? (
-                    <ShieldCheck className="size-4 text-success shrink-0" />
-                  ) : (
-                    <AlertCircle className="size-4 text-warning shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-medium text-on-surface">It is yours</div>
-                    <div className="text-[11px] text-on-surface-variant">
-                      {statusData.checks.ownershipOk
-                        ? 'Confirmed'
-                        : 'Not confirmed yet'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-container-low/40 px-3 py-2 text-xs">
-                  {isVerified ? (
-                    <CheckCircle2 className="size-4 text-success shrink-0" />
-                  ) : (
-                    <AlertCircle className="size-4 text-outline shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-medium text-on-surface">Secure padlock</div>
-                    <div className="text-[11px] text-on-surface-variant">
-                      {isVerified ? 'On, and renews by itself' : 'Added once the address works'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {statusData.error && (
-                <Notice tone="warning" title="Not working yet">
-                  <p className="text-xs">{statusData.error}</p>
+          {data.status === 'PENDING_DNS' && (
+            <>
+              <ul className="grid gap-2 sm:grid-cols-3">
+                <Step
+                  done={data.checks.routingOk}
+                  title="Points to us"
+                  text={data.checks.routingOk ? (data.checks.viaProxy ? 'Yes, through Cloudflare' : 'Yes') : 'Not yet'}
+                />
+                <Step
+                  done={data.checks.ownershipOk}
+                  title="It is yours"
+                  text={data.checks.ownershipOk ? 'Confirmed' : 'Not confirmed yet'}
+                />
+                <Step
+                  done={data.checks.httpsReady}
+                  title="Secure padlock"
+                  text={data.checks.httpsReady ? 'On, and renews by itself' : 'We add it when the rest is done'}
+                />
+              </ul>
+              {data.error && data.lastCheckedAt && <Notice tone="warning">{data.error}</Notice>}
+              {data.isApex && (
+                <Notice tone="info" title="Do you have a website on this address?">
+                  It would be replaced by your booking page. To keep your website, use book.{data.registrableDomain} here
+                  instead. Your email keeps working either way.
                 </Notice>
               )}
+              {records}
+              <p className="text-xs text-on-surface-variant">
+                We check every few minutes and email you when it works. You can close this page.
+              </p>
+            </>
+          )}
 
-              {/* Registrar Selector Tabs */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2">
-                  {(Object.keys(REGISTRAR_GUIDES) as RegistrarTab[]).map((tabKey) => (
-                    <button
-                      key={tabKey}
-                      type="button"
-                      onClick={() => setRegistrarOverride(tabKey)}
-                      className={cn(
-                        'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                        activeRegistrar === tabKey
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted/50 text-on-surface-variant hover:text-on-surface',
-                      )}
-                    >
-                      {REGISTRAR_GUIDES[tabKey].label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* DNS Records Table */}
-                <div className="overflow-x-auto rounded-lg border border-border">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-muted/50 text-[11px] uppercase text-on-surface-variant">
-                      <tr>
-                        <th className="px-3 py-2">Type</th>
-                        <th className="px-3 py-2">Name / Host</th>
-                        <th className="px-3 py-2">Value / Points To</th>
-                        <th className="px-3 py-2">TTL</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {statusData.recommendedRecords.map((rec, i) => (
-                        <tr key={i} className="bg-card">
-                          <td className="px-3 py-2.5 font-mono font-semibold text-on-surface">
-                            {rec.type}
-                            {!rec.required && (
-                              <span className="ml-1.5 text-[10px] font-sans font-normal text-on-surface-variant">
-                                (optional)
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <button
-                              type="button"
-                              onClick={() => copyText(rec.host, 'Host')}
-                              className="inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-on-surface hover:bg-muted cursor-pointer"
-                            >
-                              {rec.host}
-                              <Copy className="size-3 text-outline" />
-                            </button>
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <button
-                              type="button"
-                              onClick={() => copyText(rec.value, 'Value')}
-                              className="inline-flex items-center gap-1.5 rounded bg-muted/60 px-2 py-0.5 font-mono text-on-surface hover:bg-muted break-all cursor-pointer"
-                            >
-                              {rec.value}
-                              <Copy className="size-3 shrink-0 text-outline" />
-                            </button>
-                            <p className="mt-1 text-[11px] text-on-surface-variant">
-                              {rec.purpose}
-                            </p>
-                          </td>
-                          <td className="px-3 py-2.5 text-on-surface-variant">{rec.ttl}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Provider Step-by-Step Instructions */}
-                <div className="rounded-lg bg-muted/30 p-3.5 text-xs space-y-1.5">
-                  <div className="font-semibold text-on-surface">
-                    {guide.label} steps:
-                  </div>
-                  <ol className="list-decimal pl-4 space-y-1 text-on-surface-variant">
-                    {guide.steps.map((s, idx) => (
-                      <li key={idx}>{s}</li>
-                    ))}
-                  </ol>
-                  <p className="pt-1 text-[11px] text-primary font-medium">{guide.note}</p>
-                </div>
-              </div>
-
-              {/* Co-existence Subpath Guide for keeping existing website on apex domain */}
-              {!statusData.isApex && (
-                <div className="rounded-lg border border-border">
-                  <button
-                    type="button"
-                    onClick={() => setShowSubpathGuide((v) => !v)}
-                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-medium text-on-surface hover:bg-muted/30 cursor-pointer"
-                  >
-                    <span>
-                      Already have a website on{' '}
-                      <code className="font-mono">{statusData.registrableDomain}</code>? Keep it live and map{' '}
-                      <code className="font-mono">{statusData.registrableDomain}/booking</code>
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'size-4 text-outline transition-transform',
-                        showSubpathGuide && 'rotate-180',
-                      )}
-                    />
-                  </button>
-                  {showSubpathGuide && (
-                    <div className="border-t border-border p-3.5 space-y-3 text-xs text-on-surface-variant">
-                      <p>
-                        Point <code className="font-mono">{connectedDomain}</code> via the CNAME above, then add either rule on your main site so visitors opening{' '}
-                        <code className="font-mono">https://{statusData.registrableDomain}/booking</code> land seamlessly on your booking portal:
-                      </p>
-                      <div className="space-y-1">
-                        <div className="font-semibold text-on-surface">Hostinger / Apache (.htaccess redirect):</div>
-                        <pre className="overflow-x-auto rounded bg-muted p-2.5 font-mono text-[11px] text-on-surface">
-{`Redirect 302 /booking https://${connectedDomain}/booking`}
-                        </pre>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="font-semibold text-on-surface">Cloudflare / Nginx invisible proxy (keeps /booking URL):</div>
-                        <pre className="overflow-x-auto rounded bg-muted p-2.5 font-mono text-[11px] text-on-surface">
-{`location ^~ /booking {
-  proxy_pass https://${connectedDomain}/booking;
-  proxy_set_header Host ${connectedDomain};
-}`}
-                        </pre>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+          {works && (
+            <details className="group">
+              <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-on-surface sm:min-h-9">
+                Show the records
+              </summary>
+              <div className="pt-2">{records}</div>
+            </details>
+          )}
+          {works && !data.isApex && (
+            <p className="text-xs text-on-surface-variant">
+              Have a website on {data.registrableDomain}? Add a “Book now” button there that opens https://{domain}/booking.
+            </p>
           )}
         </div>
       )}
-    </div>
+
+      {isEntitled && data && (
+        <form
+          className="flex flex-col gap-3 sm:flex-row sm:items-start"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!typed) return;
+            if (works && typed !== domain) setAsking('change');
+            else connect.mutate();
+          }}
+        >
+          <Field
+            label={domain ? 'Use another address' : 'The address you want to use'}
+            hint={typed ? `Customers will open https://${typed}/booking` : undefined}
+            className="flex-1"
+          >
+            <Input
+              type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="book.yourbusiness.co.za"
+            />
+          </Field>
+          <Button
+            type="submit"
+            variant={domain ? 'outline' : 'default'}
+            className="sm:mt-7"
+            loading={connect.isPending}
+            disabled={!typed}
+          >
+            {domain ? 'Change address' : 'Connect'}
+          </Button>
+        </form>
+      )}
+
+      {connect.isError && (
+        <Notice tone="danger" title="We could not save that address">
+          <span className="select-text break-words">{(connect.error as Error).message}</span>
+        </Notice>
+      )}
+
+      <ConfirmDialog
+        open={asking === 'change'}
+        title={`Change to ${typed}?`}
+        confirmLabel="Change address"
+        loading={connect.isPending}
+        onConfirm={() => connect.mutate()}
+        onClose={() => setAsking(null)}
+      >
+        {domain} stops working straight away, also in messages you already sent. Links use our address until {typed} works.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={asking === 'remove'}
+        danger
+        title={`Stop using ${domain}?`}
+        confirmLabel="Stop using it"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setAsking(null)}
+      >
+        {works
+          ? 'Links to it stop working, also in messages you already sent. New messages use our address.'
+          : 'You can add it again later.'}
+      </ConfirmDialog>
+    </section>
   );
 }
-
