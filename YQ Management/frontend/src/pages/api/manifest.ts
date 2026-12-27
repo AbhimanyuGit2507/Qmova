@@ -1,28 +1,20 @@
 import { DEFAULT_PRIMARY, showsPoweredBy } from '@yq/shared';
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { isOwnAddress, visitedHost } from '../../lib/customer-host';
 import { getBackendUrl } from '../../lib/api';
 
 export default async function handler(req: NextApiRequest, reqRes: NextApiResponse) {
   const { subdomain, host: queryHost } = req.query;
-  const rawHost =
-    (typeof queryHost === 'string' && queryHost) ||
-    (req.headers['x-forwarded-host'] as string) ||
-    req.headers.host ||
-    '';
-  const cleanHost = rawHost.split(',')[0].split(':')[0].trim().toLowerCase();
+  const cleanHost =
+    typeof queryHost === 'string' && queryHost
+      ? visitedHost({ host: queryHost })
+      : visitedHost({ forwarded: req.headers['x-forwarded-host'], host: req.headers.host });
 
   let tenant: AnyFixMe = null;
   const backendUrl = getBackendUrl();
 
   // 1. Try custom portal host lookup when host doesn't belong to platform domain
-  if (
-    cleanHost &&
-    !cleanHost.includes('localhost') &&
-    !cleanHost.includes('127.0.0.1') &&
-    !cleanHost.endsWith('qmova.yqbuddy.com') &&
-    !cleanHost.endsWith('qmova.com') &&
-    !cleanHost.endsWith('qmova.app')
-  ) {
+  if (isOwnAddress(cleanHost)) {
     try {
       const hostRes = await fetch(
         `${backendUrl}/tenant/public/by-host?host=${encodeURIComponent(cleanHost)}`,

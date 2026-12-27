@@ -53,6 +53,17 @@ export function sitemapXml(siteUrl: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
+/** On the address of a business: its booking page may be found, tickets of people may not. */
+export const customerRobotsTxt = [
+  'User-agent: *',
+  'Allow: /',
+  'Disallow: /customer/',
+  'Disallow: /status/',
+  'Disallow: /pay/',
+  'Disallow: /api/',
+  '',
+].join('\n');
+
 export function robotsTxt(siteUrl: string): string {
   return [
     'User-agent: *',

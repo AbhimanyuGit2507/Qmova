@@ -2,24 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { fetchApi } from '../lib/api';
-
-const PLATFORM_BASES = [
-  process.env.NEXT_PUBLIC_DOMAIN_BASE || '',
-  'qmova.yqbuddy.com',
-  'qmova.com',
-  'qmova.app',
-]
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
+import { isOwnAddress } from '../lib/customer-host';
 
 function detectCustomDomainHost(): boolean {
   if (typeof window === 'undefined') return false;
   if (document.body?.dataset?.portalWhiteLabel === 'true') return true;
-  const host = window.location.hostname.toLowerCase();
-  if (!host || host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) {
-    return false;
-  }
-  return !PLATFORM_BASES.some((base) => host === base || host.endsWith(`.${base}`));
+  return isOwnAddress(window.location.hostname.toLowerCase());
 }
 
 /** Pages whose form fills the screen: the banner must not sit on top of it. */

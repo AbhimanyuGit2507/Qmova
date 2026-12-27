@@ -54,7 +54,8 @@ export function formFromTenant(tenant: AnyFixMe, brandingAllowed: boolean): Expe
       tvPrivacyMode: tvPrivacyModeFor(tenant),
     },
     branding: {
-      enabled: brandingAllowed && Boolean(tenant?.branding?.enabled),
+      // Customers see a saved look until it is switched off, so show it as on.
+      enabled: brandingAllowed && (tenant?.branding?.enabled ?? Boolean(tenant?.branding)),
       logoUrl: tenant?.branding?.logoUrl || '',
       primaryColor: tenant?.branding?.primaryColor || BRAND_COLOR,
     },

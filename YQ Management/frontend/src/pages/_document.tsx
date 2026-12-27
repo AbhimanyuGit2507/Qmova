@@ -5,7 +5,6 @@ export default function Document() {
     <Html lang="en" suppressHydrationWarning>
       <Head>
         <link key="portal-manifest" rel="manifest" href="/api/manifest" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#F6F8FC" media="(prefers-color-scheme: light)" />

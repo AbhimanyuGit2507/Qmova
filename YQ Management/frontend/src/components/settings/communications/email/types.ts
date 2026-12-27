@@ -17,7 +17,7 @@ export interface EmailSettings {
   customDomain: string | null;
   customFromEmail: string | null;
   sesVerificationStatus: string;
-  dnsRecords: { type: string; name: string; value: string }[];
+  dnsRecords: { type: string; name: string; value: string; found?: boolean; optional?: boolean }[];
   brandColor: string | null;
   logoUrl: string | null;
   footerAddress: string;
@@ -29,4 +29,7 @@ export interface EmailSettings {
   fallback: { name: string; color: string; logoUrl: string | null; replyTo: string | null };
   platformSender: string;
   ownSenderAvailable: boolean;
+  ownDomainAvailable: boolean;
+  /** Why the last email could not come from their own address. */
+  ownSenderError: string | null;
 }
