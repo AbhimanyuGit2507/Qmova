@@ -67,6 +67,9 @@ echo "upstream failures: $(count 'dial tcp|no upstreams available|connection ref
 certs=$(grep -E '"logger":"(tls|http.acme)' <<<"$proxy" | grep -E '"level":"error"')
 echo "certificate errors: $(grep -c . <<<"$certs")"
 echo "  too many requests: $(count 'rateLimited|too many' <<<"$certs")"
+echo "    for our whole domain: $(count 'too many certificates \([0-9]+\) already issued for \\*"' <<<"$certs")"
+echo "    for one address: $(count 'too many failed authorizations|exact set of' <<<"$certs")"
+echo "    for this server: $(count 'too many new orders|too many (new )?registrations' <<<"$certs")"
 echo "  name does not exist: $(count 'NXDOMAIN' <<<"$certs")"
 echo "  could not reach the issuer: $(count 'i/o timeout|deadline exceeded|no route to host|network is unreachable|server misbehaving' <<<"$certs")"
 

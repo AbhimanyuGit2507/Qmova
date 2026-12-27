@@ -8,11 +8,15 @@ export const RESERVED_NAMES = [
   'www',
   'qmova',
   'admin',
+  'superadmin',
   'mail',
   'evo',
   'status',
   'support',
 ];
+
+/** The reserved names that open a page of ours (frontend/src/middleware.ts). */
+export const OWN_SITES = ['www', 'api', 'evo', 'superadmin', 'admin', 'app'];
 
 /** "Joe's Garage" becomes joe-s-garage. */
 export function toWebName(raw?: string | null): string {

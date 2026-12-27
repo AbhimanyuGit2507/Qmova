@@ -10,6 +10,7 @@ import * as dns from 'node:dns/promises';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
+import { OWN_SITES } from './web-address';
 import {
   extractDomainHostLabel,
   extractRegistrableDomain,
@@ -675,19 +676,35 @@ export class CustomDomainService {
     }
   }
 
+  /**
+   * Whether the proxy may ask for a certificate for this address. Only for ones
+   * we really serve: the issuer allows a limited number a week for our whole
+   * domain, and strangers try made-up names all day.
+   */
   async isCaddyAllowedDomain(rawDomain: string): Promise<boolean> {
     const domain = normalizePortalDomainInput(rawDomain);
     if (!domain) return false;
 
     const base = this.getPlatformDomainBase();
     if (
-      domain.includes('localhost') ||
+      domain === 'localhost' ||
+      domain.endsWith('.localhost') ||
       domain === base ||
-      domain.endsWith(`.${base}`) ||
       domain === 'qmova.app' ||
       domain === 'www.qmova.app'
     ) {
       return true;
+    }
+    if (domain.endsWith(`.${base}`)) {
+      const name = domain.slice(0, -base.length - 1);
+      if (OWN_SITES.includes(name)) return true;
+      // A business has one name in front of our domain, never two.
+      if (!name || name.includes('.')) return false;
+      const business = await this.prisma.tenant.findUnique({
+        where: { subdomain: name },
+        select: { id: true },
+      });
+      return Boolean(business);
     }
 
     const candidates = domain.startsWith('www.')
