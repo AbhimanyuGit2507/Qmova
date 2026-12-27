@@ -106,10 +106,51 @@ describe('CustomDomainService & shared domain utilities', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('allows Caddy on-demand TLS for registered custom domains and base domains only', async () => {
-    expect(await service.isCaddyAllowedDomain('acme.qmova.yqbuddy.com')).toBe(
-      true,
-    );
+  describe('which addresses may get a certificate', () => {
+    const allowed = (host: string) => service.isCaddyAllowedDomain(host);
+    const businesses = (...names: string[]) =>
+      mockPrisma.tenant.findUnique.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          names.includes(where.subdomain) ? { id: where.subdomain } : null,
+        ),
+      );
+
+    it('takes our own addresses, also while the database is away', async () => {
+      const down = () => Promise.reject(new Error('database is away'));
+      mockPrisma.tenant.findUnique.mockImplementation(down);
+      mockPrisma.tenant.findFirst.mockImplementation(down);
+      for (const host of ['', 'www.', 'app.', 'admin.', 'superadmin.'])
+        expect(await allowed(`${host}qmova.yqbuddy.com`)).toBe(true);
+    });
+
+    it('takes the address of a business that exists', async () => {
+      businesses('acme');
+      expect(await allowed('acme.qmova.yqbuddy.com')).toBe(true);
+      expect(await allowed('ACME.qmova.yqbuddy.com.')).toBe(true);
+    });
+
+    it('refuses made-up addresses under our domain', async () => {
+      businesses('acme');
+      mockPrisma.tenant.findFirst.mockResolvedValue(null);
+      for (const host of [
+        'nobody.qmova.yqbuddy.com',
+        'www.acme.qmova.yqbuddy.com',
+        'bank.example.www.acme.qmova.yqbuddy.com',
+        '.qmova.yqbuddy.com',
+        '*.qmova.yqbuddy.com',
+        'acmeqmova.yqbuddy.com',
+      ])
+        expect([host, await allowed(host)]).toEqual([host, false]);
+    });
+
+    it('is not fooled by "localhost" in a name', async () => {
+      mockPrisma.tenant.findFirst.mockResolvedValue(null);
+      expect(await allowed('localhost.evil.com')).toBe(false);
+      expect(await allowed('acme.localhost')).toBe(true);
+    });
+  });
+
+  it('allows Caddy on-demand TLS for registered custom domains only', async () => {
     mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't-1' });
     expect(await service.isCaddyAllowedDomain('book.acmeclinic.com')).toBe(
       true,

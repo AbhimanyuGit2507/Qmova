@@ -122,7 +122,13 @@ export class HealthController {
     return lines.join('\n') + '\n';
   }
 
+  /**
+   * Alive, and the question the proxy asks before it gets a certificate
+   * (Caddyfile, on_demand_tls). All its questions come from one address, so a
+   * limit per caller would let a flood of made-up names block real businesses.
+   */
   @Get()
+  @SkipThrottle()
   async check(@Query('domain') domain?: string) {
     if (domain) {
       const allowed =
