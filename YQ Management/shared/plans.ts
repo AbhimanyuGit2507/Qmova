@@ -244,12 +244,12 @@ export function describePlanLimits(rawLimits: unknown): string[] {
     return n === 1 ? `1 ${one}` : `${n.toLocaleString('en-US')} ${many}`;
   };
   return [
-    line(limits.maxLocations, 'location', 'locations'),
+    line(limits.maxLocations, 'branch', 'branches'),
     line(limits.maxServices, 'service', 'services'),
-    line(limits.maxQueues, 'queue', 'queues'),
+    line(limits.maxQueues, 'line', 'lines'),
     line(limits.maxStaff, 'staff member', 'staff members'),
     line(limits.maxTokens, 'ticket a day', 'tickets a day'),
-    line(limits.maxJourneyStages, 'journey stage', 'journey stages'),
+    line(limits.maxJourneyStages, 'stage per visit', 'stages per visit'),
   ];
 }
 

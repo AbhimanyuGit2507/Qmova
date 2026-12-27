@@ -489,7 +489,7 @@ export function OfferingStudio({
             loading={saving}
             disabled={!dirty || saving || locations.length === 0}
           >
-            {serviceId ? 'Save' : 'Create service'}
+            {serviceId ? 'Save changes' : 'Create service'}
           </Button>
         </div>
       </div>

@@ -56,6 +56,7 @@ import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
 import { Button, Badge } from './ui';
 import { ConnectionBanner, QueuedActionsBar } from './offline/ConnectionBanner';
+import { TicketAllowanceBanner } from './TicketAllowanceBanner';
 import { NavIcon } from './shell/NavIcon';
 import { userInitials } from '@/lib/user-initials';
 import { DisplaysDialog } from './shell/DisplaysDialog';
@@ -822,6 +823,7 @@ export default function AdminLayout({
       <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
         <ConnectionBanner />
         <QueuedActionsBar />
+        <TicketAllowanceBanner />
 
         {/* Single Compact 52px TopAppBar */}
         <header className="h-header-h shrink-0 border-b border-border bg-card/95 backdrop-blur-xs px-4 sm:px-5 flex items-center justify-between gap-3 z-40">

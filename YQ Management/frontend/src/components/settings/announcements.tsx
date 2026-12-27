@@ -15,7 +15,7 @@ import { fetchApi } from '@/lib/api';
 import { playAnnouncementSequence } from '@/lib/tts-player';
 import { tvPrivacyModeFor } from '@/lib/tv-privacy';
 import { cn } from '@/lib/utils';
-import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import { FeatureGuard } from '../guards/FeatureGuard';
 import {
   Button,
   Field,
@@ -275,7 +275,7 @@ function AnnouncementsForm({ tenant, voices }: { tenant: AnyFixMe; voices: Voice
         </SectionCardBody>
       </SectionCard>
 
-      <PremiumFeatureGate
+      <FeatureGuard
         featureKey="textToSpeech"
         featureName="Voice that calls people"
         description="The lobby screen says the ticket number and where to go, in up to two languages."
@@ -432,7 +432,7 @@ function AnnouncementsForm({ tenant, voices }: { tenant: AnyFixMe; voices: Voice
           </SectionCardBody>
           <SectionCardFooter>{saveButton}</SectionCardFooter>
         </SectionCard>
-      </PremiumFeatureGate>
+      </FeatureGuard>
     </div>
   );
 }

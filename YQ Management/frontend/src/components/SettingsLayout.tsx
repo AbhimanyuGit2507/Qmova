@@ -189,7 +189,7 @@ export default function SettingsLayout({
                 </p>
               ) : (
                 <>
-                  {!filtering && essentials.length > 0 && <NavGroup label="Essentials" items={essentials} {...navProps} />}
+                  {!filtering && essentials.length > 0 && <NavGroup label="Used most" items={essentials} {...navProps} />}
                   {!filtering && advanced.length > 0 && (
                     <button
                       type="button"
@@ -197,7 +197,7 @@ export default function SettingsLayout({
                       onClick={() => setAdvancedOpen(!showAdvanced)}
                       className="flex min-h-9 w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
                     >
-                      Advanced
+                      More settings
                       <ChevronDown className={cn('size-4 transition-transform', showAdvanced && 'rotate-180')} aria-hidden />
                     </button>
                   )}

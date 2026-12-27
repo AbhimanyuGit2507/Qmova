@@ -170,7 +170,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       'Open **Settings**, then **Your business**, then **QR poster**.',
       'Press **Print the poster** and put it at eye level, by the door or the front desk.',
-      'For a poster of one line only, open **Lines and tickets** under Settings and press **Print QR codes**.',
+      'For a poster of one line only, open **Settings**, then **Lines and tickets**, and press **Print QR codes**.',
     ],
     test: ['Scan the poster with your own phone and join the line. Your ticket appears on the Service Desk within seconds.'],
     problems: [
@@ -239,7 +239,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     before: ['A tablet with a web browser and Wi-Fi.', 'For paper tickets: a receipt printer that is connected to the tablet.'],
     steps: [
       'Open **Settings**, then **Your business**, and switch on **Customers check in by themselves**. Press **Save changes**.',
-      'Press **Displays & QR** in the menu. For paper tickets, switch on **Print a paper ticket** first.',
+      'Press **Back to dashboard**, then **Displays & QR** in the menu. For paper tickets, switch on **Print a paper ticket** first.',
       'Next to **Self check-in kiosk**, copy the link and open it on the tablet.',
       'Use the full screen or kiosk mode of the tablet so visitors cannot leave the page.',
     ],
@@ -263,7 +263,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       'Open **Settings**, then **Lines and tickets**, and press **Change** on a line.',
       'Fill in **Most people waiting at once** and press **Save**. After that number, customers are asked to come later or book. Your team can still add people.',
-      'For people who want a time that is taken: open the **Schedule** and press **Waitlist**, then add them.',
+      'For people who want a time that is taken: press **Back to dashboard**, open the **Schedule**, press **Waitlist** and add them.',
       'When a booking is cancelled, the first person on the waitlist who fits gets the offer by message.',
     ],
     test: ['Set the limit to 1, add one visitor, then try to join on your phone. Set the limit back when you are done.'],
@@ -312,7 +312,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       'Open **Settings**, then **Lobby screen and voice**. Choose the colours and what the screen shows.',
       'Switch on **Call people out loud** if you want a voice, and press **Listen** to hear it.',
       'Press **Save changes**.',
-      'Press **Displays & QR** in the menu, copy the link next to **Lobby TV** and open it on the TV.',
+      'Press **Back to dashboard**, then **Displays & QR** in the menu, copy the link next to **Lobby TV** and open it on the TV.',
       'Click once on the screen so that the browser lets it play sound.',
     ],
     test: ['Add a visitor and press **Call next**. The ticket appears on the screen within seconds.'],
@@ -369,7 +369,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       'Open **Analytics** and choose **Today**, **Week** or **Month**.',
       'Look at **Average wait** and **Busiest hours** first. The dark blocks are the hours that need more people.',
-      'For a short report every Monday, open **Your profile** under Settings and switch on **Weekly email report**.',
+      'For a short report every Monday, open **Settings**, then **Your profile**, and switch on **Weekly email report**.',
     ],
     test: ['Finish one visit and open Analytics. It should count under **Visits**.'],
     problems: [
@@ -536,8 +536,8 @@ export const HELP_GUIDES: HelpGuide[] = [
     action: 'Choose a service',
     before: ['The service needs a price. For deposits, online payments must be on.'],
     steps: [
-      'Open the service and go to **Availability & Rules**.',
-      'Under **Deposit & cancellation**, switch on **Charge cancellation and no-show fees**.',
+      'Open the service and stay on **Basics & Payments**. Scroll down to **Deposit & cancellation**.',
+      'Switch on **Charge cancellation and no-show fees**.',
       'Set **Free cancellation up to (hours before)**, the fees, and **Deposit when booking (%)**.',
       'Press **Save changes**. Customers see the rules before they book.',
     ],

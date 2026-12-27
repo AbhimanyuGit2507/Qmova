@@ -70,6 +70,7 @@ function build(over: Record<string, any> = {}) {
     planPrice: { findUnique: jest.fn().mockResolvedValue(null) },
     transaction: { findFirst: jest.fn().mockResolvedValue(null) },
     visit: { count: jest.fn().mockResolvedValue(0) },
+    location: { findFirst: jest.fn().mockResolvedValue(null) },
     user: { findFirst: jest.fn().mockResolvedValue({ email: 'o@x.co' }) },
   };
   const email: any = {

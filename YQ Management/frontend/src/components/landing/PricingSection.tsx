@@ -24,8 +24,8 @@ import {
 const RECOMMENDER: Array<{ tier: PublicTier; label: string }> = [
   { tier: "basic", label: "Solo clinic, barber or small shop" },
   { tier: "growth", label: "Busy clinic, salon, restaurant or workshop" },
-  { tier: "plus", label: "2 to 3 branches" },
-  { tier: "enterprise", label: "Bank, event agency or national chain" },
+  { tier: "plus", label: "2 to 3 branches, or a larger team" },
+  { tier: "enterprise", label: "Many branches, own web address or API" },
 ];
 
 // Not advertised: the badge is not a benefit, separate voice zones are not built,

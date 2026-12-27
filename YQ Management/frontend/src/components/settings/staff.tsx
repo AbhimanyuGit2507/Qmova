@@ -303,6 +303,7 @@ export default function StaffDirectory() {
             resourceType="staff"
             frozenCount={plan.frozenCounts?.members || 0}
             limit={maxStaff}
+            full={atSeatLimit}
           />
 
           <Tabs

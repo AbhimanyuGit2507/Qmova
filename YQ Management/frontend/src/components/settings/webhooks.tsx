@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { AlertCircle, Copy, KeyRound, List, Plus, Trash2, Webhook } from 'lucide-react';
-import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import { FeatureGuard } from '../guards/FeatureGuard';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import {
   Badge,
@@ -167,7 +167,7 @@ export default function WebhooksSettingsPage() {
   };
 
   return (
-    <PremiumFeatureGate
+    <FeatureGuard
       featureKey="crmWebhooks"
       featureName="Webhooks"
       description="Tell another system when a visit changes."
@@ -360,6 +360,6 @@ export default function WebhooksSettingsPage() {
         variant="danger"
         isLoading={deleteWebhookMutation.isPending}
       />
-    </PremiumFeatureGate>
+    </FeatureGuard>
   );
 }

@@ -396,7 +396,7 @@ export default function Analytics() {
             <FeatureGuard
               featureKey="crossBranchAnalytics"
               featureName="Compare your branches"
-              description="Compare waiting times and visits of all your branches, on the Plus and Enterprise plans."
+              description="Compare waiting times and visits of all your branches."
               fallback={
                 <div className="flex justify-end">
                   <Link

@@ -39,7 +39,7 @@ const STEPS = [
   },
   {
     act: "The waitlist answers",
-    say: "Chloe cancelled in time, so her deposit goes back. The slot is offered to Fatima on the waitlist.",
+    say: "Chloe cancelled in time, so you send her deposit back. The slot is offered to Fatima on the waitlist.",
   },
   {
     act: "Start the day again",

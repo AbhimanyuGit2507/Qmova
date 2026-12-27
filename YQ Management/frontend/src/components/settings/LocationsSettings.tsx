@@ -89,6 +89,7 @@ export function LocationsSettings() {
             resourceType="locations"
             frozenCount={plan.frozenCounts?.locations || 0}
             limit={plan.limits?.maxLocations}
+            full={atLimit}
           />
 
           {locationsLoading ? (

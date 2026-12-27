@@ -4,6 +4,7 @@ import {
   formatMinor,
   planAmount,
   planLines,
+  plansWithFeature,
   yearlySaving,
   type BillingPlan,
 } from '../../src/components/billing/plan-display';
@@ -109,4 +110,11 @@ test.describe('refund amount', () => {
       expect(parseRefundAmount(bad, 7500)).toBeNull();
     }
   });
+});
+
+test('a locked feature names the plans that have it, straight from the plan list', () => {
+  expect(plansWithFeature('apiAccess')).toBe('It is part of the Enterprise plan.');
+  expect(plansWithFeature('crmWebhooks')).toBe('It is part of the Plus and Enterprise plans.');
+  expect(plansWithFeature('whatsappChat')).toBe('It is part of the Growth, Plus and Enterprise plans.');
+  expect(plansWithFeature('nothing')).toBe('');
 });

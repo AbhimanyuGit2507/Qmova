@@ -31,12 +31,12 @@ describe('what the plans promise', () => {
   it("puts Basic's real limits in plain words", () => {
     const basic = DEFAULT_PLAN_CATALOG.find((p) => p.type === 'BASIC');
     expect(describePlanLimits(basic?.limits)).toEqual([
-      '1 location',
+      '1 branch',
       '3 services',
-      '3 queues',
+      '3 lines',
       '3 staff members',
       '1,000 tickets a day',
-      '3 journey stages',
+      '3 stages per visit',
     ]);
   });
 

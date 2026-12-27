@@ -139,7 +139,7 @@ export default function DeveloperSettings() {
       <FeatureGuard
         featureKey="apiAccess"
         featureName="API keys"
-        description="Connect your own systems with API keys, on the Enterprise plan."
+        description="Connect your own systems with API keys."
       >
       <div className="flex flex-col gap-6">
       <Card>

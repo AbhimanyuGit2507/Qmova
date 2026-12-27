@@ -137,6 +137,7 @@ export function ServicesSettings({
             resourceType="services"
             frozenCount={plan.frozenCounts?.services || 0}
             limit={plan.limits?.maxServices}
+            full={plan.usage.services >= plan.limits.maxServices}
           />
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
