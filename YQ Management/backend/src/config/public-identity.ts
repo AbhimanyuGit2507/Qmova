@@ -10,6 +10,14 @@ export const publicSiteUrl = () =>
     '',
   );
 
+/** Our API as mail programs and browsers reach it. */
+export const publicApiUrl = () =>
+  (
+    clean(process.env.BACKEND_PUBLIC_URL) ??
+    clean(process.env.BACKEND_URL) ??
+    'https://api.qmova.yqbuddy.com'
+  ).replace(/\/+$/, '');
+
 export const supportEmail = () => clean(process.env.SUPPORT_EMAIL);
 
 /** For technical fields that need some address, such as a calendar organiser. */

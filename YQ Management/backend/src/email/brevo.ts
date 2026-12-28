@@ -7,8 +7,9 @@ export interface BrevoMail {
   fromEmail: string;
   /** An address on a business's own confirmed domain. */
   ownFrom?: string;
-  bcc?: string[];
   replyTo?: string;
+  /** Extra mail headers, such as List-Unsubscribe. */
+  headers?: Record<string, string>;
   attachments?: Array<{ filename: string; content: Buffer | string }>;
 }
 
@@ -67,7 +68,7 @@ export async function sendWithBrevo(
       email: mail.ownFrom || process.env.BREVO_SENDER_EMAIL || mail.fromEmail,
     },
     to: mail.to.map((email) => ({ email })),
-    ...(mail.bcc?.length ? { bcc: mail.bcc.map((email) => ({ email })) } : {}),
+    ...(mail.headers ? { headers: mail.headers } : {}),
     ...(mail.replyTo ? { replyTo: { email: mail.replyTo } } : {}),
     subject: mail.subject,
     htmlContent: mail.html,

@@ -9,6 +9,8 @@ export interface BaseEmailLayoutOptions {
   bodyHtml: string;
   /** The small line at the bottom that says why this email came. */
   reason?: string;
+  /** HTML under the reason, such as a link to stop these emails. */
+  footerHtml?: string;
 }
 
 /**
@@ -157,6 +159,7 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
                     <p style="margin: 0 0 8px 0;">
                       ${escapeHtml(options.reason ?? 'You get this email because of your visit or booking.')}
                     </p>
+                    ${options.footerHtml ? `<p style="margin: 0 0 8px 0;">${options.footerHtml}</p>` : ''}
                     <p style="margin: 0; font-size: 11px;">
                       &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" class="subdued-text" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.
                     </p>

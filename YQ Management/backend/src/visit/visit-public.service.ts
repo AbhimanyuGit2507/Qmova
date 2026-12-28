@@ -749,6 +749,9 @@ export class VisitPublicService {
       },
     });
 
+    const bus = new RealtimeBus(this.events);
+    bus.visitRated(visit.tenantId, visit.id);
+
     // Low score: alert the manager privately. The customer's rating is already saved either way.
     if (isLowCsat(clampedRating) && ratingsInPlan(visit.tenant)) {
       await raiseRecoveryAlert(
@@ -759,7 +762,7 @@ export class VisitPublicService {
           visitId: visit.id,
           body: lowScoreAlertBody(clampedRating, visit.displayId, feedbackText),
         },
-        new RealtimeBus(this.events),
+        bus,
       ).catch(() => undefined);
     }
 

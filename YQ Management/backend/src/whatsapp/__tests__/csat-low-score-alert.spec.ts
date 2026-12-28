@@ -43,7 +43,10 @@ function build() {
       set: jest.fn().mockResolvedValue('OK'),
     },
   };
-  const realtime: any = { broadcastTenantUpdate: jest.fn() };
+  const realtime: any = {
+    broadcastTenantUpdate: jest.fn(),
+    visitRated: jest.fn(),
+  };
   const evo: any = { extractMessageText: (m: any) => m?.conversation };
   const gateway: any = {
     reply: jest.fn().mockResolvedValue({ success: true }),

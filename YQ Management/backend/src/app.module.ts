@@ -60,7 +60,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { SystemLogModule } from './system-log/system-log.module';
 import { PoliciesModule } from './policies/policies.module';
 import { GoogleModule } from './integrations/google/google.module';
-import { MarketingModule } from './marketing/marketing.module';
+import { EmailNewsModule } from './email-news/email-news.module';
 import { BlogsModule } from './blogs/blogs.module';
 import { PublicCheckinModule } from './public-checkin/public-checkin.module';
 import { SlaPolicyModule } from './sla-policy/sla-policy.module';
@@ -74,6 +74,7 @@ import { CopilotModule } from './copilot/copilot.module';
 import { BranchAccessInterceptor } from './membership/branch-access.interceptor';
 import { MembershipModule } from './membership/membership.module';
 import { TtsModule } from './tts/tts.module';
+import { TeamAlertsModule } from './team-alerts/team-alerts.module';
 
 @Module({
   imports: [
@@ -191,7 +192,7 @@ import { TtsModule } from './tts/tts.module';
     AiSetupModule,
     PoliciesModule,
     GoogleModule,
-    MarketingModule,
+    EmailNewsModule,
     BlogsModule,
     PublicCheckinModule,
     SlaPolicyModule,
@@ -203,6 +204,7 @@ import { TtsModule } from './tts/tts.module';
     CopilotModule,
     MembershipModule,
     TtsModule,
+    TeamAlertsModule,
   ],
   controllers: [AppController],
   providers: [

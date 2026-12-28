@@ -31,6 +31,7 @@ import {
   hasSes,
   isFreeMail,
   sendingDomain,
+  sesRegion,
   type DnsRecord,
 } from './sending-domain';
 import {
@@ -68,6 +69,9 @@ export interface EmailSendOptions {
   /** A branch's own sender name; the business name otherwise. */
   fromName?: string;
 }
+
+/** Complained about an email with news: no news from anyone any more. */
+export const MARKETING_COMPLAINT = 'MARKETING_COMPLAINT';
 
 const refuse = (error: string) => ({ success: false as const, error });
 
@@ -123,7 +127,7 @@ export class MultiTenantEmailService {
     @Optional() private readonly redisService?: RedisService,
   ) {
     this.sesClient = new SESv2Client({
-      region: process.env.AWS_REGION || 'us-east-1',
+      region: sesRegion(),
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'mock',
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'mock',
@@ -136,13 +140,15 @@ export class MultiTenantEmailService {
   }
 
   /**
-   * Check if an email address is in the global suppression list (Hard Bounces & Complaints)
+   * Addresses that do not work or do not want our mail. Someone who called an
+   * email with news spam gets no more news, but still gets sign-in codes and
+   * messages about their own booking.
    */
   async isEmailSuppressed(email: string): Promise<boolean> {
     const suppressed = await this.prisma.suppressedEmail.findUnique({
       where: { email: email.toLowerCase().trim() },
     });
-    return !!suppressed;
+    return !!suppressed && suppressed.reason !== MARKETING_COMPLAINT;
   }
 
   /**

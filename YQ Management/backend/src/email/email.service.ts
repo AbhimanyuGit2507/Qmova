@@ -8,6 +8,7 @@ import {
   generateButtonHtml,
   generateOtpBoxHtml,
 } from './email-layout';
+import { sesRegion } from './sending-domain';
 import { escapeHtml } from './templates/email-base.template';
 import {
   SESv2Client,
@@ -21,6 +22,10 @@ const SECURITY_PATH = '/dashboard/settings/team?tab=security';
 const inDays = (days: number) =>
   days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
 
+/** Headers the way Amazon takes them. */
+export const mailHeaders = (headers?: Record<string, string>) =>
+  headers && Object.entries(headers).map(([Name, Value]) => ({ Name, Value }));
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
@@ -33,7 +38,7 @@ export class EmailService {
   constructor() {
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-    this.region = process.env.AWS_REGION || 'af-south-1';
+    this.region = sesRegion();
     this.senderEmail =
       process.env.SES_DEFAULT_FROM_EMAIL ||
       process.env.BREVO_SENDER_EMAIL ||
@@ -84,8 +89,9 @@ export class EmailService {
     textContent?: string;
     senderName?: string;
     senderEmail?: string;
-    bcc?: string[];
     replyTo?: string;
+    /** Extra mail headers, such as List-Unsubscribe. */
+    headers?: Record<string, string>;
   }): Promise<{
     success: boolean;
     messageId?: string;
@@ -103,8 +109,8 @@ export class EmailService {
       text: params.textContent,
       fromName,
       fromEmail,
-      bcc: params.bcc,
       replyTo: params.replyTo,
+      headers: params.headers,
     };
 
     if (!this.isConfigured || !this.sesClient) {
@@ -122,7 +128,7 @@ export class EmailService {
 ---------------------------------------------------------
  From:    ${fromAddress}
  To:      ${toAddresses.join(', ')}
- ${params.bcc?.length ? `BCC:     ${params.bcc.join(', ')}\n ` : ''}Subject: ${params.subject}
+ Subject: ${params.subject}
  Time:    ${new Date().toISOString()}
 =========================================================
       `);
@@ -136,11 +142,7 @@ export class EmailService {
     try {
       const command = new SendEmailCommand({
         FromEmailAddress: fromAddress,
-        Destination: {
-          ToAddresses: toAddresses,
-          BccAddresses:
-            params.bcc && params.bcc.length > 0 ? params.bcc : undefined,
-        },
+        Destination: { ToAddresses: toAddresses },
         ReplyToAddresses: params.replyTo ? [params.replyTo] : undefined,
         Content: {
           Simple: {
@@ -151,6 +153,7 @@ export class EmailService {
                 ? { Text: { Data: params.textContent, Charset: 'UTF-8' } }
                 : {}),
             },
+            Headers: mailHeaders(params.headers),
           },
         },
       });
@@ -251,6 +254,37 @@ export class EmailService {
     return this.say(to, mail);
   }
 
+  /** An email from Qmova whose body is already designed. */
+  async sendDesigned(
+    to: string,
+    mail: {
+      subject: string;
+      heading: string;
+      preheader: string;
+      /** HTML of ours; what people typed is escaped by the caller. */
+      html: string;
+      text: string;
+      reason: string;
+      /** HTML under the reason, such as links to change or stop. */
+      footer?: string;
+      headers?: Record<string, string>;
+    },
+  ) {
+    return this.sendViaSes({
+      to,
+      subject: mail.subject,
+      htmlContent: createBrandEmailLayout({
+        title: mail.subject,
+        preheader: mail.preheader,
+        reason: mail.reason,
+        footer: mail.footer,
+        content: `${emailText(mail.heading)}\n${mail.html}`,
+      }),
+      textContent: mail.text,
+      headers: mail.headers,
+    });
+  }
+
   async sendOTP(
     email: string,
     otpCode: string,
@@ -301,17 +335,6 @@ export class EmailService {
       ],
       button: { text: 'Check your sign-ins', path: SECURITY_PATH },
     });
-  }
-
-  async addContactToMarketingList(email: string) {
-    try {
-      // With Brevo fully deprecated, AWS SES records contact activity locally or in audit log
-      this.logger.log(
-        `[AWS SES] Contact registered for product updates: ${email}`,
-      );
-    } catch (error: any) {
-      this.logger.error(`Failed to register contact: ${email}`, error);
-    }
   }
 
   async sendStaffInvitation(
@@ -511,53 +534,6 @@ export class EmailService {
       ],
       button: { text: 'Choose a plan', path: BILLING_PATH },
     });
-  }
-
-  async sendMarketingEmail(
-    toEmails: string[],
-    subject: string,
-    customHtml: string,
-  ) {
-    try {
-      const batchSize = 50; // AWS SES recommended batch size
-      let sentCount = 0;
-
-      for (let i = 0; i < toEmails.length; i += batchSize) {
-        const batch = toEmails.slice(i, i + batchSize);
-
-        const htmlContent = createBrandEmailLayout({
-          title: subject,
-          preheader: 'Qmova Update',
-          content: customHtml,
-        });
-
-        const res = await this.sendViaSes({
-          to: this.senderEmail,
-          bcc: batch,
-          subject,
-          htmlContent,
-          textContent: subject,
-          senderName: this.senderName,
-          senderEmail: this.senderEmail,
-        });
-
-        if (res.success || res.mocked) {
-          sentCount += batch.length;
-        } else {
-          this.logger.error(
-            `AWS SES error in sendMarketingEmail batch: ${res.error}`,
-          );
-        }
-      }
-
-      this.logger.log(
-        `Sent marketing email via AWS SES to ${sentCount} recipients`,
-      );
-      return { success: true, count: sentCount };
-    } catch (error: any) {
-      this.logger.error(`Failed to send marketing email via AWS SES`, error);
-      return { success: false, error: error?.message };
-    }
   }
 
   /** `paused` names what no longer fits in the smaller plan. */

@@ -5,6 +5,8 @@ import {
   DomainEvents,
   RealtimeBroadcastEvent,
   VisitPaidEvent,
+  VisitRatedEvent,
+  WaitTooLongEvent,
 } from './domain-events';
 
 /**
@@ -37,6 +39,18 @@ export class RealtimeBus {
       DomainEvents.VisitPaid,
       new VisitPaidEvent(visitId, tenantId, staffId),
     );
+  }
+
+  /** A customer rated their visit. */
+  visitRated(tenantId: string, visitId: string) {
+    this.events.emit(
+      DomainEvents.VisitRated,
+      new VisitRatedEvent(tenantId, visitId),
+    );
+  }
+
+  waitTooLong(event: WaitTooLongEvent) {
+    this.events.emit(DomainEvents.WaitTooLong, event);
   }
 
   /** Open screens of these people drop their live updates and start over. */

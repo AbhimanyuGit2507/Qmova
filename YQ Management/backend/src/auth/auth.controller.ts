@@ -325,15 +325,6 @@ export class AuthController {
         ),
       );
 
-    this.emailService
-      .addContactToMarketingList(user.email)
-      .catch((err) =>
-        new Logger(AuthController.name).error(
-          'Failed to add contact to marketing list',
-          err,
-        ),
-      );
-
     const { access_token } = await this.authService.login(user, ip, userAgent);
 
     setSessionCookie(res, access_token);

@@ -631,6 +631,9 @@ export class CustomerCrmService {
         counts.medicalProfile = 1;
       }
 
+      const news = await tx.marketingContact.updateMany({ where, data });
+      if (news.count) counts.emailNews = news.count;
+
       // Phone-keyed conversations follow the survivor's number.
       const fromPhone = fromView.phone as string | null;
       const intoPhone = intoView.phone as string | null;
@@ -830,6 +833,48 @@ export class CustomerCrmService {
         });
       }
 
+      const mails = [customer.email?.trim().toLowerCase()].filter(
+        (e): e is string => !!e,
+      );
+      const theirs = {
+        tenantId,
+        OR: [{ customerId: id }, { email: { in: mails } }],
+      };
+      // Whoever said stop stays on the stop list, or the next import would
+      // write to them again. Only the address is kept for that.
+      const people = await tx.marketingContact.findMany({ where: theirs });
+      const sentTo = [
+        ...new Set([...mails, ...people.map((person) => person.email)]),
+      ];
+      const stopped = people.filter((person) =>
+        ['UNSUBSCRIBED', 'COMPLAINED'].includes(person.status),
+      );
+      await tx.marketingDelivery.updateMany({
+        where: { tenantId, email: { in: sentTo } },
+        data: { email: token, name: null, contactId: null },
+      });
+      await tx.marketingContact.updateMany({
+        where: { id: { in: stopped.map((person) => person.id) } },
+        data: { name: null, customerId: null },
+      });
+      c.emailNews = (
+        await tx.marketingContact.deleteMany({
+          where: {
+            tenantId,
+            id: {
+              in: people
+                .filter((person) => !stopped.includes(person))
+                .map((person) => person.id),
+            },
+          },
+        })
+      ).count;
+      // Alerts to the team say who came, in words.
+      const visits = await tx.visit.findMany({ where, select: { id: true } });
+      await tx.teamAlert.deleteMany({
+        where: { tenantId, visitId: { in: visits.map((v) => v.id) } },
+      });
+
       if (phones.length) {
         c.messages = (
           await tx.message.updateMany({
@@ -904,6 +949,7 @@ export class CustomerCrmService {
         retained: [
           'monetary records',
           'visit and appointment counts',
+          'the address, if they asked for no more email news',
           'clinical records (legal retention)',
         ],
       },
@@ -1227,6 +1273,34 @@ export class CustomerCrmService {
         },
       });
     }
+    const emailNews = await p.marketingContact.findMany({
+      where: {
+        tenantId,
+        OR: [
+          { customerId: id },
+          ...(customer.email
+            ? [{ email: customer.email.trim().toLowerCase() }]
+            : []),
+        ],
+      },
+      select: {
+        email: true,
+        status: true,
+        consentText: true,
+        consentAt: true,
+        confirmedAt: true,
+        unsubscribedAt: true,
+        events: {
+          select: {
+            action: true,
+            source: true,
+            wording: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
     await this.audit.log(
       actorId,
       tenantId,
@@ -1260,6 +1334,7 @@ export class CustomerCrmService {
       charges,
       invoices,
       reviews,
+      emailNews,
       clinicalNotes: decryptMany('ClinicalNote', clinicalNotes),
       prescriptions: decryptMany('Prescription', prescriptions),
       visitRecords: decryptMany('VisitRecord', visitRecords),

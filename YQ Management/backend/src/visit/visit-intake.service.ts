@@ -361,6 +361,7 @@ export class VisitIntakeService {
               queueId: queue.id,
               tenantId: queue.tenantId,
               displayId,
+              ...(opts.staff || opts.appointment ? {} : { by: 'CUSTOMER' }),
             },
           },
         });
@@ -906,6 +907,7 @@ export class VisitIntakeService {
                   queueId: visit.queueId,
                   tenantId,
                   displayId,
+                  by: 'CUSTOMER',
                 },
               },
             });

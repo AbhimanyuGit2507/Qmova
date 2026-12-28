@@ -12,6 +12,6 @@ import { SubscriptionModule } from '../subscription/subscription.module';
   imports: [PrismaModule, SubscriptionModule, CommunicationModule],
   controllers: [AnalyticsController, BranchRollupController],
   providers: [AnalyticsService, WeeklyReportService, BranchRollupService],
-  exports: [AnalyticsService, BranchRollupService],
+  exports: [AnalyticsService, BranchRollupService, WeeklyReportService],
 })
 export class AnalyticsModule {}

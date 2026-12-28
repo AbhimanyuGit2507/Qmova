@@ -7,7 +7,6 @@ import {
   type ReportVisit,
   type WeeklyReport,
 } from '../weekly-report';
-import { WeeklyReportService } from '../weekly-report.service';
 
 const TZ = 'Africa/Johannesburg';
 const at = (iso: string) => new Date(iso);
@@ -90,66 +89,7 @@ describe('the email', () => {
     const other = Array.from({ length: 5 }, () => visit(3));
     const r = report([...slow, ...other], []);
     expect(reportRows(r).some((x) => x.value === '<img src=x>')).toBe(true);
-    const html = renderReportHtml(r, { analytics: 'a', settings: 'b' });
+    const html = renderReportHtml(r, { analytics: 'a' });
     expect(html).not.toContain('<img src=x>');
-  });
-});
-
-describe('WeeklyReportService.sendDue', () => {
-  const build = (settings: unknown = null, visits = 3) => {
-    const row = {
-      ...visit(10),
-      actualArrival: at('2026-12-15T08:00:00Z'),
-      checkInTime: null,
-      service: { name: 'Consultation' },
-    };
-    const prisma = {
-      location: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([{ tenantId: 't1', timezone: TZ }]),
-        findFirst: jest.fn().mockResolvedValue({ timezone: TZ }),
-      },
-      user: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([
-            { email: 'owner@example.test', personalSettings: settings },
-          ]),
-      },
-      tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Clinic' }) },
-      visit: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue(Array.from({ length: visits }, () => row)),
-      },
-    };
-    const email = { send: jest.fn().mockResolvedValue({ success: true }) };
-    return {
-      email,
-      prisma,
-      service: new WeeklyReportService(prisma as never, email as never),
-    };
-  };
-  const monday7 = at('2026-12-21T05:10:00Z');
-
-  it('goes to owners at 07:00 on Monday local time, and at no other hour', async () => {
-    const { service, email, prisma } = build();
-    await service.sendDue(at('2026-12-21T07:10:00Z'));
-    expect(email.send).not.toHaveBeenCalled();
-    await service.sendDue(monday7);
-    expect(email.send).toHaveBeenCalledTimes(1);
-    expect(prisma.user.findMany.mock.calls[0][0].where.role.in).toContain(
-      'OWNER',
-    );
-  });
-
-  it('respects the off switch and stays silent after an empty week', async () => {
-    const off = build({ weeklyReport: false });
-    await off.service.sendDue(monday7);
-    expect(off.email.send).not.toHaveBeenCalled();
-    const empty = build(null, 0);
-    await empty.service.sendDue(monday7);
-    expect(empty.email.send).not.toHaveBeenCalled();
   });
 });

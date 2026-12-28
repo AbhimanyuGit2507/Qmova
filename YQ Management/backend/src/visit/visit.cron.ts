@@ -6,6 +6,7 @@ import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
 import { REMINDER_WINDOWS } from '../notifications/reminder-guard.service';
+import { WaitTooLongEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { isStaleVisit, unattendedSince } from './end-of-day';
@@ -14,6 +15,9 @@ import {
   resolveTenantPortalBaseUrl,
   showsPoweredBy,
 } from '@yq/shared';
+
+/** Someone forgotten on the board must not send emails all night. */
+const MAX_WAIT_REPEATS = 5;
 
 @Injectable()
 export class VisitCron {
@@ -29,7 +33,8 @@ export class VisitCron {
 
   /**
    * Marks people who wait longer than their service allows. The board shows
-   * both levels; the second one also alerts the team, on screen and by WhatsApp.
+   * both levels; the second one also alerts the team, on screen, by WhatsApp
+   * and by email, and again every so often if the business asked for that.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleSlaMonitor', 50)
@@ -39,28 +44,71 @@ export class VisitCron {
         tx.visit.findMany({
           where: {
             currentState: { in: ['WAITING', 'CHECKED_IN'] },
-            slaStatus: { not: 'BREACHED' },
             // Between two stages someone has already been helped.
             serviceStart: null,
-            service: { slaPolicyId: { not: null } },
-            // Timers do not run while a queue is paused.
-            OR: [{ queueId: null }, { queue: { status: { not: 'PAUSED' } } }],
+            AND: [
+              {
+                OR: [
+                  { service: { slaPolicyId: { not: null } } },
+                  { tenant: { slaPolicies: { some: { isDefault: true } } } },
+                ],
+              },
+              {
+                OR: [
+                  { slaStatus: { not: 'BREACHED' } },
+                  {
+                    waitingStart: { gt: new Date(Date.now() - 86_400_000) },
+                    tenant: {
+                      slaPolicies: { some: { repeatMins: { not: null } } },
+                    },
+                  },
+                ],
+              },
+              // Timers do not run while a queue is paused.
+              {
+                OR: [
+                  { queueId: null },
+                  { queue: { status: { not: 'PAUSED' } } },
+                ],
+              },
+            ],
           },
           include: {
             service: { include: { slaPolicy: true } },
             location: { select: { name: true } },
-            tenant: true,
+            tenant: {
+              include: { slaPolicies: { where: { isDefault: true }, take: 1 } },
+            },
           },
         }),
       );
 
       for (const visit of waitingVisits) {
-        const policy = visit.service?.slaPolicy;
+        const policy =
+          visit.service?.slaPolicy ?? visit.tenant.slaPolicies?.[0];
         if (!visit.waitingStart || !visit.service || !policy) continue;
 
         const minutes = Math.floor(
           (Date.now() - visit.waitingStart.getTime()) / 60000,
         );
+        if (visit.slaStatus === 'BREACHED') {
+          // Told already. Say it again only if they asked for that.
+          const over = minutes - policy.breachThresholdMins;
+          const repeat = policy.repeatMins
+            ? Math.floor(over / policy.repeatMins)
+            : 0;
+          if (repeat > 0 && repeat <= MAX_WAIT_REPEATS)
+            this.realtime.waitTooLong(
+              new WaitTooLongEvent(
+                visit.tenantId,
+                visit.id,
+                'BREACHED',
+                minutes,
+                repeat,
+              ),
+            );
+          continue;
+        }
         const status =
           minutes >= policy.breachThresholdMins
             ? 'BREACHED'
@@ -87,6 +135,14 @@ export class VisitCron {
           visit.tenantId,
           'visit_updated',
           about,
+        );
+        this.realtime.waitTooLong(
+          new WaitTooLongEvent(
+            visit.tenantId,
+            visit.id,
+            status as 'WARNING' | 'BREACHED',
+            minutes,
+          ),
         );
         if (status !== 'BREACHED') continue;
 

@@ -1,38 +1,18 @@
-import { DEFAULT_COLOR } from '../email/tenant-look';
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { Prisma, Role } from '@prisma/client';
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { toZonedTime } from 'date-fns-tz';
-import { SingleInstance } from '../common/cron/single-instance.decorator';
-import type { EmailProvider } from '../communication/interfaces/email.provider';
-import { publicSiteUrl } from '../config/public-identity';
-import { renderBaseEmailLayout } from '../email/templates/email-base.template';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  WeeklyReport,
-  headline,
-  lastFullWeek,
-  renderReportHtml,
-  summarise,
-} from './weekly-report';
+import { WeeklyReport, lastFullWeek, summarise } from './weekly-report';
 
-const SEND_HOUR = 7;
-const MONDAY = 1;
-
-const validZone = (timezone?: string | null) => {
+export const validZone = (timezone?: string | null) => {
   const zone = timezone || 'UTC';
   return Number.isNaN(toZonedTime(new Date(), zone).getTime()) ? 'UTC' : zone;
 };
 
-/** Sends owners a plain summary of last week at 07:00 on Monday, local time. */
+/** Last week in numbers. TeamAlertsService decides who gets it and when. */
 @Injectable()
 export class WeeklyReportService {
-  private readonly logger = new Logger(WeeklyReportService.name);
-
-  constructor(
-    private readonly prisma: PrismaService,
-    @Inject('EmailProvider') private readonly email: EmailProvider,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async build(
     tenantId: string,
@@ -59,81 +39,6 @@ export class WeeklyReportService {
       current: summarise(current, timezone),
       previous: summarise(previous, timezone),
     };
-  }
-
-  @Cron(CronExpression.EVERY_HOUR)
-  @SingleInstance('WeeklyReportService.sendDue', 3500)
-  async hourly() {
-    await this.sendDue(new Date());
-  }
-
-  async sendDue(now: Date) {
-    const branches = await this.prisma.location.findMany({
-      orderBy: { createdAt: 'asc' },
-      distinct: ['tenantId'],
-      where: {
-        tenant: {
-          subscriptions: { is: { status: { in: ['ACTIVE', 'TRIAL'] } } },
-        },
-      },
-      select: { tenantId: true, timezone: true },
-    });
-    for (const branch of branches) {
-      const local = toZonedTime(now, validZone(branch.timezone));
-      if (local.getDay() !== MONDAY || local.getHours() !== SEND_HOUR) continue;
-      try {
-        await this.sendTo(branch.tenantId, now);
-      } catch (e) {
-        this.logger.error(
-          `Weekly report failed for ${branch.tenantId}: ${(e as Error).message}`,
-        );
-      }
-    }
-  }
-
-  async sendTo(tenantId: string, now = new Date()) {
-    const users = await this.prisma.user.findMany({
-      where: { tenantId, role: { in: [Role.OWNER, Role.ADMIN] } },
-      select: { email: true, personalSettings: true },
-    });
-    const recipients = users.filter((u) => {
-      const settings = u.personalSettings as { weeklyReport?: boolean } | null;
-      return u.email && settings?.weeklyReport !== false;
-    });
-    if (!recipients.length) return 0;
-
-    const report = await this.build(tenantId, { now });
-    // A closed or unused week has nothing to say; silence beats a page of zeros.
-    if (!report.current.served && !report.current.noShows) return 0;
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { name: true },
-    });
-    const name = tenant?.name || 'your business';
-    const site = publicSiteUrl();
-    const html = renderBaseEmailLayout({
-      title: `Your week at ${name}`,
-      preheader: headline(report),
-      brand: { displayName: 'Qmova', brandColor: DEFAULT_COLOR },
-      reason: `You get this email because you run ${name} on Qmova.`,
-      bodyHtml: renderReportHtml(report, {
-        analytics: `${site}/dashboard/analytics`,
-        settings: `${site}/dashboard/settings/personal`,
-      }),
-    });
-    let sent = 0;
-    for (const { email } of recipients) {
-      const result = await this.email.send({
-        to: email,
-        subject: `Your week at ${name}: ${report.current.served} served`,
-        htmlContent: html,
-        textContent: headline(report),
-      });
-      if (result.success) sent++;
-      else this.logger.warn(`Weekly report not sent: ${result.error}`);
-    }
-    return sent;
   }
 
   private async load(

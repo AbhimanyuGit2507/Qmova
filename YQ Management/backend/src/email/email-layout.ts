@@ -24,6 +24,8 @@ export function createBrandEmailLayout(options: {
   brand?: TenantBrandConfig;
   /** The small line at the bottom that says why this email came. */
   reason?: string;
+  /** HTML under the reason, such as a link to stop these emails. */
+  footer?: string;
 }): string {
   return renderBaseEmailLayout({
     brand: options.brand ?? qmovaBrand(),
@@ -35,6 +37,7 @@ export function createBrandEmailLayout(options: {
       (options.brand
         ? undefined
         : 'You get this email because of your Qmova account.'),
+    footerHtml: options.footer,
   });
 }
 

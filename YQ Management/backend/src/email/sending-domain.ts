@@ -26,6 +26,9 @@ const isSet = (value?: string) => Boolean(value && value !== 'mock');
 export const hasSes = (env: NodeJS.ProcessEnv = process.env) =>
   isSet(env.AWS_ACCESS_KEY_ID) && isSet(env.AWS_SECRET_ACCESS_KEY);
 
+/** Where our Amazon mail lives; every part of the app has to agree on it. */
+export const sesRegion = () => process.env.AWS_REGION || 'af-south-1';
+
 /** Whether some mail service of ours can send for a customer's domain. */
 export const canSendForDomains = () => hasSes() || hasBrevo();
 

@@ -59,6 +59,9 @@ const NO_BRANCH_IN: Record<string, string> = {
   PublicApiController: 'signs in with a key of the whole business',
   CustomerController:
     'customers belong to no branch; see assertCustomerInScope',
+  EmailNewsController:
+    'the list is of the whole business; see WholeBusinessGuard',
+  TeamAlertsController: "someone's own alerts, or people of the same business",
   CopilotController: "someone's own chats; drafts check their own change",
   'ClinicalController.getProfile': 'see authorizeCustomer',
   'ClinicalController.saveProfile': 'see authorizeCustomer',

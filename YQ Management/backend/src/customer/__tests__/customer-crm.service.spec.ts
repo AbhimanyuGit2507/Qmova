@@ -47,6 +47,9 @@ function build() {
     visitAttachment: model(),
     clinicalRecordVersion: model(),
     clinicalAccessLog: model(),
+    marketingContact: model(),
+    marketingDelivery: model(),
+    teamAlert: model(),
     tenant: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   prisma.$transaction = jest.fn((fn: any) => fn(prisma));

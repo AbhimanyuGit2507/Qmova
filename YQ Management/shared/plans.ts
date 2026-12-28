@@ -23,6 +23,7 @@ export type PlanFeatureKey =
   | 'customDomain'
   | 'poweredByBadge'
   | 'reviewAuditing'
+  | 'emailMarketing'
   | 'crossBranchAnalytics'
   | 'crmWebhooks'
   | 'apiAccess';
@@ -121,6 +122,12 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
     category: 'Analytics & Integrations',
   },
   {
+    id: 'emailMarketing',
+    label: 'Email news to your customers',
+    description: 'Customers agree to get news when they join or book. Send them offers and updates by email.',
+    category: 'Messaging & AI',
+  },
+  {
     id: 'crossBranchAnalytics',
     label: 'Compare your branches',
     description: 'Compare waiting times and visits between your branches.',
@@ -153,6 +160,8 @@ export interface PlanLimits {
   dailyTicketCap?: number;
   trialTotalCap?: number | null;
   maxJourneyStages?: number | null;
+  /** Email news a month; see NEWS_PER_MONTH when a plan does not say. */
+  marketingEmailsPerMonth?: number;
 }
 
 export type CanonicalPlanTier = 'trial' | 'basic' | 'growth' | 'plus' | 'enterprise';
@@ -233,6 +242,7 @@ export function normalizePlanLimits(
     dailyTicketCap: maxTokens,
     trialTotalCap,
     maxJourneyStages,
+    marketingEmailsPerMonth: num(obj.marketingEmailsPerMonth),
   };
 }
 
@@ -250,6 +260,9 @@ export function describePlanLimits(rawLimits: unknown): string[] {
     line(limits.maxStaff, 'staff member', 'staff members'),
     line(limits.maxTokens, 'ticket a day', 'tickets a day'),
     line(limits.maxJourneyStages, 'stage per visit', 'stages per visit'),
+    ...(limits.marketingEmailsPerMonth
+      ? [line(limits.marketingEmailsPerMonth, 'email with news a month', 'emails with news a month')]
+      : []),
   ];
 }
 
@@ -294,6 +307,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       whatsappChatbot: true,
       whatsappChat: true,
       reviewAuditing: true,
+      emailMarketing: true,
       crossBranchAnalytics: false,
       whiteLabeling: false,
       crmWebhooks: false,
@@ -305,6 +319,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       maxServices: 15,
       maxStaff: 10,
       maxQueues: 15,
+      marketingEmailsPerMonth: 100,
       maxTokens: 50,
       dailyTicketCap: 50,
       trialTotalCap: 700,
@@ -333,6 +348,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       whatsappChatbot: false,
       whatsappChat: false,
       reviewAuditing: false,
+      emailMarketing: false,
       crossBranchAnalytics: false,
       whiteLabeling: false,
       crmWebhooks: false,
@@ -371,6 +387,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       whatsappChatbot: true,
       whatsappChat: true,
       reviewAuditing: true,
+      emailMarketing: true,
       crossBranchAnalytics: false,
       whiteLabeling: false,
       crmWebhooks: false,
@@ -382,6 +399,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       maxServices: 15,
       maxStaff: 10,
       maxQueues: 15,
+      marketingEmailsPerMonth: 2000,
       maxTokens: 2500,
       dailyTicketCap: 2500,
       maxJourneyStages: null,
@@ -409,6 +427,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       whatsappChatbot: true,
       whatsappChat: true,
       reviewAuditing: true,
+      emailMarketing: true,
       crossBranchAnalytics: true,
       whiteLabeling: true,
       crmWebhooks: true,
@@ -420,6 +439,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       maxServices: 30,
       maxStaff: 25,
       maxQueues: 30,
+      marketingEmailsPerMonth: 10000,
       maxTokens: 10000,
       dailyTicketCap: 10000,
       maxJourneyStages: null,
@@ -447,6 +467,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       whatsappChatbot: true,
       whatsappChat: true,
       reviewAuditing: true,
+      emailMarketing: true,
       crossBranchAnalytics: true,
       whiteLabeling: true,
       crmWebhooks: true,
@@ -458,6 +479,7 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       maxServices: 100,
       maxStaff: 9999,
       maxQueues: 100,
+      marketingEmailsPerMonth: 50000,
       maxTokens: 100000,
       dailyTicketCap: 100000,
       maxJourneyStages: null,
