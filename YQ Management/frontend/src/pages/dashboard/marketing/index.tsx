@@ -89,7 +89,7 @@ export default function EmailNewsPage() {
         )}
         {allowance.inPlan && (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricTile label="Get your news" value={(people.SUBSCRIBED ?? 0).toLocaleString()} sublabel={people.PENDING ? `${people.PENDING} have to confirm` : 'people'} />
+            <MetricTile label="Get your news" value={(people.SUBSCRIBED ?? 0).toLocaleString()} sublabel={people.PENDING ? `${people.PENDING} still to confirm` : 'people'} />
             <MetricTile label="Left this month" value={allowance.left.toLocaleString()} sublabel={`of ${allowance.perMonth.toLocaleString()} emails`} />
             <MetricTile label="Sent in 30 days" value={record.sent.toLocaleString()} sublabel="emails" />
             <MetricTile

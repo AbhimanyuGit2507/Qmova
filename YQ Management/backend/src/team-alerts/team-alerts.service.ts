@@ -440,12 +440,13 @@ export class TeamAlertsService {
   private alertMail(rows: Row[]): Mail {
     const kinds = [...new Set(rows.map((r) => r.kind))] as AlertKind[];
     const one = rows.length === 1 ? rows[0] : null;
-    const path = (one ?? rows.find((r) => r.path))?.path ?? '/dashboard';
+    const urgent = rows.find((r) => r.kind === 'waitTooLong');
+    const path =
+      (one ?? urgent ?? rows.find((r) => r.path))?.path ?? '/dashboard';
     const shown = rows.slice(0, LINES).map(lineOf);
     const more = rows.length - shown.length;
     if (more) shown.push(`And ${more} more.`);
     const sameKind = kinds.length === 1 ? alertMeta(kinds[0])?.label : null;
-    const urgent = rows.find((r) => r.kind === 'waitTooLong');
     const heading = one
       ? one.title
       : urgent && !sameKind

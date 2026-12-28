@@ -150,6 +150,8 @@ export default function SuperAdminEmailPage() {
   );
 }
 
+const people = (n: number) => (n === 1 ? '1 person' : `${n.toLocaleString()} people`);
+
 const Loading = () => (
   <div className="flex justify-center py-12">
     <Spinner />
@@ -377,7 +379,7 @@ function Emails({ onAsk, onDone }: { onAsk: (a: Ask) => void; onDone: () => void
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-on-surface">{c.subject || c.name}</p>
                   <p className="text-xs text-on-surface-variant">
-                    {c.tenant?.name}, {c.people.toLocaleString()} people
+                    {c.tenant?.name}, {people(c.people)}
                     {c.startedAt ? `, ${when(c.startedAt)}` : ''}
                     {c.stats ? `. ${c.stats.sent.toLocaleString()} sent, ${c.stats.bounced} came back, ${c.stats.complained} spam` : ''}
                   </p>
@@ -402,7 +404,7 @@ function Emails({ onAsk, onDone }: { onAsk: (a: Ask) => void; onDone: () => void
           </DialogHeader>
           <DialogBody className="space-y-3">
             <p className="text-sm text-on-surface">
-              {looking.tenant?.name} wants to send this to {looking.people.toLocaleString()} people. Check that it says who they
+              {looking.tenant?.name} wants to send this to {people(looking.people)}. Check that it says who they
               are, sells nothing forbidden, and links to where it says.
             </p>
             <iframe title="How the email looks" sandbox="" srcDoc={preview?.html ?? ''} className="h-[55vh] w-full rounded-lg border border-border bg-white" />
@@ -486,7 +488,7 @@ function Businesses({ onAsk, onDone }: { onAsk: (a: Ask) => void; onDone: () => 
                     </p>
                     {b.statusReason && <p className="text-xs text-danger">{b.statusReason}</p>}
                     <p className="text-xs text-on-surface-variant">
-                      {b.people.toLocaleString()} people{b.imported ? ` (${b.imported.toLocaleString()} from lists)` : ''}. In 30 days{' '}
+                      {people(b.people)}{b.imported ? ` (${b.imported.toLocaleString()} from lists)` : ''}. In 30 days{' '}
                       {b.sent.toLocaleString()} sent, {share(b.bounced, b.sent) || '0%'} came back, {b.complained} spam, {b.stopped} stopped.
                       {b.monthlyLimit !== null && ` Own limit: ${b.monthlyLimit.toLocaleString()} a month.`}
                     </p>
