@@ -1,267 +1,144 @@
-import React from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import {
-  Building2,
-  Copy,
-  ExternalLink,
-  Globe,
-  Megaphone,
-  Tv,
-} from 'lucide-react';
+import { Copy, ExternalLink, Megaphone, Tv } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import AdminLayout from '../../components/AdminLayout';
-import { fetchApi } from '../../lib/api';
 import { useAuth } from '../../components/AuthContext';
+import { Button, EmptyState, SectionCard, SectionCardHeader, Skeleton } from '../../components/ui';
+import { fetchApi } from '../../lib/api';
 import { getTenantUrl } from '../../lib/utils';
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  EmptyState,
-  Skeleton,
-} from '../../components/ui';
+
+interface Screen {
+  id: string;
+  name: string;
+  note?: string;
+  path: string;
+}
+
+const list = (raw: AnyFixMe): AnyFixMe[] => (Array.isArray(raw) ? raw : []);
 
 export default function DisplayPicker() {
   const { user } = useAuth();
-  const subdomain = user?.tenant?.subdomain || '';
-  const tenantId = user?.tenantId || '';
+  const { data: tenant } = useQuery<AnyFixMe>({ queryKey: ['tenant', 'me'], queryFn: () => fetchApi('/tenant/me') });
+  const lines = useQuery<AnyFixMe>({ queryKey: ['queues'], queryFn: () => fetchApi('/queue') });
+  const branches = useQuery<AnyFixMe>({ queryKey: ['locations'], queryFn: () => fetchApi('/location') });
 
-  const { data: tenantMe } = useQuery({
-    queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me'),
-  });
-  const verifiedCustomDomain =
-    tenantMe?.customPortalDomainStatus === 'VERIFIED'
-      ? tenantMe?.customPortalDomain
-      : null;
-
-  const { data: queues = [], isLoading: queuesLoading } = useQuery({
-    queryKey: ['queues'],
-    queryFn: () => fetchApi('/queue'),
-  });
-
-  const { data: locations = [], isLoading: locationsLoading } = useQuery({
-    queryKey: ['locations'],
-    queryFn: () => fetchApi('/location'),
-  });
-
-  const copyDisplayUrl = (path: string) => {
-    const url = getTenantUrl(subdomain, path, verifiedCustomDomain);
-    navigator.clipboard?.writeText(url);
-    toast.success('TV display URL copied');
+  const base = `/tv/${user?.tenantId || ''}`;
+  const urlOf = (path: string) =>
+    getTenantUrl(
+      user?.tenant?.subdomain || '',
+      path,
+      tenant?.customPortalDomainStatus === 'VERIFIED' ? tenant.customPortalDomain : null,
+    );
+  const copy = async (path: string) => {
+    try {
+      await navigator.clipboard.writeText(urlOf(path));
+      toast.success('Link copied. Open it on the TV.');
+    } catch {
+      toast.error('Could not copy. Press Open and copy the address.');
+    }
   };
 
-  const globalPath = `/tv/${tenantId}`;
-  const isLoading = queuesLoading || locationsLoading;
+  const everything: Screen[] = [
+    { id: 'all', name: 'The whole business', note: 'Every branch and every line on one screen.', path: base },
+  ];
+  const perBranch: Screen[] = list(branches.data).map((b) => ({
+    id: b.id,
+    name: b.name,
+    note: b.address || undefined,
+    path: `${base}?locationId=${b.id}`,
+  }));
+  const perLine: Screen[] = list(lines.data).map((q) => ({
+    id: q.id,
+    name: q.name,
+    note: [q.location?.name, q.status === 'ACTIVE' ? '' : 'Paused'].filter(Boolean).join(', ') || undefined,
+    path: `${base}?queueId=${q.id}${q.locationId ? `&locationId=${q.locationId}` : ''}`,
+  }));
+
+  const screens = (items: Screen[]) => (
+    <ul>
+      {items.map((s) => (
+        <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5 last:border-b-0">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-on-surface">{s.name}</p>
+            {s.note && <p className="truncate text-[13px] text-on-surface-variant">{s.note}</p>}
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" aria-label={`Copy the link for ${s.name}`} onClick={() => copy(s.path)}>
+              <Copy className="size-3.5" />
+              Copy link
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label={`Open the screen for ${s.name}`}
+              render={<a href={urlOf(s.path)} target="_blank" rel="noreferrer" />}
+              nativeButton={false}
+            >
+              <ExternalLink className="size-3.5" />
+              Open
+            </Button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <AdminLayout
-      pageTitle="Digital Signage & Lobby TVs"
-      pageSubtitle="Launch Global, Branch, or Queue-Specific TV Displays"
-    >
+    <AdminLayout pageTitle="Lobby screens" pageSubtitle="Copy a link and open it on the TV">
       <Head>
-        <title>Digital Signage | Qmova</title>
+        <title>Lobby screens | Qmova</title>
       </Head>
-
-      <div className="w-full space-y-8">
-        <h1 className="sr-only">Digital Signage & Lobby TVs</h1>
-
-        {/* Top Bar: Global TV + Voice/Theme Settings */}
-        <Card className="border-primary/20 bg-gradient-to-r from-primary/5 via-surface-container-lowest to-surface-container-lowest">
-          <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 max-w-2xl">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-info">
-                <Globe className="size-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold text-on-surface">
-                    Global Lobby TV
-                  </h2>
-                  <Badge tone="info" size="sm">All Branches & Queues</Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-on-surface-variant">
-                  Best for central reception areas. Shows every active callout, waiting ticker, and live QR check-in across your entire workspace.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Link href="/dashboard/settings/integrations?tab=announcements">
-                <Button type="button" variant="outline" size="sm">
-                  <Megaphone className="size-3.5" />
-                  Voice & TV Theme
-                </Button>
-              </Link>
+      <div className="mx-auto w-full max-w-4xl space-y-6">
+        <h1 className="sr-only">Lobby screens</h1>
+        <SectionCard>
+          <SectionCardHeader
+            icon={<Tv strokeWidth={1.75} />}
+            title="One screen for everything"
+            description="Best for a central reception."
+            actions={
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => copyDisplayUrl(globalPath)}
+                render={<Link href="/dashboard/settings/integrations?tab=announcements" />}
+                nativeButton={false}
               >
-                <Copy className="size-3.5" />
-                Copy Link
+                <Megaphone className="size-3.5" />
+                Voice and colours
               </Button>
-              <Link href={getTenantUrl(subdomain, globalPath, verifiedCustomDomain)} target="_blank">
-                <Button type="button" size="sm">
-                  <Tv className="size-4" />
-                  Launch Global TV
-                  <ExternalLink className="size-3.5" />
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-44 rounded-xl" />
-            ))}
-          </div>
+            }
+          />
+          {screens(everything)}
+        </SectionCard>
+        {lines.isLoading || branches.isLoading ? (
+          <Skeleton className="h-44 rounded-xl" />
         ) : (
           <>
-            {/* Branch TVs */}
-            {Array.isArray(locations) && locations.length > 0 && (
-              <section className="space-y-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-on-surface flex items-center gap-2">
-                    <Building2 className="size-4 text-primary" />
-                    Branch / Location TVs
-                  </h3>
-                  <p className="text-xs text-on-surface-variant">
-                    Dedicated lobby displays filtered to all services inside a single branch.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {locations.map((loc: AnyFixMe) => {
-                    const branchPath = `/tv/${tenantId}?locationId=${loc.id}`;
-                    return (
-                      <Card key={loc.id} className="flex flex-col justify-between">
-                        <CardContent className="p-4 space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h4 className="truncate text-sm font-semibold text-on-surface">
-                                {loc.name}
-                              </h4>
-                              <p className="truncate text-xs text-on-surface-variant">
-                                {loc.address || 'All queues in this branch'}
-                              </p>
-                            </div>
-                            <Badge tone="neutral" size="sm">Branch</Badge>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Link
-                              href={getTenantUrl(subdomain, branchPath, verifiedCustomDomain)}
-                              target="_blank"
-                              className="flex-1"
-                            >
-                              <Button type="button" block size="sm" variant="outline">
-                                <ExternalLink className="size-3.5" />
-                                Launch Branch TV
-                              </Button>
-                            </Link>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Copy ${loc.name} TV link`}
-                              onClick={() => copyDisplayUrl(branchPath)}
-                            >
-                              <Copy className="size-3.5" />
-                            </Button>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </section>
+            {perBranch.length > 1 && (
+              <SectionCard>
+                <SectionCardHeader title="One branch" description="Shows only the people at that branch." />
+                {screens(perBranch)}
+              </SectionCard>
             )}
-
-            {/* Queue / Counter TVs */}
-            <section className="space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold text-on-surface flex items-center gap-2">
-                  <Tv className="size-4 text-primary" />
-                  Service & Queue Displays
-                </h3>
-                <p className="text-xs text-on-surface-variant">
-                  Focused screens mounted outside a specific room, counter, or service desk.
-                </p>
-              </div>
-
-              {queues.length === 0 ? (
+            <SectionCard>
+              <SectionCardHeader title="One line" description="For a screen outside a room or above a counter." />
+              {perLine.length ? (
+                screens(perLine)
+              ) : (
                 <EmptyState
                   icon={<Tv className="size-6" />}
-                  title="No queues configured"
-                  description="Create a queue first to launch a dedicated service TV display."
+                  title="No lines yet"
+                  description="Every service has its own line. Add a service first."
                   action={
-                    <Link href="/dashboard/settings/lines">
-                      <Button type="button" size="sm">
-                        Go to Queues
-                      </Button>
-                    </Link>
+                    <Button type="button" size="sm" render={<Link href="/dashboard/services" />} nativeButton={false}>
+                      Open services
+                    </Button>
                   }
                 />
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {queues.map((queue: AnyFixMe) => {
-                    const isActive = queue.status === 'ACTIVE';
-                    const queuePath = `/tv/${tenantId}?queueId=${queue.id}${
-                      queue.locationId ? `&locationId=${queue.locationId}` : ''
-                    }`;
-                    return (
-                      <Card key={queue.id} className="flex flex-col justify-between">
-                        <CardContent className="p-5 space-y-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <h4
-                                className="truncate text-base font-semibold text-on-surface"
-                                title={queue.name}
-                              >
-                                {queue.name}
-                              </h4>
-                              <p className="mt-0.5 text-xs text-on-surface-variant">
-                                {queue.location?.name || 'Queue Display'}
-                              </p>
-                            </div>
-                            <Badge tone={isActive ? 'success' : 'warning'} dot size="sm">
-                              {isActive ? 'Running' : queue.status}
-                            </Badge>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <Link
-                              href={getTenantUrl(subdomain, queuePath, verifiedCustomDomain)}
-                              target="_blank"
-                              className="flex-1"
-                            >
-                              <Button type="button" block size="sm">
-                                <ExternalLink className="size-3.5" />
-                                Launch Display
-                              </Button>
-                            </Link>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              aria-label={`Copy ${queue.name} TV link`}
-                              onClick={() => copyDisplayUrl(queuePath)}
-                            >
-                              <Copy className="size-3.5" />
-                            </Button>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
               )}
-            </section>
+            </SectionCard>
           </>
         )}
       </div>

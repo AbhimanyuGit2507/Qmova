@@ -79,7 +79,7 @@ describe('Stripe refund calls', () => {
   };
   const row: any = { id: 'row1', amount: 2500, reason: 'came late' };
   const build = (create: jest.Mock) => {
-    const svc = new BookingRefundService({} as any, {} as any);
+    const svc = new BookingRefundService({} as any, {} as any, {} as any);
     (svc as any).stripe = { refunds: { create } };
     return (svc as any).sendToStripe(payment, row);
   };

@@ -288,6 +288,32 @@ export const CUSTOMER_MESSAGES: CustomerMessage[] = [
     details: TICKET,
   },
   {
+    event: 'PAYMENT_REFUNDED',
+    group: 'AFTER',
+    label: 'Refund',
+    hint: 'When your team sends money back. Says how much.',
+    title: 'Your refund from {{businessName}}',
+    body:
+      'Hi {{customerName}}, {{businessName}} refunded *{{amountPaid}}* for {{serviceName}}.\n\n' +
+      'Your ticket:\n{{trackingUrl}}',
+    button: 'Open your ticket',
+    details: ['customerName', 'amountPaid', 'serviceName', 'ticketNumber', 'businessName', 'trackingUrl'],
+  },
+  {
+    event: 'PAYMENT_KEPT',
+    group: 'AFTER',
+    label: 'No refund',
+    hint: 'When a customer cancelled a paid visit and your team presses Keep the money.',
+    title: 'About your payment to {{businessName}}',
+    body:
+      'Hi {{customerName}}, we looked at your cancelled visit for {{serviceName}}. ' +
+      'Your payment of *{{amountPaid}}* is not refunded.\n\n' +
+      'If you have a question, please contact {{businessName}}.\n\n' +
+      'Your ticket:\n{{trackingUrl}}',
+    button: 'Open your ticket',
+    details: ['customerName', 'amountPaid', 'serviceName', 'ticketNumber', 'businessName', 'trackingUrl'],
+  },
+  {
     event: 'VISIT_MISSED',
     savedAs: ['visit_missed'],
     group: 'AFTER',

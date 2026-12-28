@@ -1,4 +1,5 @@
 import { BLOG_POSTS } from '@/content/blog';
+import { HELP_GUIDES } from '@/content/help/guides';
 
 interface SiteRoute {
   path: string;
@@ -7,7 +8,7 @@ interface SiteRoute {
 }
 
 /** The day the industry pages last changed in substance. Move it when their content does. */
-export const INDUSTRY_PAGES_UPDATED = '2026-12-24';
+export const INDUSTRY_PAGES_UPDATED = '2026-12-27';
 
 /** Every public page search engines should know about. */
 export const SITE_ROUTES: SiteRoute[] = [
@@ -15,6 +16,7 @@ export const SITE_ROUTES: SiteRoute[] = [
   { path: '/demo', priority: 0.9 },
   { path: '/features', priority: 0.9 },
   { path: '/pricing', priority: 0.9 },
+  { path: '/for', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/clinics', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/hospitals', priority: 0.9, lastmod: INDUSTRY_PAGES_UPDATED },
   { path: '/for/salons', priority: 0.8, lastmod: INDUSTRY_PAGES_UPDATED },
@@ -28,7 +30,8 @@ export const SITE_ROUTES: SiteRoute[] = [
   ...BLOG_POSTS.map((p) => ({ path: `/blog/${p.slug}`, priority: 0.7, lastmod: p.updatedAt ?? p.publishedAt })),
   { path: '/about', priority: 0.6 },
   { path: '/contact', priority: 0.6 },
-  { path: '/support', priority: 0.6 },
+  { path: '/help', priority: 0.7 },
+  ...HELP_GUIDES.map((g) => ({ path: `/help/${g.id}`, priority: 0.5 })),
   { path: '/docs', priority: 0.6 },
   { path: '/changelog', priority: 0.5 },
   { path: '/status', priority: 0.4 },

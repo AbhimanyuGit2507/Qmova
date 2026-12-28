@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PLAN_CATALOG,
   PLAN_FEATURE_CATALOG,
   describePlanLimits,
   type PlanFeatureKey,
@@ -90,4 +91,16 @@ export function planLines(plan: BillingPlan): string[] {
     (key) => PLAN_FEATURE_CATALOG.find((f) => f.id === key)?.label ?? [],
   );
   return [...describePlanLimits(plan.limits), ...extras];
+}
+
+/** "It is part of the Plus and Enterprise plans." Empty when no paid plan has it. */
+export function plansWithFeature(feature: string): string {
+  const names = DEFAULT_PLAN_CATALOG.filter(
+    (p) => p.type !== 'TRIAL' && (p.features as unknown as Record<string, boolean>)[feature],
+  ).map((p) => p.type.charAt(0) + p.type.slice(1).toLowerCase());
+  if (names.length === 0) return '';
+  const last = names[names.length - 1];
+  return names.length === 1
+    ? `It is part of the ${last} plan.`
+    : `It is part of the ${names.slice(0, -1).join(', ')} and ${last} plans.`;
 }

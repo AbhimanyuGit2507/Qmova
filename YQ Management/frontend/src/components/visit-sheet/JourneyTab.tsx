@@ -99,21 +99,18 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
                   </Badge>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-xs text-on-surface-variant">
-                  <span>
-                    Start: <strong className="text-on-surface">{startTs ? formatClock(startTs, tz) : '—'}</strong>
-                  </span>
-                  <span>
-                    End:{' '}
-                    <strong className="text-on-surface">{endTs ? formatClock(endTs, tz) : isActive ? 'Active now' : '—'}</strong>
-                  </span>
-                </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-border pt-1.5 font-mono text-xs text-on-surface-variant">
-                  <span>
-                    Duration: <strong className={overran ? 'text-danger' : 'text-on-surface'}>{duration}</strong>
-                  </span>
-                  {allowed ? <span>Allowed: {allowed}m</span> : null}
-                </div>
+                {startTs ? (
+                  <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-on-surface-variant tabular-nums">
+                    <span>
+                      {formatClock(startTs, tz)}
+                      {endTs && ` to ${formatClock(endTs, tz)}`}
+                    </span>
+                    <strong className={overran ? 'text-danger' : 'text-on-surface'}>{duration}</strong>
+                    {allowed ? <span>Planned: {allowed} min</span> : null}
+                  </p>
+                ) : allowed ? (
+                  <p className="mt-1 text-xs text-on-surface-variant">Planned: {allowed} min</p>
+                ) : null}
 
                 {st.staffNotes && (
                   <p className="mt-2 rounded bg-surface-container px-2 py-1.5 text-xs italic text-on-surface-variant">
@@ -193,7 +190,7 @@ function EntitlementSummary({ visit }: { visit: AnyFixMe }) {
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container px-3 py-2.5 text-sm">
       <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
         <Package className="size-4 text-primary" />
-        Entitlement: <span className="text-on-surface normal-case tracking-normal">{allocated} {unit}</span>
+        To collect: <span className="text-on-surface normal-case tracking-normal">{allocated} {unit}</span>
       </span>
       <Badge tone={tone} size="sm" className="max-w-full font-mono whitespace-normal">
         {redeemed} / {allocated} {unit} collected

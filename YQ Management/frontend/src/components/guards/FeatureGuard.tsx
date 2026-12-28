@@ -4,6 +4,7 @@ import { PlanUnknown } from './PlanUnknown';
 import { useAuth } from '../AuthContext';
 import { Lock } from 'lucide-react';
 import Link from 'next/link';
+import { plansWithFeature } from '../billing/plan-display';
 
 interface FeatureGuardProps {
   featureKey: keyof PlanFeatures;
@@ -40,27 +41,24 @@ export function FeatureGuard({ featureKey, featureName, description, children, f
   if (plan.isUnknown) return <PlanUnknown onRetry={plan.retry} />;
 
   return (
-    <div className="relative w-full rounded-2xl overflow-hidden bg-white dark:bg-zinc-950 border border-gray-200 dark:border-white/10 p-8 sm:p-12 flex flex-col items-center justify-center text-center">
-      <div className="w-16 h-16 bg-gray-100 dark:bg-white/5 rounded-full flex items-center justify-center mb-6">
-        <Lock className="w-8 h-8 text-gray-400 dark:text-zinc-500" />
-      </div>
-      <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-        {featureName} Not Available
-      </h3>
-      <p className="text-gray-500 dark:text-zinc-400 max-w-md mb-8">
-        {description || `This feature is not included in your current plan. Upgrade your subscription to unlock ${featureName} and other premium features.`}
+    <div className="flex w-full flex-col items-center rounded-2xl border border-border bg-card p-8 text-center sm:p-12">
+      <span className="mb-5 flex size-14 items-center justify-center rounded-full bg-surface-container">
+        <Lock className="size-6 text-on-surface-variant" aria-hidden />
+      </span>
+      <h2 className="mb-2 text-xl font-semibold text-on-surface">{featureName}: not in your plan</h2>
+      <p className="mb-6 max-w-md text-on-surface-variant">
+        {description && `${description} `}
+        {plansWithFeature(String(featureKey)) || 'Choose a bigger plan to use this.'}
       </p>
       {user?.role === 'ADMIN' || user?.role === 'OWNER' ? (
-        <Link 
-          href="/dashboard/settings/billing" 
-          className="px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-xl transition-colors shadow-sm"
+        <Link
+          href="/dashboard/settings/billing"
+          className="inline-flex min-h-11 items-center rounded-xl bg-primary px-6 font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          View Plans & Upgrade
+          See plans
         </Link>
       ) : (
-        <p className="text-sm font-medium text-primary ">
-          Please contact your administrator to upgrade.
-        </p>
+        <p className="text-sm font-medium text-primary">Ask the owner of your business to choose a bigger plan.</p>
       )}
     </div>
   );

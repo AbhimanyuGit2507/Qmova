@@ -793,7 +793,12 @@ export default function StatusPage() {
                     </div>
                   )}
 
-                  <TicketBill bill={visit.bill} taxConfig={tenant?.taxConfig} />
+                  <TicketBill bill={visit.bill} taxConfig={tenant?.taxConfig} closed={visit.currentState === 'CANCELLED'} />
+                  {visit.refundToDecide && (
+                    <p className="mt-2 text-sm text-on-surface">
+                      {tr('You already paid. The team will check it and tell you what happens with your money.')}
+                    </p>
+                  )}
 
                   {!isDone && visit.accessToken && (
                     <div data-export-hide="true" className="mt-4 space-y-2">
@@ -805,6 +810,11 @@ export default function StatusPage() {
                         {tr('See every step of your visit')}
                       </a>
 
+                      {confirmCancelId === visit.id && (visit.bill?.paid ?? 0) > 0 && (
+                        <p className="rounded-xl bg-warning-soft px-3 py-2.5 text-sm text-on-surface">
+                          {tr('You already paid. The team will check it and tell you what happens with your money.')}
+                        </p>
+                      )}
                       {['SCHEDULED', 'CREATED', 'WAITING', 'CHECKED_IN'].includes(visit.currentState) && (
                         <div className="flex gap-2">
                           {isAppointment && (

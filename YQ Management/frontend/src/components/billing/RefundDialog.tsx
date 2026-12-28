@@ -22,6 +22,8 @@ export interface RefundablePayment {
   amount: number;
   refundedAmount?: number | null;
   currency?: string | null;
+  /** The visit is cancelled already; only the money is left to settle. */
+  toDecide?: boolean;
 }
 
 /** Full or part refund of one booking payment. */
@@ -107,7 +109,7 @@ function RefundForm({
         <DialogTitle>Refund payment</DialogTitle>
         <DialogDescription>
           {formatMinor(left, currency, true)} can still be refunded.
-          {amount === left ? ' A full refund also cancels the visit.' : ''}
+          {amount === left && !payment.toDecide ? ' A full refund also cancels the visit.' : ''}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

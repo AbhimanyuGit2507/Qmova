@@ -78,6 +78,7 @@ export function usePlan(): UsePlanResult {
     queryFn: () => fetchApi('/billing/subscriptions/current'),
     enabled: isAuthed,
     staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
     retry: false,
   });
 

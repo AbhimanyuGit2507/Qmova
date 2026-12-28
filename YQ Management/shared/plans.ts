@@ -123,19 +123,19 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   {
     id: 'crossBranchAnalytics',
     label: 'Compare your branches',
-    description: 'Compare wait times, throughput, and SLA performance across all locations.',
+    description: 'Compare waiting times and visits between your branches.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'crmWebhooks',
     label: 'Updates sent to your other software',
-    description: 'Outbound webhooks for visit, queue, and appointment lifecycle events.',
+    description: 'Tell another system when a visit or booking is made, moved or finished.',
     category: 'Analytics & Integrations',
   },
   {
     id: 'apiAccess',
-    label: 'Read-only API',
-    description: 'API keys to read your visits from your own software.',
+    label: 'API',
+    description: 'API keys to read, add and cancel visits from your own software.',
     category: 'Analytics & Integrations',
   },
 ];
@@ -244,12 +244,12 @@ export function describePlanLimits(rawLimits: unknown): string[] {
     return n === 1 ? `1 ${one}` : `${n.toLocaleString('en-US')} ${many}`;
   };
   return [
-    line(limits.maxLocations, 'location', 'locations'),
+    line(limits.maxLocations, 'branch', 'branches'),
     line(limits.maxServices, 'service', 'services'),
-    line(limits.maxQueues, 'queue', 'queues'),
+    line(limits.maxQueues, 'line', 'lines'),
     line(limits.maxStaff, 'staff member', 'staff members'),
     line(limits.maxTokens, 'ticket a day', 'tickets a day'),
-    line(limits.maxJourneyStages, 'journey stage', 'journey stages'),
+    line(limits.maxJourneyStages, 'stage per visit', 'stages per visit'),
   ];
 }
 

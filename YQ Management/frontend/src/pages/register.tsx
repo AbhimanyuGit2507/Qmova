@@ -7,6 +7,7 @@ import { TEAM_ROLE_LABELS } from '@yq/shared';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 import { parseSignupPlan } from '@yq/shared';
 import { SIGNUP_PLAN_LABELS, rememberSignupPlan } from '../lib/signup-plan';
+import { rememberSignupIndustry } from '../lib/signup-industry';
 import TermsModal from '../components/TermsModal';
 
 export default function Register() {
@@ -17,6 +18,9 @@ export default function Register() {
   useEffect(() => {
     rememberSignupPlan(router.query.plan);
   }, [router.query.plan]);
+  useEffect(() => {
+    rememberSignupIndustry(router.query.for);
+  }, [router.query.for]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -204,7 +208,7 @@ export default function Register() {
             {step === 'details'
               ? invitePreview
                 ? `Then you can start working at ${invitePreview.workspaceName}.`
-                : "Let's get your workspace live in under a minute."
+                : "Free for 14 days. No card needed. Setting up takes about 2 minutes."
               : "We've sent a 6-digit code to your email. Enter it below to continue."}
           </p>
           {signupPlan && !invitePreview && step === 'details' && (

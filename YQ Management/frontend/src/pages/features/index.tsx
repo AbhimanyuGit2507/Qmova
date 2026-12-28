@@ -202,7 +202,7 @@ function MessageOrder() {
     { icon: MonitorSmartphone, name: "Live page", note: "If it's open, nothing else is sent" },
     { icon: Bell, name: "Web push", note: "Free lock-screen alert on their phone" },
     { icon: Mail, name: "Email", note: "Confirmation, invoice & calendar invite" },
-    { icon: Globe, name: "WhatsApp", note: "Used when needed, capped by your limit" },
+    { icon: Globe, name: "WhatsApp", note: "Used when needed, with a daily safety limit" },
   ];
   return (
     <ol className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -451,7 +451,7 @@ export default function FeaturesPage() {
             <ChatPicture demo={clinics.demo} />
           </div>
           <div className="qm-container mt-16 pt-12 border-t border-white/12">
-            <h3 className="qh-display qh-h3 max-w-[24ch]">The free channel goes first, and WhatsApp spend is capped.</h3>
+            <h3 className="qh-display qh-h3 max-w-[24ch]">The free channel goes first, and WhatsApp has a daily safety limit.</h3>
             <MessageOrder />
           </div>
         </section>

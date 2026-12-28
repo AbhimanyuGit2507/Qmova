@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 /**
  * Billing rules that only a real database can prove. Needs a throwaway
  * Postgres with all migrations applied:
@@ -241,6 +242,7 @@ maybe('billing on a real database', () => {
       refunds = new BookingRefundService(
         prisma,
         paystack as unknown as PaystackService,
+        new EventEmitter2(),
       );
     });
 
@@ -445,8 +447,11 @@ maybe('billing on a real database', () => {
         { client: { publish: () => Promise.resolve(1) } } as never,
         provider,
         {} as never,
-        { broadcastTenantUpdate: jest.fn() } as never,
-        new BookingRefundService(prisma, provider),
+        {
+          broadcastTenantUpdate: jest.fn(),
+          visitPaid: () => Promise.resolve(),
+        } as never,
+        new BookingRefundService(prisma, provider, new EventEmitter2()),
       );
       jest
         .spyOn(payments as never, 'sendReceipt')
@@ -592,6 +597,27 @@ maybe('billing on a real database', () => {
       await payments.verifyPublicPaystackPayment(b.reference);
       expect((await b.read()).visit.currentState).toBe('CANCELLED');
       expect(paystack.createRefund).not.toHaveBeenCalled();
+    });
+
+    it('lets the team keep or refund the money of a cancelled visit, not both', async () => {
+      const b = await book({ cancelReason: 'Customer asked' });
+      await payments.verifyPublicPaystackPayment(b.reference);
+      const { id } = (await b.read()).payment!;
+      const results = await Promise.allSettled([
+        payments.refundPayment(tenantId, id, {}),
+        payments.keepPayment(tenantId, id),
+        payments.keepPayment(tenantId, id),
+      ]);
+      expect(results.some((r) => r.status === 'fulfilled')).toBe(true);
+      const { visit, payment } = await b.read();
+      const kept = Boolean((visit.metadata as any)?.cancellation?.paymentKept);
+      // Kept first and refunded after is a change of mind; the reverse is refused.
+      if (!kept) expect(payment?.refundedAmount).toBe(10000);
+      await payments.refundPayment(tenantId, id, {}).catch(() => undefined);
+      await expect(payments.keepPayment(tenantId, id)).rejects.toThrow(
+        'already refunded',
+      );
+      expect(paystack.createRefund).toHaveBeenCalledTimes(1);
     });
   });
 });

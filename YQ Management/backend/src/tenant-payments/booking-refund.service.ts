@@ -4,10 +4,12 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { type BookingRefund, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
+import { DomainEvents, PaymentRefundedEvent } from '../events/domain-events';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RefundPaymentDto } from './dto/refund.dto';
 import { PaystackService } from './paystack.service';
@@ -54,6 +56,7 @@ export class BookingRefundService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly paystack: PaystackService,
+    private readonly events: EventEmitter2,
   ) {
     const key = process.env.STRIPE_SECRET_KEY;
     if (key) this.stripe = new Stripe(key);
@@ -278,6 +281,15 @@ export class BookingRefundService {
     row: BookingRefund,
     outcome: RefundOutcome,
   ): Promise<BookingRefund> {
+    // The first to write the provider's number tells the customer: the answer
+    // to our call and the provider's own notice can arrive together.
+    const { count: accepted } =
+      'providerRefundId' in outcome
+        ? await this.prisma.bookingRefund.updateMany({
+            where: { id: row.id, status: 'PENDING', providerRefundId: null },
+            data: { providerRefundId: outcome.providerRefundId },
+          })
+        : { count: 0 };
     if (outcome.state === 'failed') {
       await this.release(row, outcome.message);
     } else if (outcome.state === 'completed') {
@@ -290,6 +302,12 @@ export class BookingRefundService {
             ? { providerRefundId: outcome.providerRefundId, error: null }
             : { error: outcome.message.slice(0, 500) },
       });
+    }
+    if (accepted) {
+      this.events.emit(
+        DomainEvents.PaymentRefunded,
+        new PaymentRefundedEvent(row.bookingPaymentId, row.amount),
+      );
     }
     return this.prisma.bookingRefund.findUniqueOrThrow({
       where: { id: row.id },

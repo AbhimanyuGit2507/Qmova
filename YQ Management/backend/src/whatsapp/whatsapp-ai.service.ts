@@ -418,7 +418,7 @@ ${servicesSummary}`;
         message: `Ask which one: ${wanted.map((o) => o.line).join(' / ')}`,
       };
     const [item] = wanted;
-    if (item.paid)
+    if (item.paid && item.isBooking)
       return {
         success: false,
         message:
@@ -429,7 +429,10 @@ ${servicesSummary}`;
       tenantId,
       item,
     );
-    return { success: true, message: `${item.line} is cancelled.` };
+    return {
+      success: true,
+      message: `${item.line} is cancelled.${item.paid ? ' It was already paid: say that the team will check it and tell them what happens with their money. Do not promise a refund.' : ''}`,
+    };
   }
 
   /** The service somebody named, at the branch they named if there are several. */

@@ -21,20 +21,22 @@ describe('what the plans promise', () => {
     }
   });
 
-  it('describes the API as read-only', () => {
+  it('says what an API key can do', () => {
     const api = PLAN_FEATURE_CATALOG.find((f) => f.id === 'apiAccess');
-    expect(api?.label).toBe('Read-only API');
+    expect(api?.description).toBe(
+      'API keys to read, add and cancel visits from your own software.',
+    );
   });
 
   it("puts Basic's real limits in plain words", () => {
     const basic = DEFAULT_PLAN_CATALOG.find((p) => p.type === 'BASIC');
     expect(describePlanLimits(basic?.limits)).toEqual([
-      '1 location',
+      '1 branch',
       '3 services',
-      '3 queues',
+      '3 lines',
       '3 staff members',
       '1,000 tickets a day',
-      '3 journey stages',
+      '3 stages per visit',
     ]);
   });
 

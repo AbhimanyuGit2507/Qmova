@@ -409,7 +409,7 @@ export function StepShare({
             onClick={() => onFinish('/dashboard/setup-guide')}
             className="min-h-11 cursor-pointer text-xs font-semibold text-[#8A5700] hover:underline disabled:opacity-60"
           >
-            Full checklist
+            Open the setup guide
           </button>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

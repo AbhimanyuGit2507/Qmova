@@ -30,7 +30,7 @@ test.describe('site addresses', () => {
   test('no public page or document publishes an address on an unregistered domain', () => {
     const pages = [
       'index.tsx', 'features', 'pricing', 'about', 'contact', 'book-demo', 'demo', 'for', 'security', 'privacy', 'terms', 'trust',
-      'status', 'support', 'blog', 'changelog', 'docs', 'cookies', 'refund-policy', 'data-request', 'login.tsx', 'register.tsx',
+      'status', 'help', 'blog', 'changelog', 'docs', 'cookies', 'refund-policy', 'data-request', 'login.tsx', 'register.tsx',
     ].map((p) => `src/pages/${p}`);
     const paths = [...pages, 'src/components/landing', 'src/components/docs', 'src/components/legal', 'src/components/auth', 'src/components/SEO.tsx', 'src/content', 'src/config'];
     const hits = grep(`--exclude-dir=internal "qmova\\.(com|app)" content ${paths.join(' ')}`);
@@ -74,7 +74,7 @@ test.describe('sitemap and robots', () => {
   });
 
   test('every listed route has a page file', () => {
-    const missing = SITE_ROUTES.filter((r) => !r.path.startsWith('/blog/') && r.path !== '/').filter((r) => {
+    const missing = SITE_ROUTES.filter((r) => !r.path.startsWith('/blog/') && !r.path.startsWith('/help/') && r.path !== '/').filter((r) => {
       const base = `src/pages${r.path}`;
       return !execSync(`ls -d "${base}.tsx" "${base}/index.tsx" "${base}/[[...slug]].tsx" 2>/dev/null || true`, { encoding: 'utf8' });
     });

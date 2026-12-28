@@ -59,6 +59,8 @@ const BRANCH_OPTIONS = [
 export interface SubdomainStatus {
   checking: boolean;
   taken: boolean;
+  /** A free address close to the one that is taken. */
+  suggestion: string | null;
   error: boolean;
 }
 
@@ -115,7 +117,7 @@ export function StepBusiness({
   if (!form.fullName.trim()) errors.fullName = 'Enter your name.';
   if (!inviteMode) {
     if (!form.companyName.trim()) errors.companyName = 'Enter your business name.';
-    else if (subdomain.taken) errors.companyName = 'That name is taken. Try adding your town or a number.';
+    else if (subdomain.taken && !subdomain.suggestion) errors.companyName = 'That name is taken. Try adding your town or a number.';
     if (!form.industryKey) errors.industry = 'Pick the closest match. You can change this later.';
     else if (form.industryKey !== 'other' && !form.subTypeKey) errors.subType = 'Pick your exact business type.';
   }
@@ -134,10 +136,11 @@ export function StepBusiness({
     set({ industryKey: key, subTypeKey: key === 'other' ? 'other' : '' });
   };
 
+  const given = subdomain.taken && !subdomain.checking ? subdomain.suggestion : null;
   const domainHint = form.companyName.trim() ? (
     <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[11.5px] text-[#45506E]">
       <span className="truncate">
-        {derivedSubdomain || 'your-business'}.{domainBase}
+        {given || derivedSubdomain || 'your-business'}.{domainBase}
       </span>
       {subdomain.checking ? (
         <span className="inline-flex shrink-0 items-center gap-1 text-[#5F6B8C]">
@@ -147,7 +150,7 @@ export function StepBusiness({
         <span className="inline-flex shrink-0 items-center gap-1 text-amber-700">
           <AlertCircle className="size-3" aria-hidden /> retry check
         </span>
-      ) : subdomain.taken ? null : (
+      ) : subdomain.taken && !given ? null : (
         <span className="inline-flex shrink-0 items-center gap-1 font-sans font-semibold text-emerald-700">
           <CheckCircle2 className="size-3" aria-hidden /> available
         </span>
@@ -169,7 +172,7 @@ export function StepBusiness({
         <p className="text-[14.5px] text-[#45506E]">
           {inviteMode
             ? `Confirm your details before joining ${inviteInfo?.workspaceName || 'the workspace'}.`
-            : 'We tailor your branches, default services, and staff desks from these picks.'}
+            : 'We use this to set up your services, screens and booking page.'}
         </p>
       </header>
 
@@ -227,7 +230,7 @@ export function StepBusiness({
               />
             </div>
           </div>
-          <Field label="Time zone">
+          <Field label="Time zone" hint="Your opening hours and bookings follow this clock.">
             <NativeSelect value={form.timezone} onChange={(e) => set({ timezone: e.target.value })}>
               {timeZoneOptions(form.timezone).map((tz) => (
                 <option key={tz} value={tz}>
@@ -244,16 +247,16 @@ export function StepBusiness({
           <section className="flex flex-col gap-3" aria-labelledby="onb-industry-heading">
             <div>
               <h2 id="onb-industry-heading" className="text-[15px] font-semibold text-[#0E1733]">
-                Industry
+                What kind of business is it?
               </h2>
               <p className="text-[13px] text-[#45506E]">
-                Pick the closest fit to unlock pre-built services, stages, and staff views.
+                Pick the closest one. We add ready-made services and screens for it.
               </p>
             </div>
 
             {industryLocked && (
               <Notice tone="info">
-                Your workspace was already created from this industry. Switch it later in Settings if needed.
+                Your workspace is already set up for this kind of business.
               </Notice>
             )}
 
@@ -412,7 +415,7 @@ export function StepBusiness({
 
       <StepFooter
         onBack={onBack}
-        nextLabel={inviteMode ? 'Continue' : 'Next: First location'}
+        nextLabel={inviteMode ? 'Continue' : 'Next'}
         loading={saving}
         disabled={!inviteMode && subdomain.checking}
       />

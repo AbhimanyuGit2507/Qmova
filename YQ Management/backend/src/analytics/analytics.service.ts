@@ -1,3 +1,4 @@
+import { csvCell } from '../utils/csv.helper';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -1174,7 +1175,7 @@ export class AnalyticsService {
     lines.push('Name,Served,No-Shows,CSAT,Avg Service Time (mins)');
     data.staffPerformance.forEach((op) => {
       lines.push(
-        `"${(op.name || 'Unknown').replace(/"/g, '""')}",${op.served},${op.noShows},${op.csat},${op.avgServiceTimeMins}`,
+        `${csvCell(op.name || 'Unknown')},${op.served},${op.noShows},${op.csat},${op.avgServiceTimeMins}`,
       );
     });
     lines.push('');
@@ -1183,7 +1184,7 @@ export class AnalyticsService {
     lines.push('Service,Visits,Avg Wait Time (mins)');
     data.servicePerformance.forEach((s: any) => {
       lines.push(
-        `"${(s.name || 'Service').replace(/"/g, '""')}",${s.count || 0},${s.avgMins ?? 0}`,
+        `${csvCell(s.name || 'Service')},${s.count || 0},${s.avgMins ?? 0}`,
       );
     });
     lines.push('');
@@ -1193,7 +1194,7 @@ export class AnalyticsService {
       lines.push('Date,Ticket,Customer,Service,Operator,Rating,Feedback');
       data.customerReviews.forEach((r: any) => {
         lines.push(
-          `"${new Date(r.date).toISOString()}","${r.displayId || ''}","${(r.customerName || '').replace(/"/g, '""')}","${(r.serviceName || '').replace(/"/g, '""')}","${(r.operatorName || '').replace(/"/g, '""')}",${r.rating},"${(r.feedbackText || '').replace(/"/g, '""')}"`,
+          `"${new Date(r.date).toISOString()}",${csvCell(r.displayId || '')},${csvCell(r.customerName || '')},${csvCell(r.serviceName || '')},${csvCell(r.operatorName || '')},${r.rating},${csvCell(r.feedbackText || '')}`,
         );
       });
     }

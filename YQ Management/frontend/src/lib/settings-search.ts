@@ -230,11 +230,11 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   // ── Branches & Services ───────────────────────────────────────────────────
   entry({
     id: 'operations-locations',
-    title: 'Locations & Operating Hours',
+    title: 'Branches and opening hours',
     kind: 'page',
     path: '/dashboard/settings/operations',
     tab: 'locations',
-    targetLabel: 'Business Locations',
+    targetLabel: 'Branches',
     breadcrumb: ['Settings', 'Branches'],
     description: 'Add, open or remove branches.',
     keywords: [
@@ -275,7 +275,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   ),
   entry({
     id: 'operations-new-location',
-    title: 'Create New Location',
+    title: 'Add a branch',
     kind: 'modal',
     entityType: 'action',
     path: '/dashboard/settings/operations',
@@ -286,7 +286,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   }),
   entry({
     id: 'operations-services',
-    title: 'Services & Timing',
+    title: 'Services and how long they take',
     kind: 'page',
     path: '/dashboard/services',
     targetLabel: 'Services',

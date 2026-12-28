@@ -10,8 +10,6 @@ import { tidyPhone } from '@/lib/tidy-phone';
 import 'react-phone-number-input/style.css';
 import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
-import { usePlan } from '../../hooks/usePlan';
-import { QuotaExhaustedModal } from '../QuotaExhaustedModal';
 import { countryForZone, detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import {
@@ -123,7 +121,6 @@ export function CreateAppointmentModal({
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
 
   const queryClient = useQueryClient();
-  const plan = usePlan();
 
   const [wasOpen, setWasOpen] = useState(false);
   if (isOpen !== wasOpen) {
@@ -461,19 +458,6 @@ export function CreateAppointmentModal({
       },
     );
   };
-
-  if (isOpen && plan.isAtTokenLimit) {
-    return (
-      <QuotaExhaustedModal
-        type="tokens"
-        isOpen={isOpen}
-        onClose={onClose}
-        usage={plan.usage.tokensToday}
-        limit={plan.limits.maxTokens}
-        planName={plan.planName}
-      />
-    );
-  }
 
   return (
     <Dialog

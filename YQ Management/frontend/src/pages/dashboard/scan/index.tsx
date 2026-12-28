@@ -8,15 +8,15 @@ export default function ScanPage() {
 
   return (
     <AdminLayout
-      pageTitle="Quick Check-In"
+      pageTitle="Scan to check in"
       pageSubtitle="Scan customer QR codes to check-in or verify access"
     >
       <Head>
-        <title>Quick Check-In | Qmova</title>
+        <title>Scan to check in | Qmova</title>
       </Head>
 
       <div className="flex w-full flex-1 min-h-0 flex-col">
-        <h1 className="sr-only">Quick Check-In</h1>
+        <h1 className="sr-only">Scan to check in</h1>
 
         <div className="flex w-full flex-1 min-h-0">
           <ScannerInterface

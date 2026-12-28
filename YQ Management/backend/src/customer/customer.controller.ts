@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Post,
   Patch,
   Body,
@@ -100,6 +101,19 @@ export class CustomerController {
     'inbox',
     'my-desk',
   )
+  @Get('export')
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="customers.csv"')
+  exportList(@Req() req: AuthenticatedRequest) {
+    return this.crm.exportList(
+      req.user.tenantId,
+      req.user.userId ?? req.user.sub ?? null,
+      restrictedLocationIds(req.user),
+    );
+  }
+
   @Get(':id/timeline')
   async timeline(
     @Req() req: AuthenticatedRequest,

@@ -107,7 +107,11 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
           )}
         </div>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          {branchServices.length === 1 ? tr('Join the line now or book a time.') : tr('Choose one or more services.')}
+          {branchServices.length !== 1
+            ? tr('Choose one or more services.')
+            : branchServices[0].isOpenNow === false
+              ? tr('We are closed now.')
+              : tr('Join the line now or book a time.')}
         </p>
       </div>
 
@@ -167,12 +171,8 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const joinWait = Math.min(...activeQueues.map((q: AnyFixMe) => Number(q.joinWaitMinutes) || 0));
               const closedBecause =
                 walkInEnabled && activeQueues.length === 0 ? lineNotice(service.queues?.[0]?.closedBecause) : null;
-              const estWaitMins =
-                walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
-                  ? joinWait > 0
-                    ? tr('{m} min wait', { m: `~${joinWait}` })
-                    : tr('Nobody waiting · Open now')
-                  : null;
+              const lineOpen = walkInEnabled && activeQueues.length > 0;
+              const canJoinNow = lineOpen && service.isOpenNow !== false;
 
               return (
                 <ChoiceCard
@@ -208,17 +208,20 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                     )}
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {walkInEnabled && activeQueues.length > 0 && (
+                    {lineOpen && !canJoinNow && (
+                      <span className="text-xs font-medium text-on-surface-variant">{tr('Closed now')}</span>
+                    )}
+                    {canJoinNow && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
                         <Users className="size-3" aria-hidden="true" />
-                        {estWaitMins || tr('Walk-in queue')}
+                        {joinWait > 0 ? tr('{m} min wait', { m: `~${joinWait}` }) : tr('Nobody waiting · Open now')}
                       </span>
                     )}
                     {closedBecause && <span className="text-xs font-medium text-warning">{closedBecause}</span>}
                     {service.allowAppointments && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                         <Calendar className="size-3" aria-hidden="true" />
-                        {walkInEnabled ? tr('Or book a time') : tr('By Appointment')}
+                        {canJoinNow ? tr('Or book a time') : walkInEnabled ? tr('Book a time') : tr('By Appointment')}
                       </span>
                     )}
                     {service.enableCatalog && service.catalog?.items?.length > 0 && (

@@ -200,15 +200,16 @@ describe('the WhatsApp assistant', () => {
     );
   });
 
-  it('leaves paid tickets to the team', async () => {
+  it('cancels a paid ticket, and says the team decides about the money', async () => {
     const paid = {
       ...waiting,
       bookingPayments: [{ status: 'SUCCEEDED', amount: 28000 }],
     };
     const { say, cancelVisit } = chat({}, [paid]);
     expect((await say('cancel')).last).toContain('already paid');
-    await say('yes');
     expect(cancelVisit).not.toHaveBeenCalled();
+    expect((await say('yes')).last).toContain('your money');
+    expect(cancelVisit).toHaveBeenCalledTimes(1);
   });
 
   it('"cancel" in the middle of a booking only stops the booking', async () => {

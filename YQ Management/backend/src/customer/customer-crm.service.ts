@@ -1,4 +1,3 @@
-import { customerBranchWhere } from './customer.service';
 import {
   BadRequestException,
   ConflictException,
@@ -10,6 +9,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../upload/storage.service';
+import { objectsToCsv } from '../utils/csv.helper';
+import { customerBranchWhere } from './customer.service';
 import { AuditService } from '../audit/audit.service';
 import {
   decryptFields,
@@ -54,6 +55,7 @@ export interface TimelineEvent {
 const SNIPPET = 140;
 const MAX_LIMIT = 100;
 const EXPORT_CAP = 5000;
+const EXPORT_PAGE = 1000;
 const DUPLICATE_SCAN_CAP = 10000;
 export const ERASED_NAME = 'Erased customer';
 
@@ -910,6 +912,78 @@ export class CustomerCrmService {
   }
 
   // ----------------------------------------------------------------- export
+
+  /** The customer list as a spreadsheet file. Erased people are left out. */
+  async exportList(
+    tenantId: string,
+    actorId: string | null,
+    locationIds?: string[],
+  ): Promise<string> {
+    const atBranches = locationIds
+      ? { locationId: { in: locationIds } }
+      : undefined;
+    const rows: Record<string, unknown>[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.prisma.extendedClient.customer.findMany({
+        where: {
+          tenantId,
+          erasedAt: null,
+          ...customerBranchWhere(locationIds),
+        },
+        orderBy: { id: 'asc' },
+        take: EXPORT_PAGE,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          preferredLanguage: true,
+          isVip: true,
+          createdAt: true,
+          _count: { select: { visits: { where: atBranches } } },
+          visits: {
+            where: atBranches,
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+        },
+      });
+      for (const c of page)
+        rows.push({
+          Name: c.name,
+          Phone: c.phone,
+          Email: c.email,
+          Language: c.preferredLanguage,
+          VIP: c.isVip ? 'Yes' : '',
+          Visits: c._count.visits,
+          'Last visit': c.visits[0]?.createdAt.toISOString().slice(0, 10),
+          'Customer since': c.createdAt.toISOString().slice(0, 10),
+        });
+      cursor =
+        page.length === EXPORT_PAGE ? page[page.length - 1].id : undefined;
+    } while (cursor);
+
+    await this.audit.log(
+      actorId,
+      tenantId,
+      null,
+      'CUSTOMER_EXPORT',
+      'Customer',
+      null,
+      null,
+      null,
+      200,
+      null,
+      { customers: rows.length },
+    );
+    // The mark in front makes Excel read names with accents correctly.
+    return (
+      '\uFEFF' + (rows.length ? objectsToCsv(rows) : 'Name,Phone,Email\r\n')
+    );
+  }
 
   async exportData(id: string, tenantId: string, actorId: string | null) {
     const customer = await this.loadCustomer(id, tenantId);

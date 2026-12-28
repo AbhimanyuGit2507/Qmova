@@ -232,6 +232,12 @@ export function applyPolicy(d: OfferingDraft, policy: PayPolicy): Partial<Offeri
   }
 }
 
+/** The first price means it is paid for: at the counter, after the visit, until the owner chooses otherwise. */
+export function priceTyped(d: OfferingDraft, price: string): Partial<OfferingDraft> {
+  const first = !(Number(d.price) > 0) && Number(price) > 0 && policyOf(d) === 'FREE';
+  return first ? { price, checkinPayMode: 'COUNTER_ONLY', paymentTiming: 'CHECKOUT' } : { price };
+}
+
 export const TIMING_OPTIONS: Record<
   CheckinPayMode,
   { value: PaymentTiming; label: string; hint?: string; recommended?: boolean }[]
@@ -450,7 +456,8 @@ function policyDraftOf(p: PolicyRecord | null, custom: boolean): PolicyDraft {
   const noShow = p?.noShowFeeType ?? 'PERCENT';
   return {
     custom,
-    isActive: p?.isActive ?? true,
+    // Without a rule nothing is charged, so the switch is off.
+    isActive: p?.isActive ?? false,
     freeCancelWindowHours: String(p?.freeCancelWindowHours ?? 24),
     depositPercent: String(p?.depositPercent ?? 0),
     lateCancelFeeType: late,
@@ -486,6 +493,8 @@ export function validatePolicy(p: PolicyDraft): OfferingErrors {
   if (late) e.policyLateFee = late;
   const noShow = fee(p.noShowFeeType, p.noShowFee);
   if (noShow) e.policyNoShowFee = noShow;
+  const charges = [p.depositPercent, p.lateCancelFee, p.noShowFee].some((v) => Number(v) !== 0);
+  if (p.isActive && !charges) e.policyDeposit = 'Fill in a deposit or a fee, or switch this off.';
   return e;
 }
 

@@ -23,6 +23,7 @@ import {
   draftToCapacityPatch,
   draftToPayload,
   inheritPolicy,
+  priceTyped,
   isDirty,
   policyDraftFrom,
   policyToPayload,
@@ -354,7 +355,7 @@ export function OfferingStudio({
           )}
           <OfferingBasicsFields
             value={draft}
-            onChange={patch}
+            onChange={(p) => patch(p.price === undefined ? p : priceTyped(draft, p.price))}
             errors={errors}
             currency={draft.currency}
             autoFocusName={!serviceId}
@@ -489,7 +490,7 @@ export function OfferingStudio({
             loading={saving}
             disabled={!dirty || saving || locations.length === 0}
           >
-            {serviceId ? 'Save' : 'Create service'}
+            {serviceId ? 'Save changes' : 'Create service'}
           </Button>
         </div>
       </div>

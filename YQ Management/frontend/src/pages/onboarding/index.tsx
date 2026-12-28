@@ -19,6 +19,7 @@ import { StepPlan } from '@/components/onboarding/StepPlan';
 import { StepShare } from '@/components/onboarding/StepShare';
 import { parseSignupPlan } from '@yq/shared';
 import { clearSignupPlan, storedSignupPlan } from '@/lib/signup-plan';
+import { clearSignupIndustry, storedSignupIndustry } from '../../lib/signup-industry';
 import {
   STEP_LABELS,
   clearSaved,
@@ -214,6 +215,15 @@ export default function Onboarding() {
   });
   const catalog = useMemo(() => (Array.isArray(catalogQuery.data) ? catalogQuery.data : []), [catalogQuery.data]);
 
+  // They came from the page about their kind of business: it is already chosen.
+  useEffect(() => {
+    const industryKey = storedSignupIndustry();
+    if (!industryKey || !catalog.some((i) => i.key === industryKey)) return;
+    clearSignupIndustry();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSaved((s) => (s.business.industryKey || s.provisioned ? s : { ...s, business: { ...s.business, industryKey } }));
+  }, [catalog]);
+
   const derivedSubdomain = useMemo(() => slugifySubdomain(business.companyName), [business.companyName]);
   const [debouncedSubdomain, setDebouncedSubdomain] = useState(derivedSubdomain);
   useEffect(() => {
@@ -226,12 +236,12 @@ export default function Onboarding() {
     queryFn: async () => {
       if (!debouncedSubdomain) return null;
       try {
-        const { available } = await fetchApi(
+        const { available, suggestion } = await fetchApi(
           `/tenant/subdomain-available?subdomain=${encodeURIComponent(debouncedSubdomain)}`,
         );
-        return { taken: !available, error: false };
+        return { taken: !available, suggestion: (suggestion as string | null) ?? null, error: false };
       } catch {
-        return { taken: false, error: true };
+        return { taken: false, suggestion: null, error: true };
       }
     },
     enabled: phase === 'business' && !inviteCode && debouncedSubdomain.length > 0,
@@ -240,6 +250,7 @@ export default function Onboarding() {
   const subdomainStatus = {
     checking: subdomainQuery.isFetching || debouncedSubdomain !== derivedSubdomain,
     taken: Boolean(subdomainQuery.data?.taken),
+    suggestion: subdomainQuery.data?.suggestion ?? null,
     error: Boolean(subdomainQuery.data?.error),
   };
 
@@ -261,12 +272,7 @@ export default function Onboarding() {
   );
   const suggestions = Array.isArray(businessKind?.services) ? businessKind.services : [];
 
-  const namedExtraBranches = useMemo(
-    () => location.extraBranches.map((n) => n.trim()).filter(Boolean),
-    [location.extraBranches],
-  );
   const totalServicesCount = 1 + extraServices(extras).length;
-  const checkPlanLocationsCount = Math.max(business.branchCount, 1 + namedExtraBranches.length);
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const saveBusiness = useMutation({
@@ -275,7 +281,7 @@ export default function Onboarding() {
       const formattedPhone = phoneTrimmed.startsWith('+')
         ? phoneTrimmed
         : `${business.countryCode} ${phoneTrimmed.replace(/^0/, '')}`;
-      const subdomain = derivedSubdomain || undefined;
+      const subdomain = (subdomainStatus.taken && subdomainStatus.suggestion) || derivedSubdomain || undefined;
       return fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify({
@@ -287,6 +293,8 @@ export default function Onboarding() {
         }),
       });
     },
+    // Somebody else may have taken the address a moment ago: look for the next one.
+    onError: () => void subdomainQuery.refetch(),
     onSuccess: () => {
       if (inviteCode) {
         setPhase('invite-confirm');
@@ -355,30 +363,10 @@ export default function Onboarding() {
           services: servicePayload,
         };
 
-        // Include named extra branches only when trial supports them; fallback gracefully to 1st branch
-        let res: AnyFixMe;
-        const extraLocPayloads = namedExtraBranches.map((name) => ({
-          ...baseLoc,
-          name,
-          services: servicePayload.map((svc) => ({ ...svc })),
-        }));
-
-        try {
-          res = await fetchApi('/onboarding/provision-multi', {
-            method: 'POST',
-            body: JSON.stringify({ locations: [primaryLocationPayload, ...extraLocPayloads] }),
-          });
-        } catch (err: AnyFixMe) {
-          if (extraLocPayloads.length > 0 && /maximum of/i.test(String(err?.message || ''))) {
-            toast.info('Your 14-day trial starts with your main branch — add the rest anytime from Billing & Locations.');
-            res = await fetchApi('/onboarding/provision-multi', {
-              method: 'POST',
-              body: JSON.stringify({ locations: [primaryLocationPayload] }),
-            });
-          } else {
-            throw err;
-          }
-        }
+        const res: AnyFixMe = await fetchApi('/onboarding/provision-multi', {
+          method: 'POST',
+          body: JSON.stringify({ locations: [primaryLocationPayload] }),
+        });
 
         const created = res?.locations?.[0];
         serviceId = created?.serviceIds?.[0];
@@ -636,7 +624,7 @@ export default function Onboarding() {
 
             {phase === 'plan' && (
               <StepPlan
-                locationsCount={checkPlanLocationsCount}
+                locationsCount={business.branchCount}
                 servicesCount={totalServicesCount}
                 currency={currency}
                 selectedPlanKey={selectedPlanKey}

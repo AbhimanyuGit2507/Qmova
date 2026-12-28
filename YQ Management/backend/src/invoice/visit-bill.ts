@@ -19,6 +19,8 @@ export interface VisitBill {
   /** The tax inside `total`. */
   tax: number;
   paid: number;
+  /** What went back to the customer, all of it or a part. */
+  refunded: number;
   balanceDue: number;
   /** "Cash", or "Cash, Card" when it was paid in parts. */
   paidWith: string;
@@ -195,6 +197,7 @@ export function billOf(visit: BillableVisit): VisitBill {
     total,
     tax,
     paid,
+    refunded: payments.reduce((s, p) => s + (p.refundedAmount ?? 0), 0),
     balanceDue,
     paidWith: paidWith(received),
   };

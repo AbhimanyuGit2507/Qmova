@@ -5,7 +5,7 @@ import type { ExtraOffering } from './extra-offerings';
 /**
  * First-run onboarding state (v4 — 5 focused steps):
  * 1. Your business (owner name, business name, industry, exact sub-type, branch count)
- * 2. First branch (branch name, address, timezone, check-in style, optional extra branches)
+ * 2. First branch (branch name, address, timezone, check-in style)
  * 3. First service (name, duration, price, walk-in/online, optional extras)
  * 4. Plan fit (live check-plan-fit comparison; creates workspace on 14-day trial)
  * 5. Invite team & go live (booking link, QR, email/link team invites, AI stages, launch kit)
@@ -42,7 +42,6 @@ export interface LocationForm {
   checkInStyle: CheckInStyle;
   /** Null until changed: then what is usual for this kind of business. */
   hours: Week | null;
-  extraBranches: string[];
 }
 
 export interface Provisioned {
@@ -105,7 +104,6 @@ export function defaultLocation(timezone = detectTimezone()): LocationForm {
     timezone,
     checkInStyle: 'both',
     hours: null,
-    extraBranches: [],
   };
 }
 

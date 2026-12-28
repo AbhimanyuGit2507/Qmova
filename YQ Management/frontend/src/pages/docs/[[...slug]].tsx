@@ -1,8 +1,7 @@
 import React from 'react';
 import { GetStaticProps, GetStaticPaths } from 'next';
 import { MDXRemote, MDXRemoteSerializeResult } from 'next-mdx-remote';
-import { serialize } from 'next-mdx-remote/serialize';
-import rehypeSlug from 'rehype-slug';
+import { serializeDoc } from '@/lib/mdx';
 
 import DocsLayout from '../../components/docs/DocsLayout';
 import { MDXComponents } from '../../components/docs/MDXComponents';
@@ -104,11 +103,7 @@ export const getStaticProps: GetStaticProps = async ({ params }) => {
     return { notFound: true };
   }
 
-  const mdxSource = await serialize(doc.content, {
-    mdxOptions: {
-      rehypePlugins: [rehypeSlug],
-    },
-  });
+  const mdxSource = await serializeDoc(doc.content);
 
   const slugString = slugArray.join('/');
   

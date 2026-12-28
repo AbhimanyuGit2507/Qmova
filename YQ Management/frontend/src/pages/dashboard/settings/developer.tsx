@@ -18,9 +18,9 @@ export default function DeveloperSettingsPage() {
           className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4 text-card-foreground shadow-sm transition-colors hover:bg-surface-container-low"
         >
           <div>
-            <p className="text-sm font-semibold">Outbound CRM &amp; Event Webhooks</p>
+            <p className="text-sm font-semibold">Webhooks</p>
             <p className="text-xs text-on-surface-variant">
-              Add or remove outbound webhook endpoints for visit and booking events.
+              Send visit and booking updates to another system.
             </p>
           </div>
           <ArrowRight className="size-4 shrink-0 text-on-surface-variant" aria-hidden />

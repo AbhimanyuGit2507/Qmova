@@ -3,7 +3,7 @@ import { INDUSTRY_PACKS } from '../../src/content/industries';
 
 const PAGES = [
   '/', '/features', '/pricing', '/demo', '/book-demo', '/about', '/contact', '/blog', '/docs',
-  '/trust', '/login', '/register', ...INDUSTRY_PACKS.map((p) => `/for/${p.slug}`),
+  '/trust', '/login', '/register', '/for', ...INDUSTRY_PACKS.map((p) => `/for/${p.slug}`),
 ];
 const WIDTHS = [320, 390, 768, 1024, 1280, 1333, 1536, 1920, 2560];
 

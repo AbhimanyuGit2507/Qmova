@@ -613,7 +613,7 @@ export default function StaffViewSettings() {
 
       const ok = await save(payload);
       if (ok) {
-        toast.success(`Loaded ${seededTemplates.length} layouts for ${industry.label}!`);
+        toast.success(seededTemplates.length === 1 ? '1 layout added' : `${seededTemplates.length} layouts added`);
       }
     } catch {
       toast.error('The layouts could not be added. Please try again.');
@@ -1197,7 +1197,7 @@ export default function StaffViewSettings() {
                     setEditStationLabel(e.target.value);
                     setIsDirty(true);
                   }}
-                  placeholder="e.g. Consult Desk, Triage Station, Service Bay"
+                  placeholder="For example Room 1, Reception or Bay 2"
                 />
               </Field>
               <Field label="Screen style" hint="Staff cannot change this themselves.">

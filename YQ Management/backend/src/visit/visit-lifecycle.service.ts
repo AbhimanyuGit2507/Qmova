@@ -1,3 +1,4 @@
+import { holdsMoneyFor } from './customer-cancel';
 import { awaitingPayment, markAwaitingPayment } from './awaiting-payment';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { markVisitCalled, placeToGo } from './called-marker';
@@ -793,6 +794,10 @@ export class VisitLifecycleService {
           ? (visit.metadata as Record<string, any>)
           : {};
 
+      // Staff say themselves whether the customer gets the money back.
+      const refundRequested =
+        cancelledBy === 'CUSTOMER' && (await holdsMoneyFor(tx, visitId));
+
       const updated = await tx.visit.update({
         where: { id: visitId, currentState: visit.currentState },
         data: {
@@ -808,6 +813,7 @@ export class VisitLifecycleService {
               category: options?.reasonCategory || 'OTHER',
               notes: options?.notes || null,
               refundApplicable: !!options?.refundApplicable,
+              refundRequested,
               cancelledAt: new Date().toISOString(),
               cancelledBy: cancelledBy || 'MANAGER',
             },
@@ -836,6 +842,7 @@ export class VisitLifecycleService {
             cancelReason: updated.cancelReason,
             reasonCategory: options?.reasonCategory,
             refundApplicable: !!options?.refundApplicable,
+            refundRequested,
             customMessage: options?.customMessage || options?.notes,
           },
         },

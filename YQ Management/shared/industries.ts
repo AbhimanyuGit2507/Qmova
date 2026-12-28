@@ -79,7 +79,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'healthcare',
     label: 'Clinics & Healthcare',
-    defaultStationLabel: 'Consult Desk',
+    defaultStationLabel: 'Consulting room',
     visitorLabel: 'Patient',
     visitorLabelPlural: 'Patients',
     ticketLabel: 'Token',
@@ -90,7 +90,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'doctor',
         label: 'Doctor / Physician',
-        stationLabel: 'Consult Desk',
+        stationLabel: 'Consulting room',
         mode: 'split',
         actions: ['call_next', 'start', 'complete', 'hold', 'transfer', 'no_show', 'payment', 'whatsapp', 'attach_photo', 'voice_note', 'ai_brief'],
         recordTemplates: ['soap', 'vitals', 'rx'],
@@ -275,7 +275,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'events',
     label: 'Event Organizers',
-    defaultStationLabel: 'Gate Scanner',
+    defaultStationLabel: 'Gate',
     visitorLabel: 'Attendee',
     visitorLabelPlural: 'Attendees',
     ticketLabel: 'Pass',
@@ -286,7 +286,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'scanner',
         label: 'Gate / Hospitality Scanner',
-        stationLabel: 'Gate Scanner',
+        stationLabel: 'Gate',
         mode: 'focus',
         actions: ['scan_qr', 'complete', 'hold', 'transfer'],
         recordTemplates: ['pickup_check'],
@@ -303,7 +303,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
   {
     id: 'retail',
     label: 'Retail & Professional Offices',
-    defaultStationLabel: 'Clienteling Desk',
+    defaultStationLabel: 'Shop floor',
     visitorLabel: 'Customer',
     visitorLabelPlural: 'Customers',
     ticketLabel: 'Ticket',
@@ -313,7 +313,7 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
       {
         id: 'associate',
         label: 'Sales / Pickup / Advisor',
-        stationLabel: 'Clienteling Desk',
+        stationLabel: 'Shop floor',
         mode: 'split',
         actions: ['scan_qr', 'call_next', 'start', 'complete', 'hold', 'upsell', 'payment', 'whatsapp', 'attach_photo', 'ai_brief'],
         recordTemplates: ['pickup_check', 'general_note'],
@@ -364,20 +364,21 @@ export const CANONICAL_INDUSTRIES: readonly CanonicalIndustrySpec[] = [
 const TYPES: Record<CanonicalIndustryId, string[]> = {
   healthcare: [
     'healthcare', 'hospital', 'general_practice', 'dental_clinic', 'specialist_clinic', 'pharmacy',
-    'physio_allied', 'hospital_outpatient', 'gp_clinic',
+    'physio_allied', 'hospital_outpatient', 'gp_clinic', 'optometrist', 'veterinary_clinic',
   ],
   restaurant: [
     'restaurant', 'fastfood', 'catering', 'dine_in_restaurant', 'qsr_takeaway', 'cafe_bakery',
-    'restaurant_dine_in', 'fast_food_qsr', 'catering_events',
+    'restaurant_dine_in', 'fast_food_qsr', 'catering_events', 'food_truck',
   ],
-  salon: ['salon', 'hair_salon', 'barbershop', 'nail_bar', 'spa_wellness', 'spa_massage'],
+  salon: ['salon', 'hair_salon', 'barbershop', 'nail_bar', 'spa_wellness', 'spa_massage', 'skin_brow_studio'],
   banking: [
     'bank', 'visa', 'retail_bank', 'insurance_agency', 'insurance', 'financial_advisor', 'licensing_center',
     'civic_services', 'visa_office', 'home_affairs', 'licensing_authority', 'municipal_services',
+    'municipal_office', 'credit_lender',
   ],
-  repair: ['auto_repair_shop', 'panel_beater', 'car_wash', 'service_centre'],
-  events: ['conference_expo', 'private_event', 'concert_venue', 'sports_event'],
-  retail: ['retail_store', 'specialty_retail', 'click_collect'],
+  repair: ['auto_repair_shop', 'panel_beater', 'car_wash', 'service_centre', 'device_repair'],
+  events: ['conference_expo', 'private_event', 'concert_venue', 'sports_event', 'festival_concert', 'gala_staff_event'],
+  retail: ['retail_store', 'specialty_retail', 'click_collect', 'phone_store'],
   general: [
     'general', 'other', 'logistics', 'hotel_resort', 'hotel', 'guest_house', 'gym_fitness_center', 'gym',
     'sports_facility', 'sports_club', 'warehouse_distribution', 'courier_depot', 'post_office',
@@ -392,7 +393,7 @@ const INDUSTRY_OF_TYPE = new Map(
 
 /** For types typed by hand: whole words only, so a barber is not a bar. */
 const WORDS: [CanonicalIndustryId, RegExp][] = [
-  ['healthcare', /health|clinic|hospital|medical|doctor|dental|dentist|pharma|physio|\blab(s|oratory)?\b|diagnos/],
+  ['healthcare', /health|clinic|hospital|medical|doctor|dental|dentist|pharma|physio|optomet|optician|\bvet(s|erinary)?\b|\blab(s|oratory)?\b|diagnos/],
   ['salon', /salon|barber|beauty|\bspa\b|groom|aesthetic|massage|\bnails?\b/],
   ['restaurant', /food|restaurant|caf[eé]|dining|cater|kitchen|\bbar\b/],
   ['banking', /\bbank|finance|insurance|visa|government|\bgov\b|civic|credit|\bloans?\b/],

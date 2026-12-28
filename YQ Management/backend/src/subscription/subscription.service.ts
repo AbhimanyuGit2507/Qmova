@@ -117,8 +117,16 @@ export class SubscriptionService {
       (subMeta.customLimits as Record<string, unknown>) || {};
     const effectiveLimits = { ...planLimits, ...customLimits };
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    // The same day as checkTickets uses: the one on the clock of the business.
+    const branch = await this.prisma.location.findFirst({
+      where: { tenantId },
+      orderBy: { createdAt: 'asc' },
+      select: { timezone: true },
+    });
+    const tz = branch?.timezone || 'UTC';
+    const localStart = startOfDay(toZonedTime(new Date(), tz));
+    const todayStart = fromZonedTime(localStart, tz);
+    const todayEnd = fromZonedTime(addDays(localStart, 1), tz);
 
     const monthStart = new Date();
     monthStart.setDate(1);
@@ -126,7 +134,7 @@ export class SubscriptionService {
 
     const [tokensToday, tokensThisMonth] = await Promise.all([
       this.prisma.visit.count({
-        where: ticketsBetween(tenantId, todayStart, addDays(todayStart, 1)),
+        where: ticketsBetween(tenantId, todayStart, todayEnd),
       }),
       this.prisma.visit.count({
         where: { tenantId, createdAt: { gte: monthStart } },
@@ -262,7 +270,7 @@ export class SubscriptionService {
       ) {
         if (currentCount >= maxServices) {
           throw new BillingException(
-            `Service limit reached (${maxServices}) for your current plan. Please upgrade to add more services.`,
+            `Your plan has room for ${maxServices} services. Choose a bigger plan to add more.`,
           );
         }
       }
@@ -278,7 +286,7 @@ export class SubscriptionService {
       ) {
         if (currentCount >= maxLocations) {
           throw new BillingException(
-            `Location limit reached (${maxLocations}) for your current plan. Please upgrade to add more locations.`,
+            `Your plan has room for ${maxLocations} ${maxLocations === 1 ? 'branch' : 'branches'}. Choose a bigger plan to add more.`,
           );
         }
       }
@@ -293,7 +301,7 @@ export class SubscriptionService {
       if (maxQueues !== undefined && maxQueues !== null && maxQueues > 0) {
         if (currentCount >= maxQueues) {
           throw new BillingException(
-            `Queue limit reached (${maxQueues}) for your current plan. Please upgrade to add more queues.`,
+            `Your plan has room for ${maxQueues} lines. Choose a bigger plan to add more.`,
           );
         }
       }
@@ -314,7 +322,7 @@ export class SubscriptionService {
         );
         if (dailyCap > 0 && currentCount >= dailyCap) {
           throw new BillingException(
-            `Daily ticket limit reached (${dailyCap} tickets/day) for your 14-day free trial. Please upgrade to a paid plan to continue issuing tickets.`,
+            `All ${dailyCap} tickets of your free trial are used up for that day. Choose a plan to take more customers.`,
           );
         }
 
@@ -334,7 +342,7 @@ export class SubscriptionService {
           });
           if (totalTrialVisits >= Number(totalCap)) {
             throw new BillingException(
-              `Trial ticket limit reached (${totalCap} total tickets for the 14-day trial period). Please upgrade to a paid plan to continue issuing tickets.`,
+              `All ${totalCap} tickets of your free trial are used up. Choose a plan to take more customers.`,
             );
           }
         }
@@ -357,7 +365,7 @@ export class SubscriptionService {
       ) {
         if (currentCount >= maxDailyTickets) {
           throw new BillingException(
-            `Daily ticket limit reached (${maxDailyTickets.toLocaleString()} tickets/day) for your current plan. Please upgrade to allow more tickets.`,
+            `All ${maxDailyTickets.toLocaleString('en-US')} tickets of your plan are used up for that day. Choose a bigger plan to take more customers.`,
           );
         }
       }
@@ -369,7 +377,7 @@ export class SubscriptionService {
       if (maxStages !== undefined && maxStages !== null && maxStages > 0) {
         if (currentCount >= maxStages) {
           throw new BillingException(
-            `Journey stages limit reached (${maxStages} stages, excluding start and end) for your current plan. Please upgrade to Growth, Plus, or Enterprise for unlimited journey stages.`,
+            `Your plan has room for ${maxStages} stages per visit. The Growth, Plus and Enterprise plans have no limit.`,
           );
         }
       }
@@ -384,7 +392,7 @@ export class SubscriptionService {
       if (maxStaff !== undefined && maxStaff !== null && maxStaff > 0) {
         if (currentCount >= maxStaff) {
           throw new BillingException(
-            `Staff limit reached (${maxStaff}) for your current plan. Please upgrade to invite more team members.`,
+            `Your plan has room for ${maxStaff} team members. Choose a bigger plan to add more.`,
           );
         }
       }

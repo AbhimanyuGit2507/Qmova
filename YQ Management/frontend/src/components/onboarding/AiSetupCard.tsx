@@ -26,38 +26,38 @@ const TRIGGERS = ['AUTOMATIC', 'MANUAL_STAFF', 'MANUAL_CUSTOMER', 'SCHEDULED', '
 
 const PROMPT_PRESETS: Record<string, string[]> = {
   healthcare: [
-    'Check-in at reception, nurse vitals, doctor consultation, lab test, pharmacy pickup.',
-    'Short allergy intake form, quick vaccination bay, 15-minute observation.',
+    'Check in at reception, nurse, doctor, lab test, pharmacy.',
+    'Short allergy form, vaccination, then wait 15 minutes.',
   ],
   beauty_and_wellness: [
-    'Check-in, stylist consultation, wash, colour processing wait, cut & finish.',
-    'Door QR check-in, next open barber chair, handover.',
+    'Check in, talk about the colour, colour, wait 35 minutes, wash, cut and finish.',
+    'Check in, next free barber, pay.',
   ],
   food_and_beverage: [
-    'Door QR waitlist, host seats table, order taken, kitchen prep, served.',
-    'Order placed at counter, kitchen prep, ready-for-pickup alert, collection.',
+    'Wait for a table, seated, order taken, food made, served.',
+    'Order at the counter, food made, ready to collect.',
   ],
   automotive_and_mechanical: [
-    'Drop-off & intake form, diagnosis & quote approval, workshop bay, quality check, keys ready.',
-    'Express door QR check-in, tyre bay service, inspection & handover.',
+    'Drop-off with a short form, check and quote, repair, quality check, ready to collect.',
+    'Quick job while they wait: check in, repair, pay.',
   ],
   finance_and_insurance: [
-    'Door QR service choice, ID document check, advisor counter, compliance review, card handover.',
-    'Quick teller check-in, teller window service, completion receipt.',
+    'Choose a service, ID check, adviser, second check, card handed over.',
+    'Check in, teller, receipt.',
   ],
   events_and_invitations: [
-    'Gate QR check-in, usher seating, dinner meal redemption, drink credits, exit gift bag.',
-    'VIP gate scan, badge & kit pickup, lunch counter redemption.',
+    'Scan at the gate, seat, meal, two drinks, gift bag at the exit.',
+    'VIP gate, badge and welcome pack, lunch.',
   ],
   retail_and_commerce: [
-    'Door QR check-in, eye test or consultation, frame selection, collection 5 days later.',
-    'Walk-in QR queue, fitting room consultation, pickup.',
+    'Check in, advice, order, collect 5 days later.',
+    'Join the line, fitting room, pay.',
   ],
 };
 
 const DEFAULT_PRESETS = [
-  'Check-in at the door, quick intake form, main service desk, pickup or receipt.',
-  'Walk-in QR ticket, consultation, preparation wait period, final handover.',
+  'Check in, short form, service, receipt.',
+  'Take a ticket, talk to someone, wait while it is made, collect.',
 ];
 
 interface Props {
@@ -189,7 +189,7 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
                 Let AI draft your visit stages <Badge size="sm">Optional</Badge>
               </h2>
               <p className="mt-0.5 text-[13px] text-[#45506E]">
-                Pick a template below or describe your floor in plain English.
+                Pick a template below or tell us how a visit goes in your own words.
               </p>
             </div>
           </div>

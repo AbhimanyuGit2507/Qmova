@@ -1,6 +1,5 @@
 import type { GetStaticProps } from 'next';
-import { serialize } from 'next-mdx-remote/serialize';
-import rehypeSlug from 'rehype-slug';
+import { serializeDoc } from '@/lib/mdx';
 import { getDocBySlug } from '@/lib/docs';
 
 export function makePolicyStaticProps(
@@ -13,11 +12,7 @@ export function makePolicyStaticProps(
     if (!doc) {
       return { notFound: true };
     }
-    const mdxSource = await serialize(doc.content, {
-      mdxOptions: {
-        rehypePlugins: [rehypeSlug],
-      },
-    });
+    const mdxSource = await serializeDoc(doc.content);
     return {
       props: {
         title: doc.data.title || fallbackTitle,

@@ -17,7 +17,7 @@ export default function Breadcrumbs({ slugs }: BreadcrumbsProps) {
       {slugs.map((slug, idx) => {
         const isLast = idx === slugs.length - 1;
         const href = `/docs/${slugs.slice(0, idx + 1).join('/')}`;
-        const title = slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ');
+        const title = slug === 'api' ? 'API' : slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ');
 
         return (
           <React.Fragment key={href}>

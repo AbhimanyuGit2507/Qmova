@@ -218,7 +218,9 @@ export class AuthController {
   async register(@Body() body: RegisterBodyDto) {
     const existingUser = await this.usersService.findOneByEmail(body.email);
     if (existingUser) {
-      throw new UnauthorizedException('Email already in use');
+      throw new UnauthorizedException(
+        'This email address already has an account. Log in instead.',
+      );
     }
 
     const pendingSignup = {

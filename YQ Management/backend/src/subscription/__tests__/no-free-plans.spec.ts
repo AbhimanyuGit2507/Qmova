@@ -80,9 +80,9 @@ function world(initial: Row | null) {
     planPrice: { findUnique: jest.fn().mockResolvedValue(null) },
     transaction: { findFirst: jest.fn().mockResolvedValue(null) },
     visit: { count: jest.fn().mockResolvedValue(0) },
+    location: { findFirst: jest.fn().mockResolvedValue(null) },
     user: { findFirst: jest.fn().mockResolvedValue(null) },
     queue: none,
-    location: none,
     service: none,
   };
   return { state, prisma };

@@ -527,7 +527,7 @@ export class WhatsappChatbot {
   private async askConfirmCancel(id: string): Promise<void> {
     const item = (await this.cancellable()).find((o) => o.id === id);
     if (!item) return this.askWhichToCancel();
-    if (item.paid) {
+    if (item.paid && item.isBooking) {
       await this.goTo(Step.Menu, {});
       return this.say(
         `${item.line} is already paid. To cancel it and ask about your money, reply with the word *person* and our team will help you.${BACK}`,
@@ -535,7 +535,7 @@ export class WhatsappChatbot {
     }
     await this.goTo(Step.ConfirmCancel, { visitId: id });
     await this.say(
-      `Cancel ${item.line}?\n\nReply YES to cancel it, or 0 to keep it.`,
+      `Cancel ${item.line}?${item.paid ? '\n\nYou already paid. If you cancel, our team will check it and tell you what happens with your money.' : ''}\n\nReply YES to cancel it, or 0 to keep it.`,
     );
   }
 
@@ -559,7 +559,9 @@ export class WhatsappChatbot {
       this.tenant.id,
       item,
     );
-    await this.say(`${item.line} is cancelled.${BACK}`);
+    await this.say(
+      `${item.line} is cancelled.${item.paid ? ' Our team will let you know about your money.' : ''}${BACK}`,
+    );
   }
 
   // ---- Joining the line and booking ------------------------------------------

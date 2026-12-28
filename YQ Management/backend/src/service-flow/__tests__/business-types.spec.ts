@@ -61,6 +61,41 @@ describe('business types', () => {
     }
   });
 
+  /** Every kind of business our public industry pages say has a ready-made setup. */
+  it.each([
+    'optometrist',
+    'veterinary_clinic',
+    'device_repair',
+    'phone_store',
+    'festival_concert',
+    'gala_staff_event',
+    'credit_lender',
+    'municipal_office',
+    'skin_brow_studio',
+    'food_truck',
+    'guest_house',
+  ])('offers %s at sign-up', (key) => {
+    expect(types.map((t) => t.key)).toContain(key);
+  });
+
+  it('gives a phone repair and an eye test stages of their own', () => {
+    expect(startingStages('device_repair', 'Screen')?.stages).toEqual([
+      'Book in the device',
+      'Check and quote',
+      'Repair',
+      'Ready to collect',
+    ]);
+    expect(startingStages('optometrist', 'Eye Test & Glasses')?.stages).toEqual(
+      ['Eye test', 'Choose frames', 'Glasses ready'],
+    );
+    expect(startingStages('optometrist', 'Eye Test')).toBeNull();
+  });
+
+  it('has no two types with the same key or name', () => {
+    for (const of of [types.map((t) => t.key), types.map((t) => t.name)])
+      expect(new Set(of).size).toBe(of.length);
+  });
+
   it('gives a haircut one stop and a car service its stages', () => {
     expect(startingStages('barbershop', 'Haircut')).toBeNull();
     expect(

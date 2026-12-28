@@ -101,7 +101,7 @@ const salons: IndustryPack = {
     { q: "Will deposits upset my regulars?", a: "You choose which services need one. Many salons ask only for long or expensive ones." },
     { q: "Can clients book through WhatsApp?", a: "Yes, on the Growth plan and above. The assistant checks your diary and books the slot." },
     { q: "How do walk-ins work in a barbershop?", a: "They scan a code on the mirror or the door, see how many are ahead, and get a message before their turn. No app." },
-    { q: "Who owns my client list?", a: "You do. You can export it whenever you like." },
+    { q: "Who owns my client list?", a: "You do. The owner can download it as a spreadsheet whenever they like." },
     { q: "Can a stylist see everyone's clients?", a: "Only if you allow it. You decide what each role can see." },
   ],
   start: {

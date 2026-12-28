@@ -974,7 +974,7 @@ export function ScannerInterface({
         </Notice>
       )}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-on-surface">Manual Check-In Lookup</span>
+        <span className="text-xs font-semibold text-on-surface">No code to scan?</span>
         <span className="hidden text-xs text-on-surface-variant sm:inline">
           Press Enter to verify
         </span>
@@ -989,7 +989,7 @@ export function ScannerInterface({
         }}
         className="grid w-full grid-cols-2"
         items={[
-          { id: "token", label: "Token ID" },
+          { id: "token", label: "Ticket number" },
           { id: "phone", label: "Phone Number" },
         ]}
       />
@@ -1014,7 +1014,7 @@ export function ScannerInterface({
             loading={manualProcessing}
             className="w-full sm:w-auto lg:w-full shrink-0"
           >
-            Lookup by Token
+            Find ticket
           </Button>
         </div>
       ) : (
@@ -1043,7 +1043,7 @@ export function ScannerInterface({
             loading={phoneProcessing}
             className="w-full sm:w-auto lg:w-full shrink-0"
           >
-            Lookup by Phone
+            Find by phone
           </Button>
         </div>
       )}
@@ -1059,7 +1059,7 @@ export function ScannerInterface({
         <div className="min-w-0">
           <p className="text-xs font-semibold text-on-surface">No Camera Detected</p>
           <p className="truncate text-xs text-on-surface-variant">
-            USB / keyboard barcode scanners type straight into Token ID.
+            A barcode scanner types straight into the ticket number.
           </p>
         </div>
       </div>
@@ -1091,7 +1091,7 @@ export function ScannerInterface({
             {mode === "modal" ? (
               <h2 className="flex items-center gap-2 text-sm font-semibold text-on-surface sm:text-base">
                 <ScanLine className="size-4 text-primary" />
-                Quick Check-In
+                Scan to check in
               </h2>
             ) : (
               <>
@@ -1122,11 +1122,11 @@ export function ScannerInterface({
           </div>
           <div className="flex items-center gap-2">
             <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1 shadow-xs">
-              <span className="text-xs font-medium text-on-surface">Continuous Mode</span>
+              <span className="text-xs font-medium text-on-surface">Keep scanning</span>
               <Switch
                 checked={continuousMode}
                 onCheckedChange={setContinuousMode}
-                aria-label="Continuous Mode"
+                aria-label="Keep scanning"
               />
             </label>
             {onClose && (
@@ -1170,12 +1170,12 @@ export function ScannerInterface({
                     <div className="mt-auto hidden space-y-2 rounded-xl border border-border/70 bg-card/60 p-3.5 text-xs text-on-surface-variant lg:block">
                       <p className="flex items-center gap-1.5 font-semibold text-on-surface">
                         <Keyboard className="size-3.5 text-primary" />
-                        Front-Desk Tips
+                        Tips
                       </p>
                       <ul className="space-y-1 text-xs leading-relaxed">
-                        <li>• USB barcode readers type directly into the Token ID field above.</li>
-                        <li>• Use Phone Number lookup when a customer arrives without their pass.</li>
-                        <li>• Enable Continuous Mode at busy entrances to auto-ready the next check-in.</li>
+                        <li>• A barcode scanner types into the ticket number field above.</li>
+                        <li>• No ticket? Find the customer by phone number.</li>
+                        <li>• Switch on Keep scanning at a busy door: the camera is ready for the next person at once.</li>
                       </ul>
                     </div>
                   </>
@@ -1223,9 +1223,9 @@ export function ScannerInterface({
                       <div className="absolute bottom-3 z-10 flex w-full items-center justify-between px-3">
                         <span className="rounded-md bg-black/60 px-2 py-1 font-mono text-xs uppercase tracking-wider text-white">
                           {availableCameras.length === 0
-                            ? "Manual Mode"
+                            ? "Camera off"
                             : scannerStatus === "scanning"
-                              ? "Awaiting QR..."
+                              ? "Hold the code in front of the camera"
                               : scannerStatus === "processing"
                                 ? "Validating..."
                                 : "Stopped"}
@@ -1274,13 +1274,13 @@ export function ScannerInterface({
                       <ScanLine className="size-5 opacity-60" />
                     </div>
                     <div className="space-y-1">
-                      <h3 className="text-sm font-semibold text-on-surface">Awaiting Check-In</h3>
+                      <h3 className="text-sm font-semibold text-on-surface">Nobody scanned yet</h3>
                       <p className="mx-auto max-w-xs text-xs">
                         Scan a customer QR pass or look up a ticket ID or phone number to verify arrival details.
                       </p>
                     </div>
                     <div className="hidden flex-wrap items-center justify-center gap-1.5 pt-1 sm:flex">
-                      {["Booking Access", "Stage Checkpoints", "Item Entitlements", "Payment Status"].map(
+                      {["Booking", "Next stage", "What they may collect", "Payment"].map(
                         (cap) => (
                           <span
                             key={cap}
@@ -1347,12 +1347,12 @@ export function ScannerInterface({
                           size="sm"
                         >
                           {validationResult.valid
-                            ? "Access Granted"
+                            ? "Checked in"
                             : validationResult.isFuture
-                              ? "Early Arrival (Future Date)"
+                              ? "Booked for another day"
                               : validationResult.isPast
-                                ? "Expired / Past Booking"
-                                : "Access Denied"}
+                                ? "This booking has passed"
+                                : "Not checked in"}
                         </Badge>
                       </div>
                     </div>
@@ -1366,12 +1366,12 @@ export function ScannerInterface({
                         >
                           {validationResult.isFuture && validationResult.canOverride && (
                             <p className="text-xs">
-                              Operator early check-in is permitted if queue capacity allows. Use the button below to check in now.
+                              You can still check them in now with the button below.
                             </p>
                           )}
                           {validationResult.isPast && (
                             <p className="text-xs">
-                              This ticket was not serviced on its scheduled date. Please direct the customer to the reception or create a new walk-in visit.
+                              The day of this booking is over. Add them as a new walk-in instead.
                             </p>
                           )}
                         </Notice>
@@ -1385,7 +1385,7 @@ export function ScannerInterface({
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
-                            <span className="text-xs text-on-surface-variant">Queue Status:</span>
+                            <span className="text-xs text-on-surface-variant">Line:</span>
                             <Badge tone="neutral" size="sm" className="font-mono">
                               {validationResult.status}
                             </Badge>
@@ -1550,7 +1550,7 @@ export function ScannerInterface({
                                         ? "Unlimited Access"
                                         : (validationResult.activeStep.quantityRedeemed || 0) > 0
                                           ? "Partial Pickup"
-                                          : "Awaiting Pickup"}
+                                          : "Not collected yet"}
                                     </Badge>
                                   </div>
 

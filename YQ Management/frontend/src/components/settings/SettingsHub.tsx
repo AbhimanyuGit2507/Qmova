@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useAuth } from '@/components/AuthContext';
 import { useLocation } from '@/components/LocationContext';
 import { SettingsSearchBox } from '@/components/shell/SettingsSearchBox';
@@ -16,17 +14,12 @@ import {
   type ScopedSettingsItem,
 } from '@/lib/navigation';
 import { getSettingsStatus } from '@/lib/settings-status';
-import { cn } from '@/lib/utils';
 
-/** Settings landing page: one search box, the essentials, and everything else under Advanced. */
+/** Settings landing page: one search box, what most owners change, then everything else by subject. */
 export function SettingsHub() {
-  const router = useRouter();
   const { user } = useAuth();
   const { activeLocationId } = useLocation();
   const { essentials, advanced } = splitSettings(getVisibleSettingsGroups(user));
-  const [opened, setOpened] = useState<boolean | null>(null);
-  // Older links to the branch settings point at something that now sits under Advanced.
-  const open = opened ?? (router.query.scope === 'branch' || essentials.length === 0);
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
@@ -84,44 +77,20 @@ export function SettingsHub() {
       {essentials.length > 0 && (
         <section aria-labelledby="settings-essentials" className="space-y-2">
           <h2 id="settings-essentials" className="text-sm font-semibold text-on-surface">
-            Essentials
+            Used most
           </h2>
           {rows(essentials)}
         </section>
       )}
 
-      {advanced.length > 0 && (
-        <section aria-labelledby="settings-advanced" className="space-y-4">
-          <h2 id="settings-advanced">
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpened(!open)}
-              className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3 text-left transition-colors hover:bg-surface-container-low"
-            >
-              <span className="space-y-0.5">
-                <span className="block text-[0.9375rem] font-medium text-on-surface">Advanced</span>
-                <span className="block text-[0.8125rem] font-normal text-on-surface-variant">
-                  Branches, lines, roles, message templates, billing and more
-                </span>
-              </span>
-              <ChevronDown
-                className={cn('size-4 shrink-0 text-outline transition-transform', open && 'rotate-180')}
-                aria-hidden
-              />
-            </button>
+      {advanced.map((group) => (
+        <section key={group.id} aria-labelledby={`settings-group-${group.id}`} className="space-y-2">
+          <h2 id={`settings-group-${group.id}`} className="text-sm font-semibold text-on-surface">
+            {group.scope === 'branch' && branch ? branch.name : group.label}
           </h2>
-          {open &&
-            advanced.map((group) => (
-              <section key={group.id} aria-labelledby={`settings-group-${group.id}`} className="space-y-2">
-                <h3 id={`settings-group-${group.id}`} className="text-sm font-semibold text-on-surface-variant">
-                  {group.scope === 'branch' && branch ? branch.name : group.label}
-                </h3>
-                {rows(group.items.map((item) => ({ ...item, scope: group.scope })))}
-              </section>
-            ))}
+          {rows(group.items.map((item) => ({ ...item, scope: group.scope })))}
         </section>
-      )}
+      ))}
     </div>
   );
 }

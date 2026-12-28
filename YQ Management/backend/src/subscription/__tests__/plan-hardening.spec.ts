@@ -34,6 +34,7 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
         }),
       },
       visit: { count: jest.fn().mockResolvedValue(0) },
+      location: { findFirst: jest.fn().mockResolvedValue(null) },
     } as any;
 
     const service = new SubscriptionService(
@@ -47,6 +48,35 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     expect(sub.effectiveFeatures.customBranding).toBe(false);
     expect(sub.effectiveLimits.maxStaff).toBe(42);
     expect(sub.effectiveLimits.maxLocations).toBe(1);
+  });
+
+  it('counts the tickets of today on the clock of the business, as the limit does', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T20:00:00Z') });
+    const count = jest.fn().mockResolvedValue(0);
+    const service = new SubscriptionService(
+      {
+        subscription: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'sub-1',
+            tenantId: 't-1',
+            status: SubscriptionStatus.ACTIVE,
+            plan: { id: 'plan-1', price: 79900, features: {}, limits: {} },
+          }),
+        },
+        visit: { count },
+        location: {
+          findFirst: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
+        },
+      } as any,
+      emailServiceMock,
+      gatewayMock,
+    );
+    await service.getSubscription('t-1');
+    jest.useRealTimers();
+    // 28 December has already begun in India.
+    expect(JSON.stringify(count.mock.calls[0][0])).toContain(
+      '2026-12-27T18:30:00.000Z',
+    );
   });
 
   it('requireFeature enforces effectiveFeatures and respects customFeatures overrides', async () => {
@@ -68,6 +98,7 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
         }),
       },
       visit: { count: jest.fn().mockResolvedValue(0) },
+      location: { findFirst: jest.fn().mockResolvedValue(null) },
     } as any;
 
     const service = new SubscriptionService(
@@ -126,6 +157,7 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
           }),
       },
       visit: { count: jest.fn().mockResolvedValue(60) },
+      location: { findFirst: jest.fn().mockResolvedValue(null) },
     } as any;
 
     const service = new SubscriptionService(

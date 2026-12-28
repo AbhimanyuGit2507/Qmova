@@ -100,6 +100,7 @@ const clinics: IndustryPack = {
   extras: [
     { title: "Booking page", body: "Patients choose a doctor, a service and a time that is really free." },
     { title: "Deposits", body: "Ask for one on the services you choose, with a free-cancellation window." },
+    { title: "Vitals and visit notes", body: "Allergies, blood pressure and notes on the doctor's screen, next to the patient." },
     { title: "Four languages", body: "Patients can read their page in English, Afrikaans, isiZulu or Hindi." },
     { title: "WhatsApp", body: "Patients book, check their place and get reminders in a chat.", plan: "Growth" },
     { title: "Review requests", body: "Every patient is asked the same way after the visit.", plan: "Growth" },
@@ -108,15 +109,15 @@ const clinics: IndustryPack = {
   limits: [
     "It is not a medical record or practice management system.",
     "It does not send medical-aid claims.",
-    "It does not decide who is most urgent. Your team does.",
+    "It does not decide who is most urgent. Your team does, and can mark a patient as urgent.",
   ],
   questions: [
     { q: "Does it work with my practice software?", a: "It runs beside it. Qmova manages the line and the steps of the visit; clinical records and medical-aid claims stay in the system you use now." },
     { q: "What do older patients do, or patients without a smartphone?", a: "They give their name at the desk as they do today. Reception adds them in a few taps, and they follow the numbers on the waiting-room screen." },
     { q: "Do patients have to install an app?", a: "No. They scan a code with the phone's camera and a web page opens." },
-    { q: "Can I charge for missed appointments?", a: "Yes. You set the free-cancellation window and a fee that is fair for your practice." },
+    { q: "Can I charge for missed appointments?", a: "Yes. You set the free-cancellation window and the fee. Qmova adds the fee to the booking and your team collects it." },
     { q: "What equipment do I need?", a: "A phone, tablet or computer at reception and a printed code at the door. For the waiting room, any TV or monitor with a browser." },
-    { q: "Does it work without internet?", a: "It needs a connection. If the internet drops, use paper for a while, as you would with any online system." },
+    { q: "Does it work without internet?", a: "Partly. Staff screens keep the last list for up to 12 hours, and what you press is sent when the connection is back. New patients cannot join until then, so note their names on paper." },
   ],
   guides: [
     { href: "/blog/clinic-queue-management-system", title: "How to choose a clinic queue management system" },

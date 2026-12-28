@@ -177,7 +177,7 @@ export function StepOffering({
         </Notice>
       )}
 
-      <StepFooter onBack={onBack} nextLabel={created ? 'Save & continue' : 'Next: Review plan'} />
+      <StepFooter onBack={onBack} nextLabel={created ? 'Save and continue' : 'Next'} />
     </form>
   );
 }

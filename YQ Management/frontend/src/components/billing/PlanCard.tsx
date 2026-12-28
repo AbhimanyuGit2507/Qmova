@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CheckCircle2, Crown, Star, Zap } from 'lucide-react';
 import { resolvePlanTier } from '@yq/shared';
+import { planAudience } from '@/config/qmova-pricing';
 import { cn } from '@/lib/utils';
 import {
   formatMinor,
@@ -60,7 +61,7 @@ export function PlanCard({
       </div>
 
       {plan.description && (
-        <p className="text-xs text-on-surface-variant">{plan.description}</p>
+        <p className="text-xs text-on-surface-variant">{planAudience({ ...plan, description: plan.description })}</p>
       )}
 
       <div>
