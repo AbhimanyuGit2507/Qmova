@@ -47,6 +47,17 @@ describe('what a business has switched on', () => {
     ).toBe('on');
   });
 
+  it('says ratings are not in the plan, even with a review link saved', () => {
+    const tenant = {
+      enableSmartReviews: true,
+      emailSettings: { googleReviewUrl: 'https://g.page/r/x' },
+    };
+    const ratings = (reviewAuditing: boolean) =>
+      setupStatus(business({ tenant, features: { reviewAuditing } })).ratings;
+    expect(ratings(true)).toBe('on');
+    expect(ratings(false)).toBe('locked');
+  });
+
   it('says what the plan does not include, unless it is still working', () => {
     const basic = business({ features: {} });
     expect(setupStatus(basic)).toMatchObject({

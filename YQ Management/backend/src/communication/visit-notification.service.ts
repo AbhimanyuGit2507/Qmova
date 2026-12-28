@@ -6,7 +6,12 @@ import {
   Optional,
   NotFoundException,
 } from '@nestjs/common';
-import { planLook, showsPoweredBy, takesOnlinePayments } from '@yq/shared';
+import {
+  asksForRatings,
+  planLook,
+  showsPoweredBy,
+  takesOnlinePayments,
+} from '@yq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { portalUrl, ticketUrl } from '../utils/portal-url';
@@ -464,14 +469,14 @@ export class VisitNotificationService {
   ): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.maySend(visit)) return;
-    const asks = visit.tenant.enableSmartReviews;
+    const asks = asksForRatings(visit.tenant);
     if (asks) await this.alertManagerOnLongWait(visit);
     await this.sendThanks(visit);
     if (asks) await this.expectRating(visit);
   }
 
   private sendThanks(visit: VisitRow, options: DispatchPayload = {}) {
-    const askForRating = Boolean(visit.tenant.enableSmartReviews);
+    const askForRating = asksForRatings(visit.tenant);
     const google = askForRating && googleReviewUrl(visit);
     return this.send(
       visit,

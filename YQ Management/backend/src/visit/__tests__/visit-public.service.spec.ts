@@ -310,6 +310,9 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       currentState: 'COMPLETED',
       metadata: {},
       customer: { phone: '0821234567' },
+      tenant: {
+        subscriptions: { plan: { features: { reviewAuditing: true } } },
+      },
     });
 
     await service.rateVisit('tok-rate', 2, 'Waited too long');
@@ -325,6 +328,30 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         isRead: false,
       },
     });
+  });
+
+  it('rateVisit keeps a low score but files no alert when the plan has none', async () => {
+    mockPrisma.customerConversation = {
+      upsert: jest.fn().mockResolvedValue({ id: 'conv-1' }),
+    };
+    mockPrisma.message = { findFirst: jest.fn(), create: jest.fn() };
+    mockPrisma.visit.findFirst.mockResolvedValue({
+      id: 'v-rate',
+      tenantId: 'ten-1',
+      rating: null,
+      currentState: 'COMPLETED',
+      metadata: {},
+      customer: { phone: '0821234567' },
+      tenant: {
+        subscriptions: { plan: { features: { reviewAuditing: false } } },
+      },
+    });
+
+    expect(await service.rateVisit('tok-rate', 1)).toEqual({
+      success: true,
+      rating: 1,
+    });
+    expect(mockPrisma.message.create).not.toHaveBeenCalled();
   });
 
   it('rateVisit files no alert for a 4 or 5 star rating', async () => {
