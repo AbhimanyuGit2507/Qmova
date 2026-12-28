@@ -8,10 +8,12 @@ export function csvCell(val: unknown): string {
     try {
       str = JSON.stringify(val);
     } catch {
-      str = String(val);
+      // Something that refers to itself has no text worth exporting.
+      str = '';
     }
   } else {
-    str = String(val);
+    const plain = val as string | number | boolean | bigint;
+    str = String(plain);
   }
   if (typeof val === 'string' && /^[=@\t\r]|^[+-](?![\d\s().-]*$)/.test(str))
     str = `'${str}`;

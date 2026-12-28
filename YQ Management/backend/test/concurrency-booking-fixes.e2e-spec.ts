@@ -212,7 +212,11 @@ maybe('online booking appointments (real DB)', () => {
     expect(taken.body).toEqual({
       available: false,
       subdomain: tenant.subdomain,
+      suggestion: expect.any(String),
     });
+    // What it offers instead can really be taken.
+    const offered = await check(taken.body.suggestion);
+    expect(offered.body.available).toBe(true);
     // The owner's own address is not "taken" for them.
     const mine = await staff(
       'get',
