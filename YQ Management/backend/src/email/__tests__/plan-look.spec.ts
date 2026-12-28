@@ -1,4 +1,4 @@
-import { planLook, showsPoweredBy } from '@yq/shared';
+import { asksForRatings, planLook, showsPoweredBy } from '@yq/shared';
 import { codeMessage } from '../../visit/code-message';
 import { tenantLook } from '../tenant-look';
 
@@ -12,6 +12,33 @@ const GROWTH = on({ customBranding: true, whiteLabeling: false });
 const PLUS = on({ customBranding: true, whiteLabeling: true });
 const shown = (tenant: ReturnType<typeof on>, portal: object = {}) =>
   showsPoweredBy(planLook(tenant), { portal });
+
+describe('asking for ratings and Google reviews', () => {
+  const asks = (reviewAuditing: boolean | undefined, more: object = {}) =>
+    asksForRatings({
+      ...on({ reviewAuditing }),
+      enableSmartReviews: true,
+      ...more,
+    });
+
+  it('needs the plan and the switch', () => {
+    expect(asks(true)).toBe(true);
+    expect(asks(false)).toBe(false);
+    expect(asks(undefined)).toBe(false);
+    expect(asks(true, { enableSmartReviews: false })).toBe(false);
+  });
+
+  it('is on in a trial, and when one business got it as an extra', () => {
+    const plan = { features: { reviewAuditing: false } };
+    const metadata = { customFeatures: { reviewAuditing: true } };
+    expect(
+      asks(false, { subscriptions: { status: 'ACTIVE', plan, metadata } }),
+    ).toBe(true);
+    expect(
+      asks(false, { subscriptions: { status: 'TRIAL', plan: null } }),
+    ).toBe(true);
+  });
+});
 
 describe('"Powered by Qmova"', () => {
   it('stays on the plan that includes it, whatever the switch says', () => {

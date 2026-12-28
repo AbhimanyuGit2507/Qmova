@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { planFeaturesOf, planLook } from '@yq/shared';
+import { planFeaturesOf, planLook, ratingsInPlan } from '@yq/shared';
 import { sampleVisits } from '../onboarding/sample-data.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { setupStatus } from './setup-status';
@@ -101,6 +101,7 @@ export class SetupStatusService {
       features: {
         ...features,
         customBranding: planLook(tenant).customBranding,
+        reviewAuditing: ratingsInPlan(tenant),
       },
       locations,
       services,
