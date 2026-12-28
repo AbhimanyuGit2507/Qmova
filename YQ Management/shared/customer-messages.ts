@@ -331,7 +331,7 @@ export const CUSTOMER_MESSAGES: CustomerMessage[] = [
     savedAs: ['visit_completed', 'feedback'],
     group: 'AFTER',
     label: 'Thank you and rating',
-    hint: 'After the visit. From the Growth plan it also asks for 1 to 5 stars and adds your Google review link.',
+    hint: 'After the visit. Asks for 1 to 5 stars, and adds your Google review link if you have one.',
     title: 'How was your visit?',
     body:
       'Hi {{customerName}}, thank you for visiting {{businessName}}.\n\n' +

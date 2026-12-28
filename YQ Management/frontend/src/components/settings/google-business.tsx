@@ -19,8 +19,6 @@ import {
   Spinner,
   fieldBase,
 } from '../ui';
-import { plansWithFeature } from '../billing/plan-display';
-import { FeatureGuard } from '../guards/FeatureGuard';
 
 interface Account {
   id: string;
@@ -316,76 +314,59 @@ function GoogleForm({ settings }: { settings: GoogleSettings }) {
           description="After rating a visit, customers get a link to review the branch they came to."
         />
         <SectionCardBody className="space-y-4">
-          <FeatureGuard
-            featureKey="reviewAuditing"
-            featureName="Google reviews"
-            fallback={
-              <Notice
-                tone="info"
-                action={
-                  <Link href="/dashboard/settings/billing" className="inline-flex min-h-6 items-center font-medium underline">
-                    See plans
-                  </Link>
-                }
+          <Notice
+            tone={tenant.enableSmartReviews ? 'success' : 'warning'}
+            action={
+              <Link
+                href="/dashboard/settings/workspace?tab=customer&subtab=feedback"
+                className="inline-flex min-h-6 items-center font-medium underline"
               >
-                Asking customers for a review is not in your plan. {plansWithFeature('reviewAuditing')}
-              </Notice>
+                Change
+              </Link>
             }
           >
-            <Notice
-              tone={tenant.enableSmartReviews ? 'success' : 'warning'}
-              action={
-                <Link
-                  href="/dashboard/settings/workspace?tab=customer&subtab=feedback"
-                  className="inline-flex min-h-6 items-center font-medium underline"
-                >
-                  Change
-                </Link>
-              }
-            >
-              {tenant.enableSmartReviews
-                ? 'Customers are asked to rate their visit.'
-                : 'Customers are not asked to rate their visit yet, so nobody sees these links.'}
-            </Notice>
-            {branches.map((b) => {
-              const placeId = b.googlePlaceId?.trim();
-              return (
-                <Field
-                  key={b.id}
-                  label={branches.length > 1 ? `Google Place ID for ${b.name}` : 'Google Place ID'}
-                  hint={
-                    placeId ? (
-                      <a
-                        href={`https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                      >
-                        Check that this opens your business <ExternalLink className="size-3" />
-                      </a>
-                    ) : undefined
-                  }
-                >
-                  <Input
-                    value={b.googlePlaceId || ''}
-                    onChange={(e) => change(b.id, { googlePlaceId: e.target.value })}
-                    placeholder="Starts with ChIJ"
-                  />
-                </Field>
-              );
-            })}
-            <p className="text-sm text-on-surface-variant">
-              <a
-                href={PLACE_ID_FINDER}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            {tenant.enableSmartReviews
+              ? 'Customers are asked to rate their visit.'
+              : 'Customers are not asked to rate their visit yet, so nobody sees these links.'}
+          </Notice>
+          {branches.map((b) => {
+            const placeId = b.googlePlaceId?.trim();
+            return (
+              <Field
+                key={b.id}
+                label={branches.length > 1 ? `Google Place ID for ${b.name}` : 'Google Place ID'}
+                hint={
+                  placeId ? (
+                    <a
+                      href={`https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      Check that this opens your business <ExternalLink className="size-3" />
+                    </a>
+                  ) : undefined
+                }
               >
-                Find your Place ID <ExternalLink className="size-3" />
-              </a>
-              . Search for your business on the map and copy the code it shows.
-            </p>
-          </FeatureGuard>
+                <Input
+                  value={b.googlePlaceId || ''}
+                  onChange={(e) => change(b.id, { googlePlaceId: e.target.value })}
+                  placeholder="Starts with ChIJ"
+                />
+              </Field>
+            );
+          })}
+          <p className="text-sm text-on-surface-variant">
+            <a
+              href={PLACE_ID_FINDER}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              Find your Place ID <ExternalLink className="size-3" />
+            </a>
+            . Search for your business on the map and copy the code it shows.
+          </p>
         </SectionCardBody>
         <SectionCardFooter hint="Saves the calendars and the Place IDs.">
           <Button type="button" size="sm" loading={save.isPending} onClick={() => save.mutate()}>

@@ -288,7 +288,7 @@ const CONNECTIONS = [
   {
     icon: Star,
     name: "Google reviews",
-    does: "The same request after every visit, from Growth",
+    does: "The same request after every visit",
   },
   {
     icon: Mail,

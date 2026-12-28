@@ -706,7 +706,7 @@ export const COPILOT_SETTINGS_REGISTRY: readonly CopilotSettingSpec[] = [
     key: 'google.enableSmartReviews',
     title: 'Post-Visit CSAT & Recovery',
     group: 'Google Business',
-    description: 'Ask every customer for a rating and a Google review after their visit, and alert a manager privately on a long wait or a low score. Works from the Growth plan.',
+    description: 'Ask every customer for a rating and a Google review after their visit, and alert a manager privately on a long wait or a low score.',
     synonyms: ['google reviews', 'csat', 'review request', 'recovery alert', 'review shield'],
     scope: 'tenant',
     storagePath: 'enableSmartReviews',

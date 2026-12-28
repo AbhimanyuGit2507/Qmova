@@ -44,7 +44,7 @@ function completedVisit(overrides: Record<string, unknown> = {}) {
       smsProvider: null,
       enableSmartReviews: true,
       reviewWaitThresholdMins: 15,
-      subscriptions: { plan: { features: { reviewAuditing: true } } },
+      subscriptions: [],
     },
     ...overrides,
   };
@@ -130,24 +130,6 @@ describe('VISIT_COMPLETED review ask', () => {
       note: undefined,
       message: expect.stringContaining('thank you for visiting'),
     });
-    expect(t.prisma.message.create).not.toHaveBeenCalled();
-  });
-});
-
-describe('a plan without review requests', () => {
-  it('thanks the customer, and neither asks, links to Google nor alerts', async () => {
-    const visit = completedVisit();
-    visit.tenant.subscriptions.plan.features.reviewAuditing = false;
-    const t = build(visit);
-
-    await t.service.notify('VISIT_COMPLETED', payload);
-
-    expect(t.sent()).toMatchObject({
-      asks: false,
-      note: undefined,
-      message: expect.stringContaining('thank you for visiting'),
-    });
-    expect(t.prisma.chatSession.upsert).not.toHaveBeenCalled();
     expect(t.prisma.message.create).not.toHaveBeenCalled();
   });
 });

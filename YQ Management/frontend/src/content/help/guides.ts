@@ -488,7 +488,6 @@ export const HELP_GUIDES: HelpGuide[] = [
     id: 'ratings',
     title: 'Collect ratings and Google reviews',
     group: 'messages',
-    plan: 'Growth',
     summary: 'Every customer is asked for 1 to 5 stars. A low score reaches you in private, so you can put it right.',
     minutes: 3,
     href: '/dashboard/settings/workspace?tab=customer&subtab=feedback',

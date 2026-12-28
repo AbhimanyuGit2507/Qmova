@@ -105,15 +105,11 @@ export function setupStatus(f: SetupFacts) {
       hasItems(experience.globalIntakeForm) ||
         f.services.some((s) => hasItems(s.formConfig)),
     ),
-    // A link saved on a smaller plan reaches nobody, so it does not count as on.
-    ratings:
-      f.features.reviewAuditing === true
-        ? yes(
-            t.enableSmartReviews !== false &&
-              (t.emailSettings?.googleReviewUrl ||
-                f.locations.some((l) => l.googlePlaceId)),
-          )
-        : 'locked',
+    ratings: yes(
+      t.enableSmartReviews !== false &&
+        (t.emailSettings?.googleReviewUrl ||
+          f.locations.some((l) => l.googlePlaceId)),
+    ),
     branding: within(
       'customBranding',
       yes(
