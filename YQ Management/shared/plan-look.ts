@@ -45,6 +45,17 @@ export function planLook(tenant: PlanSource | null | undefined): PlanLook {
   };
 }
 
+/** Ratings, the Google review link and the alerts about poor visits start at Growth. */
+export const ratingsInPlan = (tenant: PlanSource | null | undefined): boolean => {
+  const inPlan = planFeaturesOf(tenant).reviewAuditing;
+  return inPlan === true || (tenant?.subscriptions?.status === 'TRIAL' && inPlan !== false);
+};
+
+/** Whether customers of this business are asked how the visit went. */
+export const asksForRatings = (
+  tenant: (PlanSource & { enableSmartReviews?: boolean | null }) | null | undefined,
+): boolean => Boolean(tenant?.enableSmartReviews) && ratingsInPlan(tenant);
+
 /** The switch "Hide Powered by Qmova". On until the business turns it off. */
 export const wantsNoBadge = (customerExperience: unknown): boolean =>
   asObject(asObject(customerExperience).portal).whiteLabelEnabled !== false;

@@ -1,4 +1,9 @@
-import { normalizeCustomerExperience, planLook } from '@yq/shared';
+import {
+  asksForRatings,
+  normalizeCustomerExperience,
+  planLook,
+  ratingsInPlan,
+} from '@yq/shared';
 import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
@@ -403,6 +408,7 @@ export class VisitPublicService {
 
     const { subscriptions, ...tenant } = shown.tenant;
     const look = planLook({ ...tenant, subscriptions });
+    const asks = asksForRatings(shown.tenant);
 
     return {
       token: {
@@ -411,7 +417,10 @@ export class VisitPublicService {
           ...tenant,
           branding: look.customBranding ? tenant.branding : null,
           planFeatures: look,
-          emailSettings: { googleReviewUrl: googleReviewUrl(visit) },
+          enableSmartReviews: asks,
+          emailSettings: {
+            googleReviewUrl: asks ? googleReviewUrl(visit) : null,
+          },
         },
         calledTo: meta.calledTo ?? null,
         payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
@@ -695,7 +704,18 @@ export class VisitPublicService {
         currentState: true,
         metadata: true,
         customer: { select: { phone: true } },
-        tenant: { select: { customerExperience: true } },
+        tenant: {
+          select: {
+            customerExperience: true,
+            subscriptions: {
+              select: {
+                status: true,
+                metadata: true,
+                plan: { select: { features: true } },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -730,7 +750,7 @@ export class VisitPublicService {
     });
 
     // Low score: alert the manager privately. The customer's rating is already saved either way.
-    if (isLowCsat(clampedRating)) {
+    if (isLowCsat(clampedRating) && ratingsInPlan(visit.tenant)) {
       await raiseRecoveryAlert(
         this.prisma,
         {

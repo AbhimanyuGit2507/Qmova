@@ -7,6 +7,7 @@ import { fetchApi } from '@/lib/api';
 import { questionProblem } from '@/lib/question-sets';
 import { usePlan } from '../../hooks/usePlan';
 import { PlanSelectModal } from '../billing/PlanSelectModal';
+import { FeatureGuard } from '../guards/FeatureGuard';
 import {
   Button,
   SectionCard,
@@ -153,7 +154,13 @@ function ExperienceForTenant({ tenant, plan }: { tenant: AnyFixMe; plan: ReturnT
           />
         )}
         {tab === 'feedback' && (
-          <AfterVisitTab form={form} setForm={setForm} setExperience={setExperience} showProblems={showProblems} />
+          <FeatureGuard
+            featureKey="reviewAuditing"
+            featureName="Ratings and Google reviews"
+            description="Ask every customer how the visit went, link to your Google page, and hear about a low score or a long wait."
+          >
+            <AfterVisitTab form={form} setForm={setForm} setExperience={setExperience} showProblems={showProblems} />
+          </FeatureGuard>
         )}
       </SectionCardBody>
       <SectionCardFooter>{saveButton}</SectionCardFooter>
