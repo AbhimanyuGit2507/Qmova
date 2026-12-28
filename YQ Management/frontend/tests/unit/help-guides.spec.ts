@@ -20,7 +20,9 @@ const tidy = (s: string) =>
     .replace(/&ldquo;|&rdquo;|[“”]/g, '"')
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ');
-const screens = tidy(['components', 'pages', 'lib'].map((d) => read(path.join(root, 'src', d))).join('\n'));
+// The names of the alerts are shared with the server that sends them.
+const alerts = fs.readFileSync(path.join(root, '../shared/alerts.ts'), 'utf8');
+const screens = tidy([...['components', 'pages', 'lib'].map((d) => read(path.join(root, 'src', d))), alerts].join('\n'));
 
 const texts = (g: (typeof HELP_GUIDES)[number]) => [
   g.summary,
@@ -72,6 +74,7 @@ test('every feature on the plans has a guide', () => {
     whiteLabeling: 'branding',
     customDomain: 'own-address',
     poweredByBadge: 'branding',
+    emailMarketing: 'email-news',
     reviewAuditing: 'ratings',
     crossBranchAnalytics: 'analytics',
     crmWebhooks: 'webhooks',

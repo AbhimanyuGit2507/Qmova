@@ -33,6 +33,8 @@ import {
   scopeWhere,
 } from '../membership/branch-scope.util';
 import { messageWords, ownWords } from './message-words';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DomainEvents, type SesMailEvent } from '../events/domain-events';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('notifications')
@@ -42,6 +44,7 @@ export class NotificationsController {
     private readonly emailService: MultiTenantEmailService,
     private readonly orchestrator: NotificationOrchestratorService,
     private readonly prisma: PrismaService,
+    private readonly events: EventEmitter2,
   ) {}
 
   @Get('vapid-public-key')
@@ -139,7 +142,10 @@ export class NotificationsController {
       } catch {
         return { received: true };
       }
-      await this.emailService.handleSnsNotification(message);
+      // News is counted apart: it must never block a business's tickets.
+      if ((message as SesMailEvent).mail?.tags?.newsDelivery)
+        await this.events.emitAsync(DomainEvents.NewsMailEvent, message);
+      else await this.emailService.handleSnsNotification(message);
     }
     return { received: true };
   }

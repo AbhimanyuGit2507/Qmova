@@ -121,7 +121,7 @@ export function summarise(
   };
 }
 
-const minutes = (n: number) => `${n} minute${n === 1 ? '' : 's'}`;
+export const minutes = (n: number) => `${n} minute${n === 1 ? '' : 's'}`;
 const hour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 function change(now: number | null, before: number | null, unit = '') {
@@ -191,7 +191,7 @@ export function reportRows({
 
 export function renderReportHtml(
   report: WeeklyReport,
-  links: { analytics: string; settings: string },
+  links: { analytics: string },
 ): string {
   const day = (d: Date) => formatInTimeZone(d, report.timezone, 'd MMMM');
   const rows = reportRows(report)
@@ -209,6 +209,5 @@ export function renderReportHtml(
     <p style="font-size:14px;color:#52525b;">${day(report.from)} to ${day(new Date(report.to.getTime() - 1))}</p>
     <p style="font-size:18px;line-height:1.5;color:#18181b;">${escapeHtml(headline(report))}</p>
     <table width="100%" cellspacing="0" cellpadding="0">${rows}</table>
-    ${renderEmailButton({ text: 'See the details', url: links.analytics, bgColor: DEFAULT_COLOR })}
-    <p style="font-size:13px;color:#52525b;">You get this every Monday. <a href="${escapeHtml(links.settings)}" style="color:#52525b;">Turn it off</a>.</p>`;
+    ${renderEmailButton({ text: 'See the details', url: links.analytics, bgColor: DEFAULT_COLOR })}`;
 }

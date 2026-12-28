@@ -10,7 +10,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
 import { RedisService } from '../redis/redis.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AppointmentUpdatedEvent, DomainEvents } from '../events/domain-events';
+import {
+  AppointmentUpdatedEvent,
+  DomainEvents,
+  VisitChangedEvent,
+} from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -349,6 +353,16 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
 
       if (payload.visitId) {
         await this.syncBookingCalendar(payload.visitId as string);
+        if (payload.tenantId)
+          this.events?.emit(
+            DomainEvents.VisitChanged,
+            new VisitChangedEvent(
+              type,
+              payload.tenantId as string,
+              payload.visitId as string,
+              payload,
+            ),
+          );
       }
 
       // 3. Send WhatsApp lifecycle notification (Enqueue to BullMQ)

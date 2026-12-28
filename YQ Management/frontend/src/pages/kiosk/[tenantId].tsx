@@ -1,3 +1,4 @@
+import { NewsBox, joinNews, useNewsOffer } from '@/components/news/NewsOptIn';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { QRCodeSVG } from 'qrcode.react';
@@ -147,6 +148,8 @@ export default function Kiosk() {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [wantsNews, setWantsNews] = useState(false);
+  const newsText = useNewsOffer(resolvedId);
   const [guests, setGuests] = useState(0);
   const asksPartySize = selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.asksPartySize === true;
   const whatsappOn = tenant?.communicationChannels?.whatsapp === true;
@@ -160,6 +163,7 @@ export default function Kiosk() {
     setCustomerName('');
     setPhone('');
     setEmail('');
+    setWantsNews(false);
     setGuests(0);
     setError('');
     setSelectedQueueId('');
@@ -274,6 +278,7 @@ export default function Kiosk() {
           ...(!noContact && contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
         }),
       });
+      if (!noContact && contactMode === 'email' && wantsNews) void joinNews(data?.accessToken, 'KIOSK', cleanEmail);
       setResetCountdown(15);
       setCountdownPaused(false);
       setIssuedTicket({
@@ -712,6 +717,7 @@ export default function Kiosk() {
                     className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface-container-lowest border border-input text-base font-medium text-on-surface outline-none focus:ring-2"
                     style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                   />
+                  {newsText && <NewsBox text={newsText} checked={wantsNews} onChange={setWantsNews} />}
                   <Button
                     type="submit"
                     size="lg"

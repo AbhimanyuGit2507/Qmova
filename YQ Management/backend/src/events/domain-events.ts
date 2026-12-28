@@ -21,6 +21,14 @@ export const DomainEvents = {
   /** Customer-facing status messages (approved, rejected, checked in, cancelled). */
   AppointmentStatusChanged: 'appointment.status-changed',
   VisitCompleted: 'visit.completed',
+  /** Something happened to a visit; the same moment screens and webhooks hear it. */
+  VisitChanged: 'visit.changed',
+  /** A customer rated their visit. */
+  VisitRated: 'visit.rated',
+  /** Amazon tells what became of an email with news. */
+  NewsMailEvent: 'news.mail-event',
+  /** Someone waits longer than their service allows. */
+  WaitTooLong: 'visit.wait-too-long',
   /** Money came in for a visit, at the desk or online. */
   VisitPaid: 'visit.paid',
   /** The provider took a refund on, or the desk handed the money back. */
@@ -109,6 +117,45 @@ export class VisitCompletedEvent {
     public readonly visitId: string,
     public readonly tenantId: string,
     public readonly serviceId: string,
+  ) {}
+}
+
+/** What Amazon SES sends about one email. */
+export interface SesMailEvent {
+  eventType?: string;
+  notificationType?: string;
+  mail?: { messageId?: string; tags?: Record<string, string[]> };
+  bounce?: { bounceType?: string };
+  reject?: { reason?: string };
+  open?: { isBotEvent?: boolean };
+  click?: { isBotEvent?: boolean };
+}
+
+export class VisitChangedEvent {
+  constructor(
+    /** VISIT_CREATED, VISIT_CANCELLED, ... as in the outbox. */
+    public readonly type: string,
+    public readonly tenantId: string,
+    public readonly visitId: string,
+    public readonly payload: Record<string, unknown>,
+  ) {}
+}
+
+export class VisitRatedEvent {
+  constructor(
+    public readonly tenantId: string,
+    public readonly visitId: string,
+  ) {}
+}
+
+export class WaitTooLongEvent {
+  constructor(
+    public readonly tenantId: string,
+    public readonly visitId: string,
+    public readonly level: 'WARNING' | 'BREACHED',
+    public readonly minutes: number,
+    /** 0 the first time; then once per repeat. */
+    public readonly repeat = 0,
   ) {}
 }
 

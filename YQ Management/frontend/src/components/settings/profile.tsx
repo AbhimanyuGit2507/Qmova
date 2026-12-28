@@ -8,6 +8,7 @@ import {
   User,
   Lock,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useAuth } from '../AuthContext';
 import { TEAM_ROLE_LABELS } from '@yq/shared';
 import { fetchApi } from '../../lib/api';
@@ -22,7 +23,6 @@ import {
   SectionCardBody,
   SectionCardFooter,
   SectionCardHeader,
-  Switch,
 } from '@/components/ui';
 
 export default function ProfileSettingsPage() {
@@ -40,14 +40,11 @@ export default function ProfileSettingsPage() {
   // Join Workspace via Code State
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 
-  const getsWeeklyReport = user?.role === 'OWNER' || user?.role === 'ADMIN';
-  const [weeklyReport, setWeeklyReport] = useState(true);
 
   // Fill the form whenever the signed-in user record changes.
   const [filledFrom, setFilledFrom] = useState<unknown>(null);
   if (user !== filledFrom) {
     setFilledFrom(user);
-    setWeeklyReport(user?.personalSettings?.weeklyReport !== false);
     if (user?.personalSettings?.fullName || user?.name) {
       setFullName(user?.personalSettings?.fullName || user?.name || '');
     }
@@ -62,7 +59,6 @@ export default function ProfileSettingsPage() {
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify({
-          ...(getsWeeklyReport ? { weeklyReport } : {}),
           fullName: fullName.trim(),
         }),
       });
@@ -185,15 +181,12 @@ export default function ProfileSettingsPage() {
               <Input type="email" value={email} disabled autoComplete="email" />
             </Field>
 
-            {getsWeeklyReport && (
-              <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 px-3.5 py-2.5 md:self-end">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-on-surface">Weekly email report</p>
-                  <p className="text-xs text-on-surface-variant">Last week in numbers, every Monday at 07:00.</p>
-                </div>
-                <Switch aria-label="Weekly email report" checked={weeklyReport} onCheckedChange={setWeeklyReport} />
-              </div>
-            )}
+            <p className="text-sm text-on-surface-variant md:self-end md:pb-2.5">
+              <Link href="/dashboard/settings/alerts" className="font-medium text-primary underline-offset-4 hover:underline">
+                Choose which emails you get
+              </Link>
+              , such as the daily report.
+            </p>
           </div>
         </SectionCardBody>
         <SectionCardFooter>

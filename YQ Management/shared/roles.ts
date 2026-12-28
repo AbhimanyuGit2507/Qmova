@@ -24,6 +24,7 @@ export const TEAM_PAGES = [
   { id: "check-in", label: "Scan & check in" },
   { id: "appointments", label: "Schedule" },
   { id: "people", label: "Customers" },
+  { id: "marketing", label: "Email news" },
   { id: "queues", label: "Waiting lines" },
   { id: "inbox", label: "Inbox" },
   { id: "journeys", label: "Services & visit steps" },

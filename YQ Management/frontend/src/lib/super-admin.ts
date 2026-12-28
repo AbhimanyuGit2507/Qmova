@@ -559,11 +559,11 @@ export const SUPER_ADMIN_COMMANDS: SuperAdminCommandItem[] = [
   },
   {
     id: 'growth-marketing',
-    title: 'Newsletter & Marketing',
-    subtitle: 'Audience broadcasts and subscriber campaigns',
-    href: '/super-admin/growth?tab=marketing',
+    title: 'Email',
+    subtitle: 'Amazon SES, businesses that send news, blocked addresses and news from Qmova',
+    href: '/super-admin/email',
     group: 'Operations',
-    keywords: ['marketing', 'campaigns', 'subscribers', 'email'],
+    keywords: ['marketing', 'campaigns', 'subscribers', 'email', 'ses', 'newsletter', 'bounces', 'suppression'],
   },
   {
     id: 'growth-blogs',

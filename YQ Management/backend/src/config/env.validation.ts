@@ -83,7 +83,8 @@ const RECOMMENDED: EnvRule[] = [
   { key: 'SENTRY_DSN', reason: 'error reporting' },
   {
     key: 'SES_SNS_TOPIC_ARNS',
-    reason: 'limits email bounce notices to your own SNS topics',
+    reason:
+      'limits email bounce notices to your own SNS topics; email news cannot be set up without it',
     when: (e) => has(e, 'AWS_ACCESS_KEY_ID'),
   },
   {

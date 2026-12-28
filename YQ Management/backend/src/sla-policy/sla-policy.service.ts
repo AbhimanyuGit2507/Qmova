@@ -33,12 +33,15 @@ export class SlaPolicyService {
       serviceIds: data.serviceIds,
     });
     assertWaitLimits(data.warningThresholdMins, data.breachThresholdMins);
+    await this.onlyOneDefault(tenantId, data.isDefault);
     return this.prisma.slaPolicy.create({
       data: {
         name: data.name,
         warningThresholdMins: data.warningThresholdMins,
         breachThresholdMins: data.breachThresholdMins,
         escalationPhones: data.escalationPhones || [],
+        isDefault: data.isDefault ?? false,
+        repeatMins: data.repeatMins ?? null,
         tenantId,
         services: data.serviceIds
           ? {
@@ -61,7 +64,7 @@ export class SlaPolicyService {
       data.warningThresholdMins ?? policy.warningThresholdMins,
       data.breachThresholdMins ?? policy.breachThresholdMins,
     );
-
+    await this.onlyOneDefault(tenantId, data.isDefault, id);
     return this.prisma.slaPolicy.update({
       where: { id },
       data: {
@@ -69,12 +72,31 @@ export class SlaPolicyService {
         warningThresholdMins: data.warningThresholdMins,
         breachThresholdMins: data.breachThresholdMins,
         escalationPhones: data.escalationPhones,
+        isDefault: data.isDefault,
+        repeatMins: data.repeatMins,
         services: data.serviceIds
           ? {
               set: data.serviceIds.map((id: string) => ({ id })),
             }
           : undefined,
       },
+    });
+  }
+
+  /** The rest of the services can follow only one set of limits. */
+  private async onlyOneDefault(
+    tenantId: string,
+    isDefault?: boolean,
+    keep?: string,
+  ) {
+    if (!isDefault) return;
+    await this.prisma.slaPolicy.updateMany({
+      where: {
+        tenantId,
+        isDefault: true,
+        ...(keep ? { id: { not: keep } } : {}),
+      },
+      data: { isDefault: false },
     });
   }
 

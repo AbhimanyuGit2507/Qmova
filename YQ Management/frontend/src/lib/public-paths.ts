@@ -15,6 +15,8 @@ const PUBLIC_PREFIXES = [
   '/tv',
   '/checkin',
   '/pay',
+  '/news',
+  '/alerts',
 ];
 
 export function isPublicCustomerPath(pathname: string | null | undefined): boolean {

@@ -14,3 +14,5 @@ export * from './messages';
 export * from './opening-hours';
 export * from './customer-messages';
 export * from './plan-look';
+export * from './alerts';
+export * from './marketing';

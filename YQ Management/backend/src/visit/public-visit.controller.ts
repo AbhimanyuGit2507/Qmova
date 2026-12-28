@@ -1208,6 +1208,7 @@ export class PublicVisitController {
             queueId: v.queueId,
             tenantId: v.tenantId,
             displayId: v.displayId,
+            by: 'CUSTOMER',
           },
           status: 'PENDING',
         },

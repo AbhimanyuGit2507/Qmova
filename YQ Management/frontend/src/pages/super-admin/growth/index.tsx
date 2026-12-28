@@ -10,10 +10,8 @@ import {
   FileText,
   Inbox,
   Mail,
-  Megaphone,
   Phone,
   Plus,
-  Send,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,17 +31,14 @@ import {
   EmptyState,
   Field,
   Input,
-  MetricTile,
   PageHeader,
   SectionCard,
   SectionCardBody,
-  SectionCardFooter,
-  SectionCardHeader,
   Tabs,
   Textarea,
 } from '@/components/ui';
 
-type GrowthTab = 'inquiries' | 'marketing' | 'blogs';
+type GrowthTab = 'inquiries' | 'blogs';
 
 interface InquiryRow {
   id: string;
@@ -56,12 +51,6 @@ interface InquiryRow {
   email: string;
   phone?: string | null;
   message: string;
-}
-
-interface MarketingStats {
-  totalTenants?: number;
-  subscribers?: number;
-  planBreakdown?: Record<string, number>;
 }
 
 interface BlogRow {
@@ -84,7 +73,7 @@ export default function SuperAdminGrowthPage() {
 
   const rawTab = typeof router.query.tab === 'string' ? router.query.tab : 'inquiries';
   const activeTab: GrowthTab =
-    rawTab === 'marketing' ? 'marketing' : rawTab === 'blogs' ? 'blogs' : 'inquiries';
+    rawTab === 'blogs' ? 'blogs' : 'inquiries';
 
   const setActiveTab = (tab: GrowthTab) => {
     router.replace(
@@ -111,33 +100,6 @@ export default function SuperAdminGrowthPage() {
       queryClient.invalidateQueries({ queryKey: ['super-admin-inquiries'] });
     },
     onError: () => toast.error('Failed to update status'),
-  });
-
-  // Marketing
-  const [audience, setAudience] = useState('ALL');
-  const [subject, setSubject] = useState('');
-  const [htmlContent, setHtmlContent] = useState('');
-  const [confirmSendOpen, setConfirmSendOpen] = useState(false);
-
-  const { data: marketingStats } = useQuery<MarketingStats | null>({
-    queryKey: ['super-admin-marketing-audiences'],
-    queryFn: () => fetchApi<MarketingStats>('/super-admin/marketing/audiences'),
-    enabled: activeTab === 'marketing',
-  });
-
-  const sendCampaignMutation = useMutation({
-    mutationFn: () =>
-      fetchApi<{ count?: number }>('/super-admin/marketing/send', {
-        method: 'POST',
-        body: JSON.stringify({ audience, subject, htmlContent }),
-      }),
-    onSuccess: (res) => {
-      toast.success(`Sent campaign to ${res?.count ?? 0} recipients`);
-      setSubject('');
-      setHtmlContent('');
-      setConfirmSendOpen(false);
-    },
-    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to send campaign')),
   });
 
   // Blogs
@@ -218,7 +180,7 @@ export default function SuperAdminGrowthPage() {
       <div className="space-y-5">
         <PageHeader
           title="Growth & Content"
-          description="Inbound enterprise sales leads, broadcast marketing campaigns, and public editorial blogs."
+          description="Inbound enterprise sales leads and public editorial blogs."
           actions={
             activeTab === 'blogs' && (
               <Button
@@ -260,7 +222,6 @@ export default function SuperAdminGrowthPage() {
                 </Badge>
               ),
             },
-            { id: 'marketing', label: 'Marketing Broadcasts', icon: <Megaphone className="size-3.5" /> },
             { id: 'blogs', label: 'Editorial Blogs', icon: <FileText className="size-3.5" /> },
           ]}
         />
@@ -335,80 +296,6 @@ export default function SuperAdminGrowthPage() {
                 );
               })
             )}
-          </div>
-        )}
-
-        {activeTab === 'marketing' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <MetricTile
-                label="Workspace Accounts Reachable"
-                value={marketingStats?.totalTenants ?? 0}
-                icon={<Building2 />}
-              />
-              <MetricTile
-                label="Newsletter Subscribers"
-                value={marketingStats?.subscribers ?? 0}
-                icon={<Mail />}
-                tone="primary"
-              />
-            </div>
-
-            <SectionCard>
-              <SectionCardHeader
-                title="Compose Broadcast Campaign"
-                description="Send announcements to workspace owners, newsletter subscribers, or specific plan tiers."
-              />
-              <SectionCardBody className="space-y-4">
-                <Field label="Target Audience">
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      'ALL',
-                      'ALL_TENANTS',
-                      'SUBSCRIBERS',
-                      ...Object.keys(marketingStats?.planBreakdown || {}).map((p) => `PLAN_${p}`),
-                    ].map((aud) => (
-                      <button
-                        key={aud}
-                        type="button"
-                        onClick={() => setAudience(aud)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                          audience === aud
-                            ? 'border-primary bg-info-soft text-primary'
-                            : 'border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface'
-                        }`}
-                      >
-                        {aud.replace(/_/g, ' ')}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-                <Field label="Email Subject" required>
-                  <Input
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="Product update or platform announcement..."
-                  />
-                </Field>
-                <Field label="HTML / Email Body" required>
-                  <Textarea
-                    rows={8}
-                    value={htmlContent}
-                    onChange={(e) => setHtmlContent(e.target.value)}
-                    placeholder="<p>Hello...</p>"
-                  />
-                </Field>
-              </SectionCardBody>
-              <SectionCardFooter hint="Delivered through AWS SES transactional relay.">
-                <Button
-                  disabled={!subject.trim() || !htmlContent.trim()}
-                  onClick={() => setConfirmSendOpen(true)}
-                >
-                  <Send className="size-3.5" />
-                  <span>Send Broadcast</span>
-                </Button>
-              </SectionCardFooter>
-            </SectionCard>
           </div>
         )}
 
@@ -530,16 +417,6 @@ export default function SuperAdminGrowthPage() {
         </DialogFooter>
       </Dialog>
 
-      <ConfirmModal
-        isOpen={confirmSendOpen}
-        onClose={() => setConfirmSendOpen(false)}
-        onConfirm={() => sendCampaignMutation.mutate()}
-        title="Send Marketing Broadcast"
-        description={`Send "${subject}" to audience "${audience}" now?`}
-        confirmText="Send Campaign"
-        variant="primary"
-        isLoading={sendCampaignMutation.isPending}
-      />
 
       <ConfirmModal
         isOpen={Boolean(blogToDelete)}

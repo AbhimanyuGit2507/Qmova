@@ -776,6 +776,7 @@ export class WhatsappService implements OnModuleInit {
       where: { id: session.id },
       data: { step: 0, context: {} },
     });
+    this.realtime.visitRated(tenantId, visit.id);
     const low = isLowCsat(rating);
     if (low)
       await raiseRecoveryAlert(

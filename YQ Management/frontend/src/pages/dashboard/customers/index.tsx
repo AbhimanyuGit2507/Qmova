@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
+import { canAccessPath } from '@/lib/navigation';
 import { useAuth } from '../../../components/AuthContext';
 import { AddCustomerDialog } from '../../../components/customers/AddCustomerDialog';
 import { VisitSheet } from '../../../components/visit-sheet';
@@ -654,6 +655,12 @@ export default function RecordsPage() {
                 >
                   <CreditCard className="size-4" />
                   Payments
+                </Button>
+              )}
+              {canAccessPath(user, '/dashboard/marketing') && (
+                <Button type="button" variant="outline" size="sm" onClick={() => router.push('/dashboard/marketing')}>
+                  <Mail className="size-4" />
+                  Email news
                 </Button>
               )}
               {canDownload && (

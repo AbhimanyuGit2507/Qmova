@@ -9,6 +9,8 @@ export interface BaseEmailLayoutOptions {
   bodyHtml: string;
   /** The small line at the bottom that says why this email came. */
   reason?: string;
+  /** HTML under the reason, such as a link to stop these emails. */
+  footerHtml?: string;
 }
 
 /**
@@ -72,7 +74,7 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
   const currentYear = new Date().getFullYear();
 
   const logoMarkup = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(displayName)}" width="140" style="max-height: 48px; width: auto; max-width: 180px; display: block; border: 0;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(displayName)}" width="140" style="max-height: 48px; width: auto; max-width: 180px; display: block; border: 0; color: ${getContrastForeground(brandColor)}; font-size: 20px; font-weight: 700; font-family: Arial, sans-serif;" />`
     : `<div style="font-size: 24px; font-weight: 800; color: ${getContrastForeground(brandColor)}; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${escapeHtml(displayName)}</div>`;
 
   const signature = [displayName, brand.footerAddress]
@@ -157,6 +159,7 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
                     <p style="margin: 0 0 8px 0;">
                       ${escapeHtml(options.reason ?? 'You get this email because of your visit or booking.')}
                     </p>
+                    ${options.footerHtml ? `<p style="margin: 0 0 8px 0;">${options.footerHtml}</p>` : ''}
                     <p style="margin: 0; font-size: 11px;">
                       &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" class="subdued-text" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.
                     </p>

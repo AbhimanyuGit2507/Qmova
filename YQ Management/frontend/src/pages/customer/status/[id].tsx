@@ -47,6 +47,7 @@ import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar
 import { Button, Dialog, DialogBody, DialogHeader, DialogTitle, Notice } from '@/components/ui';
 import { takesOnlinePayments } from '@yq/shared';
 import { stageProgress } from '../../../lib/stage-progress';
+import { NewsJoinCard } from '@/components/news/NewsOptIn';
 import { CustomerFeedbackCard } from '@/components/customer/status/CustomerFeedbackCard';
 import { fetchVisitStatus, getStepFieldKey, type VisitStepItem } from '@/components/customer/status/status-types';
 
@@ -1197,6 +1198,8 @@ export default function CustomerLiveStatus() {
               connectionState={connectionState}
             />
           )}
+
+          <NewsJoinCard accessToken={typeof accessToken === 'string' ? accessToken : undefined} />
 
           <div className="flex flex-wrap justify-center gap-x-2 border-t border-border pt-3">
             {isScheduled && scheduledTime && (

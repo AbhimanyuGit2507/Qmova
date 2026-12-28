@@ -454,6 +454,23 @@ export default function SuperAdminPricingPage() {
                         }}
                       />
                     </Field>
+                    <Field label="Emails with news / Month">
+                      <Input
+                        type="number"
+                        min={0}
+                        placeholder="0"
+                        value={editingPlan.limits.marketingEmailsPerMonth ?? ''}
+                        onChange={(e) =>
+                          setEditingPlan({
+                            ...editingPlan,
+                            limits: {
+                              ...editingPlan.limits,
+                              marketingEmailsPerMonth: Number(e.target.value) || 0,
+                            },
+                          })
+                        }
+                      />
+                    </Field>
                     <Field label="Max Journey Stages (blank = ∞)">
                       <Input
                         type="number"

@@ -96,7 +96,8 @@ export class ServiceService {
 
   /**
    * Waiting time limits typed on the service itself. An alert that only this
-   * service uses is changed; one shared with other services is left alone.
+   * service uses is changed; one shared with other services is left alone,
+   * and so is the one for every service.
    */
   private async saveWaitAlert(
     tenantId: string,
@@ -105,6 +106,7 @@ export class ServiceService {
       warningThresholdMins?: number;
       breachThresholdMins?: number;
       escalationPhones?: string[];
+      repeatMins?: number | null;
     },
     serviceId?: string,
   ): Promise<string> {
@@ -112,12 +114,17 @@ export class ServiceService {
       warningThresholdMins: data.warningThresholdMins || 15,
       breachThresholdMins: data.breachThresholdMins || 30,
       escalationPhones: data.escalationPhones ?? [],
+      repeatMins: data.repeatMins ?? null,
     };
     assertWaitLimits(limits.warningThresholdMins, limits.breachThresholdMins);
     const db = this.prisma.extendedClient.slaPolicy;
     const own = serviceId
       ? await db.findFirst({
-          where: { tenantId, services: { every: { id: serviceId }, some: {} } },
+          where: {
+            tenantId,
+            isDefault: false,
+            services: { every: { id: serviceId }, some: {} },
+          },
           select: { id: true },
         })
       : null;
@@ -171,6 +178,7 @@ export class ServiceService {
       warningThresholdMins?: number;
       breachThresholdMins?: number;
       escalationPhones?: string[];
+      repeatMins?: number | null;
       enableCatalog?: boolean;
       allowOfflinePayment?: boolean;
       maxOverdueMinutes?: number;
@@ -544,6 +552,7 @@ export class ServiceService {
       warningThresholdMins?: number;
       breachThresholdMins?: number;
       escalationPhones?: string[];
+      repeatMins?: number | null;
       paymentTiming?: any;
       checkinPayMode?: string;
       allowUnpaidCheckout?: boolean;
@@ -631,6 +640,7 @@ export class ServiceService {
       delete updateData.warningThresholdMins;
       delete updateData.breachThresholdMins;
       delete updateData.escalationPhones;
+      delete updateData.repeatMins;
     } else if ('slaPolicyId' in updateData) {
       if (updateData.slaPolicyId) {
         updateData.slaPolicy = { connect: { id: updateData.slaPolicyId } };

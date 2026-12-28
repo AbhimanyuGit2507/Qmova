@@ -32,7 +32,9 @@ export class PrismaService
         : 10_000,
       idleTimeoutMillis: 30000,
     });
-    const adapter = new PrismaPg(pool);
+    // Closing the app closes the pool too, instead of leaving it open until
+    // each connection has been idle for half a minute.
+    const adapter = new PrismaPg(pool, { disposeExternalPool: true });
     // A desk token opens a working session without a login, so no query returns
     // it unless it asks: `omit: { deskToken: false }`.
     super({ adapter, omit: { staff: { deskToken: true } } });

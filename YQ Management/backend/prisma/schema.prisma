@@ -76,6 +76,13 @@ model Tenant {
   reviewRequests                  ReviewRequest[]
   services                        Service[]
   slaPolicies                     SlaPolicy[]
+  teamAlertSettings               TeamAlertSettings[]
+  teamAlerts                      TeamAlert[]
+  marketingSettings               MarketingSettings?
+  marketingContacts               MarketingContact[]
+  marketingConsentEvents          MarketingConsentEvent[]
+  marketingCampaigns              MarketingCampaign[]
+  marketingDeliveries             MarketingDelivery[]
   staffMembers                    Staff[]
   subscriptions                   Subscription?
   paymentAccount                  TenantPaymentAccount?
@@ -187,6 +194,8 @@ model User {
   authoredRx         Prescription[]     @relation("AuthorPrescriptions")
   sentInternalMsgs   InternalMessage[]  @relation("SentInternalMessages")
   recvInternalMsgs   InternalMessage[]  @relation("ReceivedInternalMessages")
+  alertSettings      TeamAlertSettings?
+  alerts             TeamAlert[]
 
   @@index([tenantId])
   @@index([isDemo])
@@ -231,8 +240,201 @@ model SlaPolicy {
   warningThresholdMins Int
   breachThresholdMins  Int
   escalationPhones     String[]  @default([])
+  /// Also for every service without limits of its own.
+  isDefault            Boolean   @default(false)
+  /// Say it again every so many minutes while they still wait. Null: once.
+  repeatMins           Int?
   services             Service[]
   tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// How one person wants to hear about their business by email.
+model TeamAlertSettings {
+  userId      String   @id
+  tenantId    String
+  /// Alert name to OFF, INSTANT or DAILY. Missing: the default of the role.
+  choices     Json     @default("{}")
+  /// Only these branches. Empty: every branch the person may see.
+  locationIds String[] @default([])
+  /// Hour of the day (0 to 23) the daily report comes, on the branch's clock.
+  reportHour  Int      @default(7)
+  /// No alerts between these hours. Null: any time.
+  quietFrom   Int?
+  quietTo     Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+/// One thing to tell one person. Also the list of what was sent.
+model TeamAlert {
+  id         String    @id @default(uuid())
+  tenantId   String
+  userId     String
+  kind       String
+  locationId String?
+  /// Set for waiting alerts: not sent once the person has been helped.
+  visitId    String?
+  /// The same thing is never told twice to the same person.
+  dedupeKey  String
+  title      String
+  body       String?
+  path       String?
+  status     String    @default("PENDING") // PENDING, SENDING, SENT, FAILED, SKIPPED
+  daily      Boolean   @default(false)
+  sendAfter  DateTime  @default(now())
+  attempts   Int       @default(0)
+  error      String?
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([status, sendAfter])
+  @@index([userId, createdAt])
+  @@index([tenantId, createdAt])
+}
+
+/// How a business collects and sends email news.
+model MarketingSettings {
+  tenantId     String    @id
+  /// Shows the "email me news" box where customers join or book.
+  collect      Boolean   @default(false)
+  optInText    String?
+  /// New people confirm by email before they get news.
+  confirmFirst Boolean   @default(true)
+  /// At most this many emails to one person in seven days.
+  maxPerWeek   Int       @default(2)
+  status       String    @default("ACTIVE") // ACTIVE, PAUSED_AUTO, PAUSED_ADMIN
+  statusReason String?
+  statusAt     DateTime?
+  /// We looked at a campaign of theirs and it was fine.
+  approvedAt   DateTime?
+  /// Set by us for one business; otherwise the plan decides.
+  monthlyLimit Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// Someone who may or may not get news from one business.
+model MarketingContact {
+  id             String                  @id @default(uuid())
+  tenantId       String
+  email          String
+  name           String?
+  customerId     String?
+  status         String                  @default("PENDING") // PENDING, SUBSCRIBED, UNSUBSCRIBED, BOUNCED, COMPLAINED
+  source         String
+  /// The words they agreed to.
+  consentText    String?
+  consentAt      DateTime?
+  confirmedAt    DateTime?
+  confirmSentAt  DateTime?
+  unsubscribedAt DateTime?
+  lastEmailedAt  DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  tenant         Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events         MarketingConsentEvent[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId, status])
+  @@index([customerId])
+}
+
+/// Proof of what someone agreed to and when. Rows are only ever added.
+model MarketingConsentEvent {
+  id        String           @id @default(uuid())
+  tenantId  String
+  contactId String
+  action    String // ASKED, CONFIRMED, ADDED, UNSUBSCRIBED, BOUNCED, COMPLAINED
+  source    String
+  wording   String?
+  ip        String?
+  userAgent String?
+  userId    String?
+  note      String?
+  createdAt DateTime         @default(now())
+  contact   MarketingContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, createdAt])
+  @@index([tenantId])
+}
+
+/// One newsletter. Without a business it is news from Qmova itself.
+model MarketingCampaign {
+  id           String              @id @default(uuid())
+  tenantId     String?
+  name         String
+  subject      String              @default("")
+  preheader    String?
+  /// The parts of the email in order; see shared/marketing.ts.
+  blocks       Json                @default("[]")
+  audience     Json                @default("{}")
+  status       String              @default("DRAFT") // DRAFT, REVIEW, SCHEDULED, SENDING, PAUSED, SENT, CANCELLED, REJECTED
+  statusReason String?
+  scheduledAt  DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  recipients   Int                 @default(0)
+  createdById  String?
+  reviewedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  tenant       Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries   MarketingDelivery[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, scheduledAt])
+}
+
+/// One campaign to one address.
+model MarketingDelivery {
+  id          String            @id @default(uuid())
+  campaignId  String
+  tenantId    String?
+  contactId   String?
+  email       String
+  name        String?
+  status      String            @default("QUEUED") // QUEUED, SENDING, SENT, DELIVERED, BOUNCED, COMPLAINED, FAILED, SKIPPED
+  error       String?
+  messageId   String?
+  claimedAt   DateTime?
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  openedAt    DateTime?
+  clickedAt   DateTime?
+  stoppedAt   DateTime?
+  createdAt   DateTime          @default(now())
+  campaign    MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tenant      Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, email])
+  @@index([campaignId, status])
+  @@index([messageId])
+  @@index([tenantId, sentAt])
+  @@index([email])
+}
+
+/// Switches for the whole email news service; one row.
+model MarketingPlatform {
+  id             String    @id @default("platform")
+  paused         Boolean   @default(false)
+  pausedReason   String?
+  pausedAt       DateTime?
+  /// Businesses on a trial wait for our look before their first campaign.
+  reviewTrials   Boolean   @default(true)
+  /// Share of the daily Amazon quota that news may use, in percent.
+  quotaShare     Int       @default(70)
+  configSetReady Boolean   @default(false)
+  lastEventAt    DateTime?
+  updatedAt      DateTime  @updatedAt
 }
 
 model PasswordReset {

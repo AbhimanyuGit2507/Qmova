@@ -15,6 +15,7 @@ import {
   Globe,
   LayoutDashboard,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   MessageSquare,
@@ -73,6 +74,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Operations',
     items: [
+      { label: 'Email', href: '/super-admin/email', icon: Mail },
       { label: 'Growth & Content', href: '/super-admin/growth', icon: Megaphone },
       { label: 'System & AI', href: '/super-admin/system', icon: Cpu },
     ],
