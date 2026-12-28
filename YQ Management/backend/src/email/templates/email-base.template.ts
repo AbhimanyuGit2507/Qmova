@@ -74,7 +74,7 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
   const currentYear = new Date().getFullYear();
 
   const logoMarkup = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(displayName)}" width="140" style="max-height: 48px; width: auto; max-width: 180px; display: block; border: 0;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(displayName)}" width="140" style="max-height: 48px; width: auto; max-width: 180px; display: block; border: 0; color: ${getContrastForeground(brandColor)}; font-size: 20px; font-weight: 700; font-family: Arial, sans-serif;" />`
     : `<div style="font-size: 24px; font-weight: 800; color: ${getContrastForeground(brandColor)}; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${escapeHtml(displayName)}</div>`;
 
   const signature = [displayName, brand.footerAddress]

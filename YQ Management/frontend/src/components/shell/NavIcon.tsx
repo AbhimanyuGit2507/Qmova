@@ -84,6 +84,8 @@ export function NavIcon({ name, className, strokeWidth = 1.75 }: NavIconProps) {
       return <Settings className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'desk':
       return <Monitor className={cls} strokeWidth={strokeWidth} aria-hidden />;
+    case 'notifications':
+      return <BellRing className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'manage_accounts':
       return <UserCog className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'organization':

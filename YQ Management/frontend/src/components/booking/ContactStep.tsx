@@ -7,6 +7,7 @@ import PhoneInput from 'react-phone-number-input';
 import { tidyPhone } from '@/lib/tidy-phone';
 import { Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
+import { NewsBox } from '../news/NewsOptIn';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 export interface SavedCustomerProfile {
@@ -33,6 +34,10 @@ interface ContactStepProps {
   setPhone: (phone: string) => void;
   email?: string;
   setEmail?: (email: string) => void;
+  /** The business asks about its news in these words. */
+  newsText?: string | null;
+  wantsNews?: boolean;
+  setWantsNews?: (next: boolean) => void;
   accompanyingGuests?: number;
   setAccompanyingGuests?: (num: number) => void;
   showGuestCount?: boolean;
@@ -53,6 +58,9 @@ export const ContactStep: React.FC<ContactStepProps> = ({
   setPhone,
   email,
   setEmail,
+  newsText,
+  wantsNews,
+  setWantsNews,
   accompanyingGuests,
   setAccompanyingGuests,
   showGuestCount,
@@ -213,6 +221,10 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               inputSize="touch"
             />
           </Field>
+
+          {newsText && email?.trim() && (
+            <NewsBox text={newsText} checked={Boolean(wantsNews)} onChange={(next) => setWantsNews?.(next)} />
+          )}
 
           {extraGlobalFields.map((field) => (
             <QuestionField

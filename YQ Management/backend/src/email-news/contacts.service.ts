@@ -57,12 +57,13 @@ export class ContactsService {
     private readonly mail: MultiTenantEmailService,
   ) {}
 
-  settings(tenantId: string) {
-    return this.prisma.marketingSettings.upsert({
-      where: { tenantId },
-      update: {},
-      create: { tenantId },
-    });
+  /** Made on first use; two requests at once both get the same one. */
+  async settings(tenantId: string) {
+    const db = this.prisma.marketingSettings;
+    const made = await db.findUnique({ where: { tenantId } });
+    if (made) return made;
+    await db.createMany({ data: [{ tenantId }], skipDuplicates: true });
+    return db.findUniqueOrThrow({ where: { tenantId } });
   }
 
   private log(contact: MarketingContact, action: string, proof: Proof) {
@@ -107,6 +108,33 @@ export class ContactsService {
         ? tenant.marketingSettings?.optInText?.trim() ||
           defaultOptInText(tenant.name)
         : '',
+    };
+  }
+
+  /** On the ticket page: not for those who already said yes, or never again. */
+  async offerForVisit(accessToken: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { accessToken },
+      select: {
+        tenantId: true,
+        customer: { select: { email: true, isBlocked: true } },
+      },
+    });
+    if (!visit) throw new NotFoundException('Visit not found');
+    const offer = await this.offer(visit.tenantId);
+    const email = cleanEmail(visit.customer?.email);
+    const known =
+      offer.show && email
+        ? await this.prisma.marketingContact.findUnique({
+            where: { tenantId_email: { tenantId: visit.tenantId, email } },
+            select: { status: true },
+          })
+        : null;
+    const show = offer.show && !visit.customer?.isBlocked && !known;
+    return {
+      show,
+      text: show ? offer.text : '',
+      email: show && email ? mask(email) : null,
     };
   }
 

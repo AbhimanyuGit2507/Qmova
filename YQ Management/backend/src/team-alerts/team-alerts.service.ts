@@ -56,6 +56,8 @@ export interface AlertInput {
 const MINUTE = 60_000;
 /** After an alert email, the next ones are collected for this long. */
 export const GATHER_MS = 10 * MINUTE;
+/** Somebody has to act now: these only wait for each other. */
+const URGENT = ['waitTooLong', 'setupProblem'];
 /** A row somebody was sending when the server stopped is free again after this. */
 const LEASE_MS = 10 * MINUTE;
 const RETRY_MS = [2 * MINUTE, 15 * MINUTE];
@@ -300,7 +302,9 @@ export class TeamAlertsService {
         userId: person.id,
         status: 'SENT',
         daily: false,
-        kind: { notIn: [...REPORTS, 'test'] },
+        kind: instant.some((r) => URGENT.includes(r.kind))
+          ? { in: URGENT }
+          : { notIn: [...REPORTS, 'test'] },
         sentAt: { gt: new Date(now.getTime() - GATHER_MS) },
       },
       select: { id: true },
@@ -441,9 +445,12 @@ export class TeamAlertsService {
     const more = rows.length - shown.length;
     if (more) shown.push(`And ${more} more.`);
     const sameKind = kinds.length === 1 ? alertMeta(kinds[0])?.label : null;
+    const urgent = rows.find((r) => r.kind === 'waitTooLong');
     const heading = one
       ? one.title
-      : `${rows.length} things to know${sameKind ? `: ${sameKind.toLowerCase()}` : ''}`;
+      : urgent && !sameKind
+        ? `${urgent.title}, and ${rows.length - 1} more`
+        : `${rows.length} things to know${sameKind ? `: ${sameKind.toLowerCase()}` : ''}`;
     const url = `${publicSiteUrl()}${path}`;
     const paragraph = (t: string) =>
       `<p class="body-text" style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">${escapeHtml(t)}</p>`;

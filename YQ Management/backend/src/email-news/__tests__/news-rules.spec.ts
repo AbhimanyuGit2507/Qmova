@@ -150,7 +150,12 @@ describe('small rules', () => {
 
   it('has templates that only miss the business’s own words', () => {
     for (const t of newsTemplates('https://zen.qmova.test'))
-      if (t.id !== 'blank') expect(newsProblems(t)).toEqual([]);
+      // Ready to go, once the text that says "write here" is gone.
+      if (t.id === 'miss-you') expect(newsProblems(t)).toEqual([]);
+      else if (t.id !== 'blank')
+        expect(newsProblems(t)).toEqual([
+          'Write your own words where the example text is.',
+        ]);
     expect(
       newsProblems({ subject: 'Hi {{surname}}', blocks: [] }).join(' '),
     ).toContain('{{surname}}');

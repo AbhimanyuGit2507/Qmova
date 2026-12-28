@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
-import { waitAlertErrors, type WaitAlert } from '@/lib/wait-alert';
+import { REPEATS, waitAlertErrors, type WaitAlert } from '@/lib/wait-alert';
 import PhoneInput from '../PhoneInput';
-import { Button, Field, Input } from '../ui';
+import { Button, Field, Input, Select, SelectItem } from '../ui';
 
 /** When someone has waited too long, and who gets a message about it. */
 export function WaitAlertFields({ value, onChange }: { value: WaitAlert; onChange: (next: WaitAlert) => void }) {
@@ -48,6 +48,15 @@ export function WaitAlertFields({ value, onChange }: { value: WaitAlert; onChang
           />
         </Field>
       </div>
+      <Field label="Tell the team again while they still wait" hint="At most five times for one customer.">
+        <Select value={value.repeatMins} onValueChange={(v) => onChange({ ...value, repeatMins: v ?? '' })} className="w-52">
+          {REPEATS.map((m) => (
+            <SelectItem key={m} value={m}>
+              {m ? `Every ${m} minutes` : 'No, once is enough'}
+            </SelectItem>
+          ))}
+        </Select>
+      </Field>
       <div className="space-y-2">
         <p className="text-sm font-medium text-on-surface">Also send a WhatsApp to (optional)</p>
         {value.phones.length > 0 && (

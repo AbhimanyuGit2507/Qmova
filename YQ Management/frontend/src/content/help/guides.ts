@@ -357,10 +357,32 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       'Open **Settings**, then **Waiting time alerts**, and press **Add alert**.',
       'Give it a name. Fill in when a wait is long and when the team must be told, for example 15 and 30 minutes.',
-      'Choose the services it is for and press **Save alert**.',
+      'Leave **For every service** on, or choose the services it is for. Press **Save alert**.',
+      'To get an email as well, look at **Someone waits too long** under **Alerts and reports**.',
     ],
     test: ['Set 1 and 2 minutes, add a test visitor and wait. The ticket turns amber, then red. Then set your real times.'],
-    related: ['waitlist-and-limits'],
+    related: ['email-alerts', 'waitlist-and-limits'],
+  },
+  {
+    id: 'email-alerts',
+    title: 'Get reports and alerts by email',
+    group: 'day',
+    summary: 'A daily report, and an email when someone waits too long, books, cancels or is not happy. Everybody chooses their own.',
+    minutes: 2,
+    href: '/dashboard/settings/alerts',
+    action: 'Choose your emails',
+    steps: [
+      'Open **Settings**, then **Alerts and reports**. Owners start with the reports and the important alerts on.',
+      'Choose **Right away**, **In a daily email** or **Off** for each one. It is saved as you choose.',
+      'Set the hour under **Send the daily email at**. Switch on **Quiet hours** when you do not want alerts at night.',
+      'Owners and admins can choose a team member at the top and set their emails for them.',
+    ],
+    test: ['Press **Send example** next to an alert. It arrives within a minute.'],
+    problems: [
+      { q: 'I get too many emails', a: 'Choose **In a daily email**, or press the link at the bottom of an email to stop only that kind.' },
+      { q: 'An example does not arrive', a: 'Look in your spam folder. The page also shows the last emails, and whether one failed.' },
+    ],
+    related: ['wait-alerts', 'analytics'],
   },
   {
     id: 'analytics',
@@ -373,13 +395,13 @@ export const HELP_GUIDES: HelpGuide[] = [
     steps: [
       'Open **Analytics** and choose **Today**, **Week** or **Month**.',
       'Look at **Average wait** and **Busiest hours** first. The dark blocks are the hours that need more people.',
-      'For a short report every Monday, open **Settings**, then **Your profile**, and switch on **Weekly email report**.',
+      'For a short email every morning or every Monday, open **Settings**, then **Alerts and reports**.',
     ],
     test: ['Finish one visit and open Analytics. It should count under **Visits**.'],
     problems: [
       { q: 'You want to compare branches', a: 'That is part of the Plus and Enterprise plans. The comparison is on the same page.' },
     ],
-    related: ['wait-alerts', 'ratings'],
+    related: ['email-alerts', 'wait-alerts', 'ratings'],
   },
   {
     id: 'copilot',
@@ -403,6 +425,31 @@ export const HELP_GUIDES: HelpGuide[] = [
   },
 
   // ── Messages to customers ────────────────────────────────────────────────
+  {
+    id: 'email-news',
+    title: 'Send news and offers by email',
+    group: 'messages',
+    plan: 'Growth',
+    summary: 'Write to customers who asked for it: an offer, new hours, or a friendly word to people who have not come for a while.',
+    minutes: 10,
+    href: '/dashboard/marketing',
+    action: 'Open Email news',
+    before: ['The street address of your branch. By law every email with news shows who it is from.'],
+    steps: [
+      'Open **Customers** and press **Email news**. Under **Joining**, switch on **Show the box**. Customers can now tick it when they book, at the tablet and on their ticket.',
+      'Do people already get news from you? Under **People** press **Add a list**. Only people who agreed to it, and say how they agreed.',
+      'Press **Write an email** and start from an example. Change the words and look at it on the right.',
+      'Under **Who gets it** choose everyone, or for example people whose last visit was long ago.',
+      'Press **Send me an example** and read it on your phone. Then press **Send**, now or at a time you choose.',
+    ],
+    test: ['Book a visit yourself with the box ticked, confirm it in the email, and find yourself under **People**.'],
+    problems: [
+      { q: 'May I write to all my customers?', a: 'No. A visit is not a yes to news. They have to tick the box or have agreed in another way. Tickets and reminders are different and always arrive.' },
+      { q: 'My email waits for a look', a: 'We read a first email from a trial, and emails to a big new list, before they go out. We email you when it is done.' },
+      { q: 'Sending was paused', a: 'Too many addresses did not work, or people marked an email as spam. Tickets, codes and reminders still go out. Write to us and we look at it together.' },
+    ],
+    related: ['messages', 'ratings'],
+  },
   {
     id: 'whatsapp',
     title: 'Connect WhatsApp',

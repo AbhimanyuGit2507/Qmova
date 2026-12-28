@@ -12,6 +12,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 /**
@@ -195,6 +196,13 @@ export class CreateServiceDto {
   @IsArray()
   @IsString({ each: true })
   escalationPhones?: string[];
+
+  /** Tell the team again every so many minutes; null: once. */
+  @ValidateIf((_, v) => v !== undefined && v !== null)
+  @IsInt()
+  @Min(5)
+  @Max(240)
+  repeatMins?: number | null;
 }
 
 export class UpdateServiceDto extends PartialType(CreateServiceDto) {}

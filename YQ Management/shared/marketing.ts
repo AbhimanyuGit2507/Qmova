@@ -57,6 +57,14 @@ export interface NewsDraft {
   blocks: NewsBlock[];
 }
 
+/** Text in our examples that only says what to write there. */
+const EXAMPLE_TEXT = [
+  'Write here what you offer, what it costs and until when.',
+  'Write here what is new and who it is for.',
+  'closed on ...',
+  'again on ...',
+];
+
 /** What still has to be fixed before an email can go out, in plain words. */
 export function newsProblems(draft: NewsDraft): string[] {
   const problems: string[] = [];
@@ -67,6 +75,7 @@ export function newsProblems(draft: NewsDraft): string[] {
   if (draft.subject.length > NEWS_LIMITS.subject) say(`Make the subject shorter than ${NEWS_LIMITS.subject} letters.`);
   const words = draft.blocks.filter((b) => b.type === 'text' || b.type === 'heading') as { text: string }[];
   if (!words.some((b) => b.text.trim())) say('Write something in the email.');
+  if (words.some((b) => EXAMPLE_TEXT.some((t) => b.text.includes(t)))) say('Write your own words where the example text is.');
   for (const b of draft.blocks) {
     if (b.type === 'button') {
       if (!b.text.trim()) say('A button has no words on it.');

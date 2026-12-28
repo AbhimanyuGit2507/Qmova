@@ -170,6 +170,26 @@ maybe('team alerts (real DB)', () => {
       expect(mine()[1].html).toContain(`Problem ${k}`);
   }, 30_000);
 
+  it('does not let a long wait stand behind a booking', async () => {
+    await raise('booked', { kind: 'refundAsked' });
+    await alerts.flush();
+    await raise('waits', { kind: 'waitTooLong' });
+    await alerts.flush(minutes(1));
+    expect(mine().map((m) => m.subject)).toEqual([
+      'Problem booked',
+      'Problem waits',
+    ]);
+    // With others in one email, the long wait is what the subject says.
+    await raise('x', { kind: 'refundAsked' });
+    await raise('waits more', { kind: 'waitTooLong' });
+    await alerts.flush(minutes(12));
+    expect(mine()[2].subject).toBe('Problem waits more, and 1 more');
+    // A second one in the same ten minutes does wait.
+    await raise('waits too', { kind: 'waitTooLong' });
+    await alerts.flush(minutes(13));
+    expect(mine()).toHaveLength(3);
+  }, 30_000);
+
   it('tries again when mail is down, and gives up after three times', async () => {
     works = false;
     await raise('a');

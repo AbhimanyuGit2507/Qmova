@@ -4,9 +4,13 @@ export interface WaitAlert {
   warnAfter: string;
   alertAfter: string;
   phones: string[];
+  /** Tell the team again every so many minutes; empty: once. */
+  repeatMins: string;
 }
 
-export const NEW_WAIT_ALERT: WaitAlert = { warnAfter: '15', alertAfter: '30', phones: [] };
+export const REPEATS = ['', '10', '15', '30', '60'];
+
+export const NEW_WAIT_ALERT: WaitAlert = { warnAfter: '15', alertAfter: '30', phones: [], repeatMins: '' };
 
 const minutes = (typed: string) => {
   const n = Number(typed);

@@ -162,7 +162,8 @@ export class CampaignsService {
     });
   }
 
-  private async bookingLink(tenantId: string) {
+  /** Where a new button leads. */
+  async bookingLink(tenantId: string) {
     const t = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: {
@@ -461,7 +462,7 @@ export class CampaignsService {
       const { look } = await this.lookOf(c.tenantId);
       if (!look.address)
         problems.push(
-          'Fill in the address of your business under Settings, Messages, Email look. Every email with news has to show it.',
+          'Fill in the address of your branch under Settings, Branch details. Every email with news has to show it.',
         );
     }
     return problems;

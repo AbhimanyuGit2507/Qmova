@@ -89,7 +89,7 @@ test('onboarding queue', () => {
 test('settings: a few essentials first, everything else still under Advanced', () => {
   const groups = getVisibleSettingsGroups({ role: 'OWNER' });
   const { essentials, advanced } = splitSettings(groups);
-  assert.equal(essentials.length, 6);
+  assert.equal(essentials.length, 7);
   const before = groups.flatMap((g) => g.items.map(settingsItemHref)).sort();
   const after = [...essentials, ...advanced.flatMap((g) => g.items)].map(settingsItemHref).sort();
   assert.deepEqual(after, before);

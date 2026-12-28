@@ -17,6 +17,7 @@ import {
   SlotAndDetailsStep,
   type ServiceBookingDetails,
 } from '../../../../components/booking/SlotAndDetailsStep';
+import { joinNews, useNewsOffer } from '@/components/news/NewsOptIn';
 import { ContactStep, CUSTOMER_PROFILE_STORAGE_KEY } from '../../../../components/booking/ContactStep';
 import { BookingErrorBoundary } from '../../../../components/booking/BookingErrorBoundary';
 import {
@@ -84,6 +85,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const newsText = useNewsOffer(tenant?.id);
+  const [wantsNews, setWantsNews] = useState(false);
   const [globalResponses, setGlobalResponses] = useState<Record<string, AnyFixMe>>({});
   const [accompanyingGuests, setAccompanyingGuests] = useState(0);
   const [otpCooldown, setOtpCooldown] = useState(0);
@@ -934,6 +937,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         }),
       });
       if (!data) throw new Error(tr('Failed to complete booking.'));
+      if (wantsNews && email.trim() && Array.isArray(data)) void joinNews(data[0]?.accessToken, 'BOOKING', email.trim());
 
       const requiresPayment =
         Array.isArray(data) &&
@@ -1341,6 +1345,9 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               setPhone={setPhone}
               email={email}
               setEmail={setEmail}
+              newsText={newsText}
+              wantsNews={wantsNews}
+              setWantsNews={setWantsNews}
               accompanyingGuests={accompanyingGuests}
               setAccompanyingGuests={setAccompanyingGuests}
               showGuestCount={asksPartySize}

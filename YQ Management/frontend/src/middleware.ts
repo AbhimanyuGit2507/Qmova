@@ -217,7 +217,7 @@ export async function middleware(req: NextRequest) {
     users: '/super-admin/tenants?view=users',
     plans: '/super-admin/pricing',
     blogs: '/super-admin/growth?tab=blogs',
-    marketing: '/super-admin/growth?tab=marketing',
+    marketing: '/super-admin/email',
     inquiries: '/super-admin/growth?tab=inquiries',
     communication: '/super-admin/system?tab=diagnostics',
     'system-control': '/super-admin/system?tab=controls',
@@ -328,6 +328,8 @@ export async function middleware(req: NextRequest) {
     '/kiosk',
     '/staff-desk',
     '/join',
+    '/news',
+    '/alerts',
   ];
   const isGlobalPath = globalPaths.some(
     (p) => url.pathname === p || url.pathname.startsWith(`${p}/`),

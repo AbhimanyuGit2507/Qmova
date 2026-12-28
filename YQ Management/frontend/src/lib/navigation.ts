@@ -37,7 +37,8 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
     return (
       path.startsWith('/dashboard/my-desk') ||
       path.startsWith('/dashboard/station') ||
-      path.startsWith('/dashboard/settings/personal')
+      path.startsWith('/dashboard/settings/personal') ||
+      path.startsWith('/dashboard/settings/alerts')
     );
   }
 
@@ -54,12 +55,14 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
   if (path.startsWith('/dashboard/customers')) return has('people', 'customers');
   if (path.startsWith('/dashboard/people')) return has('people', 'customers');
+  if (path.startsWith('/dashboard/marketing')) return has('marketing');
   if (path.startsWith('/dashboard/payments')) return has('payments', 'payments:record');
   if (path.startsWith('/dashboard/analytics')) return has('analytics');
   if (path.startsWith('/dashboard/queues')) return has('queues');
 
   if (path.startsWith('/dashboard/settings')) {
     if (path.startsWith('/dashboard/settings/personal')) return true;
+    if (path.startsWith('/dashboard/settings/alerts')) return true;
     if (path.startsWith('/dashboard/settings/workspace')) return has('settings-workspace');
     if (path.startsWith('/dashboard/settings/team')) return has('settings-team', 'settings-members', 'settings-staff-view');
     if (path.startsWith('/dashboard/settings/sso')) return has('settings-sso');
@@ -136,7 +139,8 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     items: [
       { label: 'Your business', path: '/dashboard/settings/workspace', description: 'Name, web address, logo, and what customers see and answer.', keywords: ['brand', 'company', 'logo'] },
       { label: 'Branches', path: '/dashboard/settings/operations', tab: 'locations', description: 'Add, open or remove branches.', keywords: ['branch', 'site', 'hours'] },
-      { label: 'Your profile', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
+      { label: 'Your profile', path: '/dashboard/settings/personal', description: 'Your profile and password.', keywords: ['profile', 'account', 'me'] },
+      { label: 'Alerts and reports', path: '/dashboard/settings/alerts', description: 'Which emails you get: daily report, long waits, bookings and more.', keywords: ['notifications', 'email preferences', 'daily report', 'weekly report', 'sla', 'alerts', 'quiet hours'] },
     ],
   },
   {
@@ -170,6 +174,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
       { label: 'WhatsApp', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect your number and choose what the assistant answers.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
       { label: 'Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Who emails come from and how they look.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
       { label: 'Messages', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Choose which messages customers get, how, and what they say.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices', 'template studio'] },
+      { label: 'Email news', path: '/dashboard/marketing', description: 'Write to customers who asked for your news.', keywords: ['marketing', 'newsletter', 'campaign', 'offers', 'broadcast', 'subscribers'] },
       { label: 'Message log', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
       { label: 'Lobby screen and voice', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'What the TV shows and the voice that calls people.', keywords: ['tv', 'voice', 'speech', 'display'] },
       { label: 'Google', path: '/dashboard/settings/integrations', tab: 'google', description: 'Calendar, reviews and a booking button on Google Maps.', keywords: ['reviews', 'maps', 'calendar'] },
@@ -223,6 +228,7 @@ const ESSENTIAL_SETTINGS = [
   '/dashboard/settings/branch?tab=hours',
   '/dashboard/services',
   '/dashboard/settings/team?tab=team',
+  '/dashboard/settings/alerts',
   '/dashboard/settings/integrations?tab=whatsapp',
   '/dashboard/settings/payments',
 ];

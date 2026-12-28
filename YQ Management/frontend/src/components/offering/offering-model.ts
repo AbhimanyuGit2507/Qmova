@@ -189,6 +189,7 @@ export function draftFromService(
           warnAfter: String(sla.warningThresholdMins),
           alertAfter: String(sla.breachThresholdMins),
           phones: sla.escalationPhones ?? [],
+          repeatMins: sla.repeatMins ? String(sla.repeatMins) : '',
         }
       : null,
     commWebPush: comm.channelsEnabled?.webPush !== false,
@@ -399,6 +400,7 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
       payload.warningThresholdMins = Number(d.waitAlert.warnAfter);
       payload.breachThresholdMins = Number(d.waitAlert.alertAfter);
       payload.escalationPhones = d.waitAlert.phones;
+      payload.repeatMins = Number(d.waitAlert.repeatMins) || null;
     }
   }
   return payload;

@@ -18,6 +18,7 @@ import {
   Spinner,
 } from '@/components/ui';
 import { ServicePicker } from './ServicePicker';
+import { SwitchRow } from './SwitchRow';
 import { WaitAlertFields } from './WaitAlertFields';
 
 interface SavedAlert {
@@ -26,6 +27,8 @@ interface SavedAlert {
   warningThresholdMins: number;
   breachThresholdMins: number;
   escalationPhones: string[];
+  isDefault: boolean;
+  repeatMins: number | null;
   services: { id: string; name: string }[];
 }
 
@@ -33,6 +36,8 @@ interface Draft extends WaitAlert {
   id?: string;
   name: string;
   serviceIds: string[];
+  /** For every service that has no alert of its own, also ones added later. */
+  isDefault: boolean;
 }
 
 export default function WaitingTimeAlerts() {
@@ -64,6 +69,8 @@ export default function WaitingTimeAlerts() {
           breachThresholdMins: Number(d.alertAfter),
           escalationPhones: d.phones,
           serviceIds: d.serviceIds,
+          isDefault: d.isDefault,
+          repeatMins: Number(d.repeatMins) || null,
         }),
       }),
     onSuccess: () => {
@@ -90,7 +97,8 @@ export default function WaitingTimeAlerts() {
   const start = (): Draft => ({
     ...NEW_WAIT_ALERT,
     name: first ? 'Normal visits' : '',
-    serviceIds: first ? services.map((s) => s.id) : [],
+    serviceIds: [],
+    isDefault: first,
   });
   const add = (
     <Button type="button" size="sm" onClick={() => setDraft(start())}>
@@ -125,8 +133,14 @@ export default function WaitingTimeAlerts() {
                   className="max-w-md"
                 />
               </Field>
+              <SwitchRow
+                label="For every service"
+                hint="Also for services you add later. A service with an alert of its own keeps that one."
+                checked={draft.isDefault}
+                onChange={(isDefault) => setDraft({ ...draft, isDefault })}
+              />
               <ServicePicker
-                label="Services"
+                label={draft.isDefault ? 'Always for these services (optional)' : 'Services'}
                 hint="A service has one alert. Choosing it here replaces the one it had."
                 services={services}
                 value={draft.serviceIds}
@@ -138,7 +152,7 @@ export default function WaitingTimeAlerts() {
               <Button type="button" variant="outline" size="sm" onClick={() => setDraft(null)}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" loading={save.isPending} disabled={!draft.name.trim() || draft.serviceIds.length === 0 || Boolean(problem)}>
+              <Button type="submit" size="sm" loading={save.isPending} disabled={!draft.name.trim() || (!draft.isDefault && draft.serviceIds.length === 0) || Boolean(problem)}>
                 Save alert
               </Button>
             </SectionCardFooter>
@@ -150,7 +164,7 @@ export default function WaitingTimeAlerts() {
         <SectionCardHeader
           icon={<Clock strokeWidth={1.75} />}
           title="Waiting time alerts"
-          description="Your team sees it when someone waits too long, so nobody is forgotten."
+          description="Your team sees it when someone waits too long, so nobody is forgotten. Who gets an email about it is under Alerts and reports."
           actions={draft ? undefined : add}
         />
         <SectionCardBody className="p-0">
@@ -179,9 +193,13 @@ export default function WaitingTimeAlerts() {
                       </Badge>
                     </div>
                     <p className="text-xs text-on-surface-variant">
-                      {a.services.length > 0
-                        ? a.services.map((s) => s.name).join(', ')
-                        : 'Not used yet. Choose a service for it.'}
+                      {[
+                        a.isDefault && 'Every service without an alert of its own',
+                        a.services.map((s) => s.name).join(', '),
+                      ]
+                        .filter(Boolean)
+                        .join(', and ') || 'Not used yet. Choose a service for it.'}
+                      {a.repeatMins ? `. Again every ${a.repeatMins} min.` : ''}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -198,6 +216,8 @@ export default function WaitingTimeAlerts() {
                           alertAfter: String(a.breachThresholdMins),
                           phones: a.escalationPhones,
                           serviceIds: a.services.map((s) => s.id),
+                          isDefault: a.isDefault,
+                          repeatMins: a.repeatMins ? String(a.repeatMins) : '',
                         })
                       }
                     >

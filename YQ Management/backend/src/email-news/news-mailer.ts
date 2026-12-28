@@ -103,12 +103,13 @@ export class NewsMailer {
     return !hasSes() && process.env.NODE_ENV !== 'production';
   }
 
-  platform() {
-    return this.prisma.marketingPlatform.upsert({
-      where: PLATFORM,
-      update: {},
-      create: PLATFORM,
-    });
+  /** Made on first use; two requests at once both get the same one. */
+  async platform() {
+    const db = this.prisma.marketingPlatform;
+    const made = await db.findUnique({ where: PLATFORM });
+    if (made) return made;
+    await db.createMany({ data: [PLATFORM], skipDuplicates: true });
+    return db.findUniqueOrThrow({ where: PLATFORM });
   }
 
   async mailAccount(fresh = false): Promise<MailAccount | null> {

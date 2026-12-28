@@ -70,6 +70,11 @@ export class PublicNewsController {
     return this.contacts.offer(tenantId);
   }
 
+  @Get('join/:accessToken')
+  offerForVisit(@Param('accessToken') accessToken: string) {
+    return this.contacts.offerForVisit(accessToken);
+  }
+
   @Post('join/:accessToken')
   @HttpCode(200)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -145,20 +150,29 @@ export class EmailNewsController {
   @Get()
   async overview(@Req() req: AuthenticatedRequest) {
     const { tenantId } = req.user;
-    const [settings, allowance, record, offer, look, closed, waiting] =
-      await Promise.all([
-        this.contacts.settings(tenantId),
-        this.campaigns.allowance(tenantId),
-        this.events.record(tenantId, 30),
-        this.contacts.offer(tenantId),
-        this.campaigns.lookOf(tenantId),
-        this.mailer.notReady(),
-        this.prisma.marketingContact.groupBy({
-          by: ['status'],
-          where: { tenantId },
-          _count: true,
-        }),
-      ]);
+    const [
+      settings,
+      allowance,
+      record,
+      offer,
+      look,
+      closed,
+      waiting,
+      bookingLink,
+    ] = await Promise.all([
+      this.contacts.settings(tenantId),
+      this.campaigns.allowance(tenantId),
+      this.events.record(tenantId, 30),
+      this.contacts.offer(tenantId),
+      this.campaigns.lookOf(tenantId),
+      this.mailer.notReady(),
+      this.prisma.marketingContact.groupBy({
+        by: ['status'],
+        where: { tenantId },
+        _count: true,
+      }),
+      this.campaigns.bookingLink(tenantId),
+    ]);
     return {
       settings,
       allowance,
@@ -171,6 +185,7 @@ export class EmailNewsController {
         shared: this.mailer.from,
       },
       open: !closed,
+      bookingLink,
       people: Object.fromEntries(waiting.map((w) => [w.status, w._count])),
     };
   }

@@ -64,13 +64,16 @@ maybe('email news (real DB)', () => {
         name: `Person ${i}`,
       })),
     });
+  const ready = {
+    blocks: [{ type: 'text', text: 'Hi {{first_name}}, 10% off.' }],
+  };
   const write = async (audience = {}) => {
     const res = await http('post', '/email-news/campaigns')
       .send({ template: 'offer' })
       .expect(201);
     const { id } = res.body as { id: string };
     await http('patch', `/email-news/campaigns/${id}`)
-      .send({ audience })
+      .send({ audience, ...ready })
       .expect(200);
     return id;
   };
@@ -202,6 +205,16 @@ maybe('email news (real DB)', () => {
   };
   const tokenIn = (text?: string) => /\/news\/(\S+)/.exec(text ?? '')![1];
 
+  it('opens for a business that is new here, also with many requests at once', async () => {
+    await prisma.marketingSettings.deleteMany({
+      where: { tenantId: fx.tenantId },
+    });
+    const all = await Promise.all(
+      Array.from({ length: 6 }, () => http('get', '/email-news')),
+    );
+    expect(all.map((r) => r.status)).toEqual(Array(6).fill(200));
+  });
+
   it('lets customers join, confirm, stop and start again by themselves', async () => {
     const { visit } = await visitOf('a@people.test');
     const join = (body = {}) =>
@@ -213,8 +226,16 @@ maybe('email news (real DB)', () => {
       .expect(200);
     const offer = await open('get', `/email-news/offer/${fx.tenantId}`);
     expect(offer.body).toMatchObject({ show: true });
+    // On the ticket too, without giving the address away.
+    const card = () => open('get', `/email-news/join/${visit.accessToken}`);
+    const first = (await card()).body as { show: boolean; email: string };
+    expect(first.show).toBe(true);
+    expect(first.email).not.toContain('a@people.test');
+    await open('get', '/email-news/join/no-such-visit').expect(404);
     expect((await join()).body).toEqual({ joined: true, confirm: true });
     await join();
+    // Whoever answered is not asked again.
+    expect((await card()).body).toEqual({ show: false, text: '', email: null });
     // One request to confirm a day, however often someone presses.
     expect(transactional).toHaveLength(1);
 
@@ -562,6 +583,13 @@ maybe('email news (real DB)', () => {
       .expect(201);
     const { id } = made.body as { id: string };
     await http('get', `/email-news/campaigns/${id}`).expect(404);
+    // The example text has to be replaced first.
+    await http('post', `/super-admin/email/news/${id}/send`, adminToken)
+      .send({})
+      .expect(400);
+    await http('patch', `/super-admin/email/news/${id}`, adminToken)
+      .send(ready)
+      .expect(200);
     await http('post', `/super-admin/email/news/${id}/send`, adminToken)
       .send({})
       .expect(200);
@@ -570,8 +598,8 @@ maybe('email news (real DB)', () => {
       'one@people.test',
       'two@people.test',
     ]);
-    const token = tokenIn(out[0].text);
-    await open('post', `/email-news/link/${token}`).expect(200);
+    const one = out.find((m) => m.to === 'one@people.test')!;
+    await open('post', `/email-news/link/${tokenIn(one.text)}`).expect(200);
     list.mockRestore();
     await prisma.marketingSubscriber.upsert({
       where: { email: 'two@people.test' },
@@ -581,7 +609,8 @@ maybe('email news (real DB)', () => {
     const people = (await campaigns.platformPeople('SUBSCRIBERS')).map(
       (p) => p.email,
     );
-    expect(people).not.toContain(out[0].to);
+    expect(people).toContain('two@people.test');
+    expect(people).not.toContain('one@people.test');
     await prisma.marketingSubscriber.deleteMany({
       where: { email: { endsWith: '@people.test' } },
     });

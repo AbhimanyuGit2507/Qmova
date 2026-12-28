@@ -373,7 +373,10 @@ export default function AdminLayout({
   const [monthAgo] = useState(() => Date.now() - 30 * 86_400_000);
   const settledIn = new Date(tenant?.createdAt ?? 0).getTime() < monthAgo;
   const footerLinks = isStaff
-    ? [{ label: 'Your profile', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
+    ? [
+        { label: 'Your profile', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' },
+        { label: 'Email alerts', href: '/dashboard/settings/alerts', icon: 'notifications', id: undefined as string | undefined },
+      ]
     : [
         ...(canAccessPath(user, '/dashboard/settings')
           ? [{ label: 'Settings', href: '/dashboard/settings', icon: 'settings', id: 'tour-settings-nav' }]
