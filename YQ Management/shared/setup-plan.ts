@@ -4,6 +4,7 @@
  * a ready-made template gives one, and the owner changes it before anything is
  * created. Everything that comes in goes through `readSetupPlan`.
  */
+import { FIND_BY, finderWords, type FindBy } from './finder-kinds';
 import { WEEK_DAYS, clockMinutes, readWeek, type OpenBlock, type Week } from './opening-hours';
 
 export const SETUP_LIMITS = {
@@ -84,6 +85,24 @@ export interface SetupService {
   stages: SetupStage[];
 }
 
+/** The kinds of finder a new business can start with. */
+export const SETUP_FINDERS = ['wedding', 'conference', 'exam', 'travel'] as const;
+export interface SetupFinder {
+  title: string;
+  date: string | null;
+  kind: (typeof SETUP_FINDERS)[number];
+  findBy: FindBy;
+  /** Tables, rooms or buses. */
+  tables: number;
+  seats: number;
+  /** Guests say whether they come. */
+  replies: boolean;
+  meals: string[];
+}
+const ARRIVAL: Record<SetupFinder['kind'], string> = { wedding: 'Guest arrival', conference: 'Guest arrival', exam: 'Exam arrival', travel: 'Boarding' };
+/** "table finder", "bus finder". */
+export const finderName = (f: Pick<SetupFinder, 'kind'>): string => `${finderWords(f.kind).spot.toLowerCase()} finder`;
+
 export interface SetupPlan {
   /** A business type the product knows, or the owner's own words. */
   businessType: string;
@@ -91,7 +110,8 @@ export interface SetupPlan {
   services: SetupService[];
   pay: 'none' | 'arrival' | 'end';
   /** Guests look up their table. */
-  seating: { title: string; date: string | null; tables: number; seats: number } | null;
+  /** The finder: people look up the table, room or bus they were given. */
+  seating: SetupFinder | null;
   welcome: { title: string; message: string };
   hours: Week | null;
 }
@@ -268,8 +288,10 @@ export function readSetupPlan(value: unknown): SetupPlan | null {
   const raw = value as Record<string, unknown>;
   const services = once(list(raw.services).map(readService), (s) => s.name, SETUP_LIMITS.services);
   const seating = raw.seating && typeof raw.seating === 'object' ? (raw.seating as Record<string, unknown>) : null;
+  const kind: SetupFinder['kind'] = SETUP_FINDERS.find((k) => k === seating?.kind) ?? 'wedding';
+  const words = finderWords(kind);
   // An event where guests only look up their table still has a door.
-  if (!services.length && seating) services.push(readService({ name: 'Guest arrival', minutes: 5, book: false, party: true }));
+  if (!services.length && seating) services.push(readService({ name: ARRIVAL[kind], minutes: 5, book: false, party: kind !== 'exam' }));
   if (!services.length) return null;
   const welcome = (raw.welcome && typeof raw.welcome === 'object' ? raw.welcome : {}) as Record<string, unknown>;
   const date = String(seating?.date ?? '').slice(0, 10);
@@ -284,8 +306,12 @@ export function readSetupPlan(value: unknown): SetupPlan | null {
     seating: seating && {
       title: text(seating.title, 120),
       date: /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) ? date : null,
-      tables: whole(seating.tables, 0, 300, 10),
-      seats: whole(seating.seatsPerTable ?? seating.seats, 1, 500, 10),
+      kind,
+      findBy: FIND_BY.includes(seating.findBy as FindBy) ? (seating.findBy as FindBy) : words.findBy,
+      tables: whole(seating.tables, 0, 300, words.spotCount),
+      seats: whole(seating.seatsPerTable ?? seating.seats, 1, 500, words.seats ?? 10),
+      replies: words.replies && seating.replies === true,
+      meals: words.replies && seating.replies === true ? once((Array.isArray(seating.meals) ? seating.meals : []).map((m) => text(m, 60)), (m) => m, 12) : [],
     },
     welcome: { title: text(welcome.title, 60), message: text(welcome.message, SETUP_LIMITS.text) },
     hours: readHours(raw.hours),
@@ -328,7 +354,7 @@ export function setupChanges(before: SetupPlan, after: SetupPlan): string[] {
   if (before.pay !== after.pay)
     out.push({ none: 'Customers do not pay through Qmova', arrival: 'Customers pay when they arrive', end: 'Customers pay at the end' }[after.pay]);
   if (!same(before.seating, after.seating))
-    out.push(!after.seating ? 'Took out the table finder' : before.seating ? 'Changed the table finder' : 'Added the table finder');
+    out.push(!after.seating ? `Took out the ${finderName(before.seating!)}` : before.seating ? `Changed the ${finderName(after.seating)}` : `Added the ${finderName(after.seating)}`);
   if (!same(before.welcome, after.welcome)) out.push('Changed the welcome on the booking page');
   if (!same(before.hours, after.hours)) out.push('Changed the opening hours');
   if (before.businessType !== after.businessType) out.push('Changed the kind of business');

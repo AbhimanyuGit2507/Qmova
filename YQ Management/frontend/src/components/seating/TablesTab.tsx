@@ -2,27 +2,28 @@ import { useMemo, useState } from 'react';
 import { Armchair, MapPin, Plus } from 'lucide-react';
 import { Button, ConfirmDialog, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, EmptyState, Field, Input, SectionCard } from '@/components/ui';
 import type { TabProps } from './SeatingEditor';
-import { guestsByTable, heads, type SeatTable } from './types';
+import { guestsByTable, heads, wordsOf, type SeatTable } from './types';
 
-export function TablesTab({ list, send, busy }: TabProps) {
+export function TablesTab({ list, send, busy, host }: TabProps) {
+  const w = wordsOf(list);
   const [editing, setEditing] = useState<SeatTable | 'new' | null>(null);
   const by = useMemo(() => guestsByTable(list), [list]);
   const add = (
     <Button type="button" onClick={() => setEditing('new')}>
       <Plus className="size-4" />
-      Add tables
+      Add {w.spots}
     </Button>
   );
   return (
     <div className="space-y-4">
       {list.tables.length === 0 ? (
         <SectionCard>
-          <EmptyState className="py-14" icon={<Armchair />} title="No tables yet" description="Add them here, or give each guest a table in your list and they are made for you." action={add} />
+          <EmptyState className="py-14" icon={<Armchair />} title={`No ${w.spots} yet`} description={`Add them here, or give each ${w.person} a ${w.spot} in your list and they are made for you.`} action={add} />
         </SectionCard>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-on-surface-variant">Tap a table to change its name, its seats or where guests find it.</p>
+            <p className="text-sm text-on-surface-variant">Tap a {w.spot} to change its name{w.seats === null ? '' : ', its seats'} or where people find it.</p>
             {add}
           </div>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -39,13 +40,13 @@ export function TablesTab({ list, send, busy }: TabProps) {
                   >
                     <span className="flex w-full items-baseline justify-between gap-2">
                       <span className="truncate text-[0.9375rem] font-semibold text-on-surface">{t.name}</span>
-                      <span className={`shrink-0 text-sm tabular-nums ${over > 0 ? 'font-medium text-danger' : 'text-on-surface-variant'}`}>
-                        {used} of {t.seats}
+                      <span className={`shrink-0 text-sm tabular-nums ${over > 0 ? 'font-medium text-danger' : 'text-on-surface-variant'}`}>{w.seats === null ? used : `${used} of ${t.seats}`}</span>
+                    </span>
+                    {w.seats !== null && (
+                      <span className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container" aria-hidden>
+                        <span className={`block h-full rounded-full ${over > 0 ? 'bg-danger' : 'bg-primary'}`} style={{ width: `${Math.min(100, (used / t.seats) * 100)}%` }} />
                       </span>
-                    </span>
-                    <span className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container" aria-hidden>
-                      <span className={`block h-full rounded-full ${over > 0 ? 'bg-danger' : 'bg-primary'}`} style={{ width: `${Math.min(100, (used / t.seats) * 100)}%` }} />
-                    </span>
+                    )}
                     {over > 0 && <span className="text-sm font-medium text-danger">{over} too many</span>}
                     {t.place && (
                       <span className="flex items-start gap-1.5 text-sm text-on-surface-variant">
@@ -61,14 +62,15 @@ export function TablesTab({ list, send, busy }: TabProps) {
           </ul>
         </>
       )}
-      {editing === 'new' && <AddTables {...{ list, send, busy }} onClose={() => setEditing(null)} />}
-      {editing && editing !== 'new' && <TableDialog key={editing.id} table={editing} used={by.get(editing.id)?.length ?? 0} {...{ list, send, busy }} onClose={() => setEditing(null)} />}
+      {editing === 'new' && <AddTables {...{ list, send, busy, host }} onClose={() => setEditing(null)} />}
+      {editing && editing !== 'new' && <TableDialog key={editing.id} table={editing} used={by.get(editing.id)?.length ?? 0} {...{ list, send, busy, host }} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
 function AddTables({ list, send, busy, onClose }: TabProps & { onClose: () => void }) {
-  const [form, setForm] = useState({ count: '1', seats: String(list.tables.at(-1)?.seats ?? 10), name: '', place: '' });
+  const w = wordsOf(list);
+  const [form, setForm] = useState({ count: '1', seats: String(list.tables.at(-1)?.seats ?? w.seats ?? 500), name: '', place: '' });
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
   const one = Number(form.count) === 1;
   const save = async () => {
@@ -82,7 +84,7 @@ function AddTables({ list, send, busy, onClose }: TabProps & { onClose: () => vo
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} flush>
       <DialogHeader onClose={onClose}>
-        <DialogTitle>Add tables</DialogTitle>
+        <DialogTitle>Add {w.spots}</DialogTitle>
       </DialogHeader>
       <form
         onSubmit={(e) => {
@@ -95,17 +97,19 @@ function AddTables({ list, send, busy, onClose }: TabProps & { onClose: () => vo
             <Field label="How many">
               <Input type="number" required min={1} max={300} autoFocus value={form.count} onChange={set('count')} />
             </Field>
-            <Field label="Seats at each">
-              <Input type="number" required min={1} max={500} value={form.seats} onChange={set('seats')} />
-            </Field>
+            {w.seats !== null && (
+              <Field label="Seats in each">
+                <Input type="number" required min={1} max={500} value={form.seats} onChange={set('seats')} />
+              </Field>
+            )}
           </div>
           {one ? (
             <>
               <Field label="Name" hint="Leave empty for the next number.">
-                <Input maxLength={60} value={form.name} onChange={set('name')} placeholder="Head table" />
+                <Input maxLength={60} value={form.name} onChange={set('name')} placeholder={w.spot === 'table' ? 'Head table' : `${w.Spot} A`} />
               </Field>
-              <Field label="Where guests find it">
-                <Input maxLength={120} value={form.place} onChange={set('place')} placeholder="Left of the stage" />
+              <Field label="Where people find it">
+                <Input maxLength={120} value={form.place} onChange={set('place')} placeholder={w.placeExample} />
               </Field>
             </>
           ) : (
@@ -125,9 +129,10 @@ function AddTables({ list, send, busy, onClose }: TabProps & { onClose: () => vo
   );
 }
 
-function TableDialog({ table, used, send, busy, onClose }: TabProps & { table: SeatTable; used: number; onClose: () => void }) {
+function TableDialog({ table, used, list, send, busy, onClose }: TabProps & { table: SeatTable; used: number; onClose: () => void }) {
   const [form, setForm] = useState({ name: table.name, seats: String(table.seats), place: table.place ?? '' });
   const [removing, setRemoving] = useState(false);
+  const w = wordsOf(list);
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
   const remove = () =>
     void send(`/tables/${table.id}`, 'DELETE')
@@ -136,7 +141,7 @@ function TableDialog({ table, used, send, busy, onClose }: TabProps & { table: S
   if (removing)
     return (
       <ConfirmDialog open title={`Remove ${table.name}?`} confirmLabel="Remove" danger loading={busy} onClose={() => setRemoving(false)} onConfirm={remove}>
-        The guests stay on your list, without a table.
+        Your {w.people} stay on the list, without a {w.spot}.
       </ConfirmDialog>
     );
   return (
@@ -157,12 +162,14 @@ function TableDialog({ table, used, send, busy, onClose }: TabProps & { table: S
             <Field label="Name" required>
               <Input required maxLength={60} value={form.name} onChange={set('name')} />
             </Field>
-            <Field label="Seats">
-              <Input type="number" required min={1} max={500} value={form.seats} onChange={set('seats')} />
-            </Field>
+            {w.seats !== null && (
+              <Field label="Seats">
+                <Input type="number" required min={1} max={500} value={form.seats} onChange={set('seats')} />
+              </Field>
+            )}
           </div>
-          <Field label="Where guests find it" hint="Shown under the table on their phone.">
-            <Input maxLength={120} value={form.place} onChange={set('place')} placeholder="Left of the stage, near the garden doors" />
+          <Field label="Where people find it" hint={`Shown under the ${w.spot} on their phone.`}>
+            <Input maxLength={120} value={form.place} onChange={set('place')} placeholder={w.placeExample} />
           </Field>
         </DialogBody>
         <DialogFooter>

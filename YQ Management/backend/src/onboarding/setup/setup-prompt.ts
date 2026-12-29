@@ -33,7 +33,7 @@ STAGES are what happens after arriving, in order. Arriving, checking in, waiting
 
 THE REST
 - "pay": "arrival" when they pay before they are helped or leave a deposit, "none" when it is free, a public service, or the owner says nothing about money and nobody usually pays there, else "end".
-- "seating": {"title":"","date":null,"tables":10,"seatsPerTable":8} when guests of a wedding, party or conference look up the table they were given beforehand, else null. A restaurant or café that gives people a table when they come is null. "date" is "YYYY-MM-DD" only if the owner said when it is. Scanning the banner, typing a name and seeing the table is then built in: do not make stages or questions for it. If that is all they want, there is one walk-in service for arriving at the door, without stages.
+- "seating": {"title":"","date":null,"kind":"wedding","findBy":"name","tables":10,"seatsPerTable":8,"replies":false,"meals":[]} when people look up the place they were given beforehand: the table at a wedding or party (kind "wedding") or at a conference or dinner ("conference"), the room and seat of an exam ("exam"), the bus of a trip ("travel"). Else null. "tables" is how many tables, rooms or buses. "findBy" is what they type: "name", or "number" for a student or booking number. "replies" is true only when the owner wants guests to say whether they come; "meals" are the dishes guests choose from, only when the owner named them. A restaurant or café that gives people a table when they come is null. "date" is "YYYY-MM-DD" only if the owner said when it is. Scanning the banner, typing a name and seeing the place, and saying whether they come and which meal, are then built in: do not make stages or questions for it. If that is all they want, there is one walk-in service for arriving at the door, without stages.
 - "welcome": a short title and one sentence at the top of the booking page.
 - "hours": only if the owner gave opening hours: {"monday":"08:00-17:00","saturday":"08:00-13:00","sunday":"closed"}, else null. A day they did not mention is null. Class times are blocks as long as the class: a 60 minute class at 6 and at 18 is "06:00-07:00, 18:00-19:00".
 - "businessType": the closest of ${TYPES.join(', ')}. If none is close, two or three plain words.
@@ -73,7 +73,11 @@ const planText = (plan: SetupPlan) => ({
     title: plan.seating.title,
     date: plan.seating.date,
     tables: plan.seating.tables,
+    kind: plan.seating.kind,
+    findBy: plan.seating.findBy,
     seatsPerTable: plan.seating.seats,
+    replies: plan.seating.replies,
+    meals: plan.seating.meals,
   },
 });
 

@@ -12,6 +12,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { SeatingCron } from '../src/seating/seating.cron';
 import {
   type ConcurrencyFixture,
   seedConcurrencyTenant,
@@ -44,6 +45,7 @@ interface Plan {
   guests: {
     id: string;
     name: string;
+    ref: string | null;
     tableId: string | null;
     arrivedAt: string | null;
   }[];
@@ -499,4 +501,338 @@ maybe('table finder (real DB)', () => {
       2800,
     );
   }, 60_000);
+
+  describe('for other lists than a wedding', () => {
+    it('finds a student by number only, with a room and a seat', async () => {
+      const p = await make({ kind: 'exam', tables: 2, seats: 2 });
+      expect(p.tables.map((t) => t.name)).toEqual(['Room 1', 'Room 2']);
+      await bring(p, [
+        { name: 'Thabo Nkosi', ref: 'ST-00123' },
+        { name: 'Lerato Mokoena', ref: 'ST-00124' },
+        { name: 'Sipho Dube', ref: 'ST-00125' },
+        { name: 'No Number' },
+      ]).expect(200);
+      await http('post', `/seating/${p.id}/seat-everyone`)
+        .send({ numbers: true })
+        .expect(200);
+      const me = await find(p, 'st 00123');
+      expect(me).toMatchObject({
+        status: 'found',
+        name: 'ST-00123',
+        tables: [{ name: 'Room 1', guests: [{ name: null, seat: '1' }] }],
+      });
+      expect((await find(p, 'ST00124')).tables[0]).toMatchObject({
+        name: 'Room 1',
+        guests: [{ seat: '2' }],
+      });
+      expect(JSON.stringify(me)).not.toMatch(/Thabo|Lerato|Room 2/);
+      // Not by name, and never nearly.
+      for (const typed of [
+        'Thabo Nkosi',
+        'ST-0012',
+        'ST-00126',
+        '',
+        'No Number',
+      ])
+        expect(await find(p, typed)).toEqual({ status: 'none' });
+    });
+
+    it('refuses one number for two people, and gives codes that nobody can guess', async () => {
+      const p = await make({ kind: 'pickup' });
+      const twice = await bring(p, [
+        { name: 'A', ref: '10-1' },
+        { name: 'B', ref: '101' },
+      ]).expect(409);
+      expect((twice.body as { message: string }).message).toContain('101');
+      await bring(p, [{ name: 'A', ref: '10-1' }, { name: 'C' }]).expect(200);
+      await http('post', `/seating/${p.id}/guests`)
+        .send({ name: 'D', ref: '101' })
+        .expect(409);
+      await http('patch', `/seating/${p.id}`)
+        .send({ findBy: 'code' })
+        .expect(200);
+      const now = await plan(p.id);
+      const c = now.guests.find((g) => g.name === 'C')!;
+      expect(c.ref).toMatch(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
+      expect((await find(p, c.ref!.toLowerCase())).status).toBe('found');
+    });
+
+    it('takes the places of a list instead of the ones it started with', async () => {
+      const spots = async (rows: object[], tables = 4) => {
+        const p = await make({ kind: 'exam', tables });
+        await bring(p, rows).expect(200);
+        return (await plan(p.id)).tables.map((t) => t.name).sort();
+      };
+      const row = (ref: string, table?: string) => ({ name: ref, ref, table });
+      expect(await spots([row('1', 'Hall A'), row('2', 'Hall B')])).toEqual([
+        'Hall A',
+        'Hall B',
+      ]);
+      // Some are still without a room, or use the ones there are: keep them all.
+      expect(await spots([row('1', 'Hall A'), row('2')], 2)).toHaveLength(3);
+      expect(await spots([row('1', 'Hall A'), row('2', '2')], 2)).toHaveLength(
+        3,
+      );
+    });
+
+    it('says when an order is ready, and that it was collected', async () => {
+      const p = await make({ kind: 'pickup' });
+      await bring(p, [
+        { name: 'Zed', ref: '7001', table: '1', phone: '0825550000' },
+      ]).expect(200);
+      expect(await find(p, '7001')).toMatchObject({ ready: false });
+      const ids = (await plan(p.id)).guests.map((g) => g.id);
+      const change = (body: object) =>
+        http('post', `/seating/${p.id}/guests/change`)
+          .send({ ids, ...body })
+          .expect(200);
+      await change({ ready: true });
+      const ready = await find(p, '7001');
+      expect(ready).toMatchObject({ ready: true, arrived: false });
+      expect(ready.tables[0].name).toBe('Counter 1');
+      expect(JSON.stringify(ready)).not.toMatch(/Zed|0825550000/);
+      await change({ arrived: true });
+      expect(await find(p, '7001')).toMatchObject({ arrived: true });
+    });
+  });
+
+  describe('for wedding planners', () => {
+    interface Rsvp {
+      rsvp: {
+        meals: string[];
+        people: {
+          token: string;
+          name: string;
+          coming: boolean | null;
+          most: number;
+          extra: number;
+          meal: string | null;
+          diet: boolean;
+        }[];
+      } | null;
+    }
+    const invite = async (more: object = {}) => {
+      const p = await make({
+        tables: 2,
+        replies: true,
+        meals: ['Chicken', 'Fish', 'chicken '],
+        ...more,
+      });
+      await bring(p, [
+        { name: 'Priya Patel', party: 'Patel', table: '1', extra: 2 },
+        { name: 'Ravi Patel', party: 'Patel', table: '1' },
+        { name: 'John Smith', table: '2', diet: 'Nuts', meal: 'FISH' },
+      ]).expect(200);
+      return p;
+    };
+    const answer = (p: Plan, token: string, people: object[]) =>
+      open('post', `/seat/${p.code}/reply`).send({ token, people });
+
+    it('takes the answers of a family, their meals and allergies', async () => {
+      const p = await invite();
+      const me = (await find(p, 'priya patel')) as Found & Rsvp;
+      expect(me.rsvp!.meals).toEqual(['Chicken', 'Fish']);
+      expect(me.rsvp!.people.map((x) => [x.name, x.coming, x.most])).toEqual([
+        ['Priya Patel', null, 2],
+        ['Ravi Patel', null, 0],
+      ]);
+      const [priya, ravi] = me.rsvp!.people;
+      const res = await answer(p, me.token, [
+        {
+          token: priya.token,
+          coming: true,
+          extra: 9,
+          meal: 'fish',
+          extraMeals: ['Chicken', 'Beef', 'Fish'],
+          diet: ' No  nuts ',
+        },
+        { token: ravi.token, coming: false },
+      ]).expect(200);
+      expect(res.body).toMatchObject({ people: 3, coming: true });
+      expect(JSON.stringify(res.body)).not.toContain('nuts');
+      const { guests } = (await plan(p.id)) as unknown as {
+        guests: Record<string, unknown>[];
+      };
+      const of = (name: string) => guests.find((g) => g.name === name);
+      expect(of('Priya Patel')).toMatchObject({
+        reply: 'yes',
+        extra: 2,
+        meal: 'Fish',
+        extraMeals: ['Chicken', ''],
+        diet: 'No nuts',
+      });
+      expect(of('Ravi Patel')).toMatchObject({ reply: 'no', tableId: null });
+      expect(of('John Smith')).toMatchObject({ meal: 'Fish', diet: 'Nuts' });
+      // Fewer come, and later more again, but never more than were invited.
+      const again = (extra: number) =>
+        answer(p, me.token, [{ token: priya.token, coming: true, extra }]);
+      await again(0).expect(200);
+      expect(((await again(2)).body as Rsvp).rsvp!.people[0]).toMatchObject({
+        extra: 2,
+        most: 2,
+        diet: true,
+      });
+      // Whoever said no gets no chair.
+      const seat = await http('post', `/seating/${p.id}/seat-everyone`);
+      expect(seat.body).toEqual({ seated: 0, left: 0 });
+    });
+
+    it('lets nobody answer for another family, or too late', async () => {
+      const p = await invite();
+      const me = (await find(p, 'john smith')) as Found & Rsvp;
+      const them = (await find(p, 'priya patel')) as Found & Rsvp;
+      await answer(p, me.token, [{ token: them.token, coming: false }]).expect(
+        200,
+      );
+      await answer(p, 'nobody', [{ token: them.token, coming: false }]).expect(
+        404,
+      );
+      const { guests } = await plan(p.id);
+      expect(guests.every((g) => !(g as { reply?: string }).reply)).toBe(true);
+      for (const more of [{ replyBy: '2020-01-01' }, { replies: false }]) {
+        await http('patch', `/seating/${p.id}`)
+          .send({ replyBy: null, replies: true, ...more })
+          .expect(200);
+        await answer(p, me.token, [{ token: me.token, coming: true }]).expect(
+          400,
+        );
+        expect(((await find(p, 'john smith')) as Found & Rsvp).rsvp).toBeNull();
+      }
+    });
+
+    it('keeps the table secret until the day before', async () => {
+      const day = (n: number) =>
+        new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+      const p = await invite({
+        tablesLater: true,
+        eventDate: day(10),
+        showTablemates: true,
+      });
+      const me = await find(p, 'priya patel');
+      expect(me).toMatchObject({ later: true, tablemates: [] });
+      expect(JSON.stringify(me)).not.toContain('Table 1');
+      await http('patch', `/seating/${p.id}`)
+        .send({ eventDate: day(1) })
+        .expect(200);
+      expect((await find(p, 'priya patel')).tables[0].name).toBe('Table 1');
+    });
+
+    it('gives the hosts a private link to this list and nothing else', async () => {
+      const p = await invite();
+      await bring(p, [{ name: 'Secret Note', note: 'Owes us money' }]);
+      const on = await http('post', `/seating/${p.id}/host-link`)
+        .send({ on: true })
+        .expect(200);
+      const { hostUrl } = on.body as { hostUrl: string };
+      const [address, key] = hostUrl.split('#');
+      expect(address).toMatch(new RegExp(`/host/${p.code}$`));
+      const host = (
+        method: 'get' | 'post' | 'patch' | 'delete',
+        path = '',
+        secret = key,
+      ) =>
+        request(app.getHttpServer())
+          [method](`/seat-host${path}`)
+          .set('x-host-key', secret);
+      const seen = await host('get').expect(200);
+      expect(JSON.stringify(seen.body)).not.toMatch(
+        /Owes us money|tenantId|hostToken/,
+      );
+      expect(JSON.stringify(seen.body)).not.toContain(key);
+      const made = await host('post', '/guests')
+        .send({ name: 'Aunt Zola', note: 'sneaky' })
+        .expect(201);
+      const { id } = made.body as { id: string };
+      await host('patch', `/guests/${id}`)
+        .send({ tableId: p.tables[1].id })
+        .expect(200);
+      await host('get', '/arrivals').expect(200);
+      expect((await plan(p.id)).guests.find((g) => g.id === id)).toMatchObject({
+        tableId: p.tables[1].id,
+        note: null,
+      });
+      // Another list of the same business stays closed.
+      const q = await make({ tables: 1 });
+      await host('patch', `/guests/${id}`)
+        .send({ tableId: q.tables[0].id })
+        .expect(404);
+      await host('delete', `/tables/${q.tables[0].id}`).expect(200);
+      expect((await plan(q.id)).tables).toHaveLength(1);
+      // No settings, no accounts, and no way in without the secret.
+      await host('patch').send({ title: 'Mine' }).expect(404);
+      await http('get', `/seat-host`).expect(403);
+      await host('get', '', 'x'.repeat(24)).expect(403);
+      await http('post', `/seating/${p.id}/host-link`, other.ownerToken)
+        .send({ on: true })
+        .expect(404);
+      // A new link makes the old one stop, and switching it off stops both.
+      await http('post', `/seating/${p.id}/host-link`)
+        .send({ on: true })
+        .expect(200);
+      await host('get').expect(403);
+      const off = await http('post', `/seating/${p.id}/host-link`)
+        .send({ on: false })
+        .expect(200);
+      expect((off.body as { hostUrl: null }).hostUrl).toBeNull();
+    });
+
+    it('copies an event without its answers', async () => {
+      const p = await invite({ color: '#aa3355' });
+      const me = await find(p, 'john smith');
+      await answer(p, me.token, [{ token: me.token, coming: true }]);
+      const res = await http('post', `/seating/${p.id}/copy`)
+        .send({ title: 'Next year', guests: true })
+        .expect(201);
+      const next = (await plan((res.body as Plan).id)) as unknown as {
+        code: string;
+        color: string;
+        meals: string[];
+        tables: { id: string; name: string }[];
+        guests: Record<string, unknown>[];
+      };
+      expect(next).toMatchObject({
+        color: '#aa3355',
+        meals: ['Chicken', 'Fish'],
+      });
+      expect(next.code).not.toBe(p.code);
+      expect(next.tables.map((t) => t.name)).toEqual(['Table 1', 'Table 2']);
+      const john = next.guests.find((g) => g.name === 'John Smith')!;
+      expect(john).toMatchObject({ reply: null, diet: null, meal: null });
+      expect(next.tables.find((t) => t.id === john.tableId)?.name).toBe(
+        'Table 2',
+      );
+      expect((await plan(p.id)).guests).toHaveLength(3);
+      await http('post', `/seating/${p.id}/copy`, other.ownerToken)
+        .send({ title: 'Stolen' })
+        .expect(404);
+    });
+
+    it('has the look of the event, and can leave the planner out', async () => {
+      const p = await invite({ color: '#aa3355', showBusiness: false });
+      const page = await open('get', `/seat/${p.code}`).expect(200);
+      expect(page.body).toMatchObject({
+        color: '#aa3355',
+        business: null,
+        logoUrl: null,
+        replies: true,
+      });
+      await http('patch', `/seating/${p.id}`)
+        .send({ color: 'red;}' })
+        .expect(400);
+      await http('patch', `/seating/${p.id}`)
+        .send({ coverUrl: 'https://example.com/x.png' })
+        .expect(400);
+    });
+
+    it('erases allergies and phone numbers long after the event', async () => {
+      const p = await invite({ eventDate: '2020-01-01' });
+      const q = await invite();
+      await app.get(SeatingCron).eraseDetails();
+      const diets = async (id: string) =>
+        (await prisma.seatingGuest.findMany({ where: { planId: id } })).filter(
+          (g) => g.diet,
+        ).length;
+      expect([await diets(p.id), await diets(q.id)]).toEqual([0, 1]);
+    });
+  });
 });

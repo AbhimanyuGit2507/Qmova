@@ -81,8 +81,12 @@ export const SETUP_SCHEMA = object({
         object({
           title: text,
           date: { type: ['string', 'null'] },
+          kind: oneOf(['wedding', 'conference', 'exam', 'travel']),
+          findBy: oneOf(['name', 'number', 'code']),
           tables: whole,
           seatsPerTable: whole,
+          replies: { type: 'boolean' },
+          meals: list(text),
         }),
       ),
       welcome: object({ title: text, message: text }),

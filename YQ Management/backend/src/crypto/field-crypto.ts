@@ -86,6 +86,8 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
   SsoConnection: { clientSecret: 'string' },
   // A sent prescription is as private as the saved one.
   OutboundMessage: { body: 'string' },
+  // What a guest may not eat says something about their health.
+  SeatingGuest: { diet: 'string' },
 };
 
 /** Properties of a "secrets" object that are credentials. */

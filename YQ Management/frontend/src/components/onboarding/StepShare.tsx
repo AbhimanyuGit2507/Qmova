@@ -22,6 +22,7 @@ import { fetchApi } from '@/lib/api';
 import { Button, Input, Notice, Skeleton } from '@/components/ui';
 import { getTenantUrl } from '@/lib/utils';
 import { useSampleCustomers } from '@/hooks/useSampleCustomers';
+import { finderName, finderWords } from '@yq/shared';
 import type { Provisioned } from './onboarding-state';
 
 interface Props {
@@ -54,6 +55,9 @@ export function StepShare({
   onFinish,
 }: Props) {
   const link = subdomain ? getTenantUrl(subdomain, '/booking') : '';
+  // A set-up kept from before there were kinds is a table finder.
+  const kind = made.seating?.kind ?? 'wedding';
+  const finder = finderWords(kind);
   const seatLink = subdomain && made.seating ? getTenantUrl(subdomain, `/seat/${made.seating.code}`) : '';
   const tvLink = tenantId ? `/tv/${tenantId}` : '/dashboard/display-picker';
   const { samples, canAdd, add } = useSampleCustomers();
@@ -224,10 +228,10 @@ export function StepShare({
           </div>
           <div className="flex flex-col gap-3">
             <h2 id="onb-seat" className="title-face text-[22px]">
-              Your table finder is ready
+              Your {finderName({ kind })} is ready
             </h2>
             <p className="text-[16px] leading-relaxed text-white/85">
-              Guests scan this code, type their name and see their table. Next: add your guest list, then print the banner.
+              Your {finder.people} scan this code and see their {finder.spot.toLowerCase()}. Next: add the list of {finder.people}, then print the banner.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -237,7 +241,7 @@ export function StepShare({
                 onClick={() => onFinish(`/dashboard/seating?list=${made.seating!.id}`)}
                 className="rounded-full border-0 bg-[#FFC629] text-[#090E20] hover:bg-[#FFD65C]"
               >
-                Add your guest list
+                Add your {finder.people}
               </Button>
               <Button
                 type="button"
@@ -247,7 +251,7 @@ export function StepShare({
                 nativeButton={false}
                 className="rounded-full text-white hover:bg-white/10 hover:text-white"
               >
-                <ExternalLink className="size-4" aria-hidden /> See what guests see
+                <ExternalLink className="size-4" aria-hidden /> See what {finder.people} see
               </Button>
             </div>
           </div>

@@ -91,3 +91,39 @@ export function autoSeat(
   }
   return { seated, left };
 }
+
+/** A seat number for everyone at a table who has none yet, in the order given. */
+export function numberSeats(
+  guests: {
+    id: string;
+    tableId: string | null;
+    seat: string | null;
+    extra: number;
+  }[],
+): Map<string, string> {
+  const used = new Map<string, Set<number>>();
+  for (const g of guests)
+    if (g.tableId && g.seat) {
+      const from = Number(g.seat);
+      const at = used.get(g.tableId) ?? new Set<number>();
+      if (from > 0) for (let i = 0; i <= g.extra; i++) at.add(from + i);
+      used.set(g.tableId, at);
+    }
+  const out = new Map<string, string>();
+  for (const g of guests) {
+    if (!g.tableId || g.seat) continue;
+    const at = used.get(g.tableId) ?? new Set<number>();
+    used.set(g.tableId, at);
+    // Whoever comes along sits on the next chairs.
+    let n = 1;
+    while (
+      Array.from({ length: g.extra + 1 }, (_, i) => n + i).some((x) =>
+        at.has(x),
+      )
+    )
+      n++;
+    for (let i = 0; i <= g.extra; i++) at.add(n + i);
+    out.set(g.id, String(n));
+  }
+  return out;
+}

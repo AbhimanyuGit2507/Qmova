@@ -23,13 +23,17 @@ import {
   AddTablesDto,
   ArriveDto,
   ChangeGuestsDto,
+  CopySeatingPlanDto,
   CreateSeatingPlanDto,
   FindMeDto,
+  HostLinkDto,
   ImportGuestsDto,
   PickDto,
   RemoveGuestsDto,
+  ReplyDto,
   SaveGuestDto,
   SaveTableDto,
+  SeatEveryoneDto,
   SeatingPlanDto,
 } from './dto/seating.dto';
 import { FinderService } from './finder.service';
@@ -65,6 +69,12 @@ export class FinderController {
   @HttpCode(200)
   arrive(@Param('code') code: string, @Body() body: ArriveDto) {
     return this.finder.arrive(code, body.token, body.everyone === true);
+  }
+
+  @Post(':code/reply')
+  @HttpCode(200)
+  reply(@Param('code') code: string, @Body() body: ReplyDto) {
+    return this.finder.reply(code, body);
   }
 }
 
@@ -179,8 +189,31 @@ export class SeatingController {
 
   @Post(':id/seat-everyone')
   @HttpCode(200)
-  seatEveryone(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.seating.seatEveryone(req.user, id);
+  seatEveryone(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: SeatEveryoneDto,
+  ) {
+    return this.seating.seatEveryone(req.user, id, body?.numbers === true);
+  }
+
+  @Post(':id/copy')
+  copy(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: CopySeatingPlanDto,
+  ) {
+    return this.seating.copy(req.user, id, body);
+  }
+
+  @Post(':id/host-link')
+  @HttpCode(200)
+  hostLink(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: HostLinkDto,
+  ) {
+    return this.seating.hostLink(req.user, id, body.on);
   }
 
   @Patch(':id/guests/:guestId')

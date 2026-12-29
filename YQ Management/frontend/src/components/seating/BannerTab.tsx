@@ -6,13 +6,19 @@ import { Button, Input, SectionCard, SectionCardBody, SectionCardHeader } from '
 import { buildBrandTheme } from '@/lib/brand-theme';
 import type { TabProps } from './SeatingEditor';
 import { BANNER_CSS, printBanner } from './print';
-import { eventDay } from './types';
+import { bannerWords } from './banner-words';
+import { HostLink } from './HostLink';
+import { eventDay, wordsOf } from './types';
+import { pictureUrl } from './SettingsTab';
 
-export function BannerTab({ list }: TabProps) {
+export function BannerTab({ list, send, busy, host }: TabProps) {
+  const w = wordsOf(list);
+  const text = bannerWords(list);
+  const visitors = w.ready ? 'customers' : w.people;
   const qr = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const theme = buildBrandTheme(list.color);
-  const look = { color: theme.brandSolid, onColor: theme.brandFg };
+  const look = { color: theme.brandSolid, onColor: theme.brandFg, cover: list.coverUrl && pictureUrl(list.coverUrl) };
   const svg = () => qr.current?.querySelector('svg')?.outerHTML ?? '';
   const copy = async () => {
     try {
@@ -37,6 +43,7 @@ export function BannerTab({ list }: TabProps) {
         <div className="aspect-[1/1.414]">
           {/* The same page that is printed. */}
           <div className="banner" style={{ '--c': look.color, '--on': look.onColor } as React.CSSProperties}>
+            {look.cover && <div className="cover" style={{ backgroundImage: `url('${look.cover}')` }} />}
             <div className="top">
               <p className="welcome">Welcome</p>
               <h1>{list.title}</h1>
@@ -49,14 +56,14 @@ export function BannerTab({ list }: TabProps) {
               )}
             </div>
             <div className="middle">
-              <h2>Find your seat</h2>
+              <h2>{text.heading}</h2>
               <div className="qr" ref={qr}>
-                <QRCodeSVG value={list.url} size={512} level="M" marginSize={0} title="Code for guests" />
+                <QRCodeSVG value={list.url} size={512} level="M" marginSize={0} title="Code to scan" />
               </div>
               <ol>
-                <li>Scan the code with your phone camera</li>
-                <li>Type your name</li>
-                <li>See where you and your family sit</li>
+                {text.steps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
               </ol>
             </div>
             <p className="address">{list.url.replace(/^https?:\/\//, '')}</p>
@@ -64,6 +71,7 @@ export function BannerTab({ list }: TabProps) {
         </div>
       </div>
       <div className="space-y-5">
+        {!host && w.replies && <HostLink {...{ list, send, busy }} />}
         <SectionCard>
           <SectionCardHeader title="Print the banner" description="It fits any size, from a card on each table to a stand at the door. Scan it once yourself before the day." />
           <SectionCardBody className="flex flex-wrap gap-2">
@@ -78,9 +86,9 @@ export function BannerTab({ list }: TabProps) {
           </SectionCardBody>
         </SectionCard>
         <SectionCard>
-          <SectionCardHeader title="Send the link" description="In the invitation or your WhatsApp group. The link keeps working when you move people." />
+          <SectionCardHeader title="Send the link" description={`${list.replies ? 'On the invitation' : 'In a message'} or in your WhatsApp group. It is the same page as the code, and keeps working when you change the list.`} />
           <SectionCardBody className="flex gap-2">
-            <Input readOnly aria-label="Link for guests" value={list.url} onFocus={(e) => e.currentTarget.select()} />
+            <Input readOnly aria-label={`Link for your ${visitors}`} value={list.url} onFocus={(e) => e.currentTarget.select()} />
             <Button type="button" variant="outline" onClick={() => void copy()}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
               {copied ? 'Copied' : 'Copy'}
@@ -88,7 +96,7 @@ export function BannerTab({ list }: TabProps) {
           </SectionCardBody>
         </SectionCard>
         <SectionCard>
-          <SectionCardHeader title="Use a tablet at the door" description="For guests without a phone. It clears itself after each guest, so the next one starts fresh." />
+          <SectionCardHeader title="Use a tablet at the door" description={`For ${visitors} without a phone. It clears itself after each one, so the next one starts fresh.`} />
           <SectionCardBody>
             <Button variant="outline" nativeButton={false} render={<a href={`${list.url}?tablet=1`} target="_blank" rel="noreferrer" />}>
               <TabletSmartphone className="size-4" />

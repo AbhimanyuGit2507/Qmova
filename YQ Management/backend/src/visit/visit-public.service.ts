@@ -217,7 +217,7 @@ export class VisitPublicService {
               },
               orderBy: { createdAt: 'desc' },
               take: 1,
-              select: { code: true },
+              select: { code: true, kind: true },
             },
             catalog: {
               select: {
@@ -437,6 +437,7 @@ export class VisitPublicService {
           },
         },
         seatCode: visit.service?.seatingPlans?.[0]?.code ?? null,
+        seatKind: visit.service?.seatingPlans?.[0]?.kind ?? null,
         calledTo: meta.calledTo ?? null,
         payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
         bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),

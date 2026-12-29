@@ -330,6 +330,7 @@ export async function middleware(req: NextRequest) {
     '/join',
     '/news',
     '/seat',
+    '/host',
     '/alerts',
   ];
   const isGlobalPath = globalPaths.some(

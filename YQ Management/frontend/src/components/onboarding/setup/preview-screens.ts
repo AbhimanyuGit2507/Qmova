@@ -1,4 +1,4 @@
-import type { SetupPlan, SetupQuestion, SetupStage } from '@yq/shared';
+import { finderWords, type SetupPlan, type SetupQuestion, type SetupStage } from '@yq/shared';
 
 /** What a customer sees on their phone, one screen after the other. */
 export type PreviewScreen =
@@ -14,7 +14,7 @@ export function screensOf(plan: SetupPlan, service: number): PreviewScreen[] {
     ...s.questions.filter((q) => q.ask.trim()),
   ];
   return [
-    ...(plan.seating ? [{ kind: 'seat' as const, name: 'Find your table' }] : []),
+    ...(plan.seating ? [{ kind: 'seat' as const, name: `Find your ${finderWords(plan.seating.kind).spot.toLowerCase()}` }] : []),
     { kind: 'choose', name: 'Choosing a service' },
     ...(questions.length ? [{ kind: 'questions' as const, name: 'Your questions', questions }] : []),
     ...(plan.pay === 'arrival' ? [{ kind: 'pay' as const, name: 'Paying' }] : []),

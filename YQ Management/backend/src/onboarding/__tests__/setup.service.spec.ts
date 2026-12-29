@@ -261,7 +261,7 @@ describe('SetupService', () => {
       expect(res).toEqual({
         locationId: 'l',
         serviceIds: ['s1', 's2'],
-        seating: { id: 'p', code: 'abc' },
+        seating: { id: 'p', code: 'abc', kind: 'wedding' },
         missing: [],
       });
       const [tenantId, made] = onboarding.provisionMulti.mock.calls[0] as [

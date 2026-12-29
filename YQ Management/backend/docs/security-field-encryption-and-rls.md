@@ -75,6 +75,7 @@ decrypt wrapped data keys into the ring, and call `configureFieldCrypto(provider
 | `Prescription.notes` | text |
 | `Prescription.medications` | JSON, stored as one encrypted JSON string |
 | `OutboundMessage.body` | text, cleared 30 days after sending |
+| `SeatingGuest.diet` | text, cleared 30 days after the event |
 
 Registry: `ENCRYPTED_COLUMNS` in `src/crypto/field-crypto.ts`. None of these columns is
 filtered, sorted or searched on (checked with grep). Do not add a column that is.

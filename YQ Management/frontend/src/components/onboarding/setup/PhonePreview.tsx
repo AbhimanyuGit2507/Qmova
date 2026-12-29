@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { ChevronLeft, ChevronRight, MapPin, Search, Star } from 'lucide-react';
-import type { SetupPlan, SetupQuestion, SetupStage } from '@yq/shared';
+import { finderWords, type SetupPlan, type SetupQuestion, type SetupStage } from '@yq/shared';
 import { formatMinorCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import type { PreviewScreen } from './preview-screens';
@@ -108,21 +108,28 @@ function StageScreen({ stage, currency }: { stage: SetupStage; currency: string 
 function Screen({ screen, plan, service, businessName, currency }: Omit<Props, 'screens' | 'at' | 'onAt'> & { screen: PreviewScreen }) {
   const s = plan.services[service] ?? plan.services[0];
   switch (screen.kind) {
-    case 'seat':
+    case 'seat': {
+      const words = finderWords(plan.seating?.kind);
+      const spot = words.spot.toLowerCase();
+      const find = plan.seating?.findBy === 'code' ? 'Your code' : plan.seating?.findBy === 'number' ? words.number : 'Your name';
       return (
         <>
-          <Title>{plan.seating?.title || 'Find your table'}</Title>
-          <Text>Type your name to see where you and your family sit.</Text>
+          <Title>{plan.seating?.title || `Find your ${spot}`}</Title>
+          <Text>
+            Type your {find.replace('Your ', '').toLowerCase()} to see {words.group === 'Family' ? 'where you and your family sit' : `your ${spot}`}.
+          </Text>
           <span className="flex h-11 items-center gap-2 rounded-xl border border-[#D5DCEC] bg-white px-3 text-[14px] text-[#45506E]">
-            <Search className="size-4" aria-hidden /> Your name
+            <Search className="size-4" aria-hidden /> {find}
           </span>
           <Box className="border-[#0E1733] bg-[#0E1733] text-center text-white">
-            <span className="block text-[13px] text-white/80">You sit at</span>
-            <span className="title-face block text-[32px] leading-tight text-[#FFC629]">Table 4</span>
-            <span className="block text-[13px] text-white/80">with your family</span>
+            <span className="block text-[13px] text-white/80">Your {spot}</span>
+            <span className="title-face block text-[32px] leading-tight text-[#FFC629]">{words.spot} 4</span>
+            {words.group && <span className="block text-[13px] text-white/80">with your {words.group.toLowerCase()}</span>}
           </Box>
+          {plan.seating?.replies && <Text>Before the day they also answer if they come{plan.seating.meals.length ? ', and choose a meal' : ''}.</Text>}
         </>
       );
+    }
     case 'choose':
       return (
         <>
