@@ -1276,6 +1276,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               selectedServiceIds={selectedServiceIds}
               toggleService={toggleService}
               onNext={handleNextStep1}
+              welcome={isDirectLocation ? customerExp?.portal : null}
               errorMsg={errorMsg}
               onViewTickets={() => {
                 router.push(

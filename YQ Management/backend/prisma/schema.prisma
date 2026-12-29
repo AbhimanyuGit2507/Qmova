@@ -83,6 +83,9 @@ model Tenant {
   marketingConsentEvents          MarketingConsentEvent[]
   marketingCampaigns              MarketingCampaign[]
   marketingDeliveries             MarketingDelivery[]
+  seatingPlans                    SeatingPlan[]
+  seatingTables                   SeatingTable[]
+  seatingGuests                   SeatingGuest[]
   staffMembers                    Staff[]
   subscriptions                   Subscription?
   paymentAccount                  TenantPaymentAccount?
@@ -884,6 +887,7 @@ model Location {
   staff               Staff[]
   visits              Visit[]
   googleCalendarWatch GoogleCalendarWatch?
+  seatingPlans        SeatingPlan[]
 
   @@index([tenantId])
   @@index([tenantId, slug])
@@ -992,6 +996,7 @@ model Service {
   queues                     Queue[]         @relation("QueueToService")
   resources                  Resource[]      @relation("ResourceToService")
   staff                      Staff[]         @relation("StaffToService")
+  seatingPlans               SeatingPlan[]
 
   @@index([tenantId])
   @@index([tenantId, slug])
@@ -2696,5 +2701,86 @@ model ReminderDispatch {
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([entityId, reminderType, scheduledFor])
+  @@index([tenantId])
+}
+
+/// Who sits where at one event. Guests scan the code, type their name and see
+/// their table.
+model SeatingPlan {
+  id             String         @id @default(uuid())
+  tenantId       String
+  locationId     String?
+  /// Guests of this service get a link to their table on their ticket.
+  serviceId      String?
+  /// The part of the web address on the banner.
+  code           String         @unique
+  title          String
+  /// Shown under the title, such as the hall.
+  subtitle       String?
+  eventDate      DateTime?      @db.Date
+  welcome        String?
+  /// What a table is called here: Table, Row, Bus.
+  tableWord      String         @default("Table")
+  /// Also show who else sits at the table.
+  showTablemates Boolean        @default(false)
+  /// Guests can say "We are here".
+  checkIn        Boolean        @default(true)
+  open           Boolean        @default(true)
+  /// A picture of the room.
+  mapUrl         String?
+  createdAt      DateTime       @default(now())
+  /// Changes with every change to the guests or tables, but not with an arrival.
+  updatedAt      DateTime       @default(now())
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  location       Location?      @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  service        Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  tables         SeatingTable[]
+  guests         SeatingGuest[]
+
+  @@index([tenantId])
+  @@index([locationId])
+  @@index([serviceId])
+}
+
+model SeatingTable {
+  id        String         @id @default(uuid())
+  tenantId  String
+  planId    String
+  name      String
+  seats     Int            @default(10)
+  /// Where to find it: "Left of the stage".
+  place     String?
+  sortOrder Int            @default(0)
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan      SeatingPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  guests    SeatingGuest[]
+
+  @@unique([planId, name])
+  @@index([tenantId])
+}
+
+model SeatingGuest {
+  id        String        @id @default(uuid())
+  tenantId  String
+  planId    String
+  tableId   String?
+  /// What a guest's own phone holds, instead of the id.
+  token     String        @unique
+  name      String
+  /// Guests with the same words here came together, at one table or at several.
+  party     String?
+  seat      String?
+  /// People who come along without a name on the list.
+  extra     Int           @default(0)
+  /// For the team only, never shown to guests.
+  note      String?
+  arrivedAt DateTime?
+  createdAt DateTime      @default(now())
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan      SeatingPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  table     SeatingTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+
+  @@index([planId])
+  @@index([tableId])
   @@index([tenantId])
 }

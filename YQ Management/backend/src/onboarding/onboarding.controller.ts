@@ -2,13 +2,15 @@ import {
   Controller,
   Delete,
   Get,
-  Logger,
   Post,
   Body,
   Req,
   UseGuards,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { ApplySetupDto, ProposeSetupDto } from './dto/setup.dto';
+import { SetupService } from './setup/setup.service';
 import { OnboardingService } from './onboarding.service';
 import { Role } from '@prisma/client';
 import { SampleDataService } from './sample-data.service';
@@ -16,16 +18,13 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ServiceFlowService } from '../service-flow/service-flow.service';
 
 @Controller('onboarding')
 export class OnboardingController {
-  private readonly logger = new Logger(OnboardingController.name);
-
   constructor(
     private readonly onboardingService: OnboardingService,
-    private readonly flowService: ServiceFlowService,
     private readonly sampleData: SampleDataService,
+    private readonly setup: SetupService,
   ) {}
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -74,35 +73,20 @@ export class OnboardingController {
     );
   }
 
-  /**
-   * Provisions all locations, services, and queues atomically.
-   * POST /onboarding/provision-multi
-   */
+  /** A set-up from the owner's words, or a change to the one they are looking at. */
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
-  @Post('provision-multi')
-  async provisionMulti(@Req() req: any, @Body() body: any) {
-    const result = await this.onboardingService.provisionMulti(
-      req.user.tenantId,
-      body,
-    );
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  @Post('setup/propose')
+  proposeSetup(@Req() req: AuthenticatedRequest, @Body() dto: ProposeSetupDto) {
+    return this.setup.propose(req.user.tenantId, dto);
+  }
 
-    for (const { serviceId, templateKey, stages } of result.locations.flatMap(
-      (l) => l.staged,
-    )) {
-      try {
-        await this.flowService.applyIndustryTemplate(
-          req.user.tenantId,
-          serviceId,
-          templateKey,
-          stages,
-        );
-      } catch (error) {
-        // The business can still open: this service just starts as one stop.
-        this.logger.error(`No stages added to service ${serviceId}`, error);
-      }
-    }
-
-    return result;
+  /** Creates what the owner confirmed. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Post('setup/apply')
+  applySetup(@Req() req: AuthenticatedRequest, @Body() dto: ApplySetupDto) {
+    return this.setup.apply(req.user, dto);
   }
 }

@@ -9,6 +9,7 @@ import { getBackendUrl } from '../../../lib/api';
 import {
   XCircle,
   Loader2,
+  Armchair,
   MapPin,
   CreditCard,
   FileText,
@@ -44,6 +45,7 @@ import { trackPortalEvent } from '../../../lib/portal-telemetry';
 import { downloadInvoicePdf } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
+import { SEAT_NAME_KEY } from '@/lib/guest-list';
 import { Button, Dialog, DialogBody, DialogHeader, DialogTitle, Notice } from '@/components/ui';
 import { takesOnlinePayments } from '@yq/shared';
 import { stageProgress } from '../../../lib/stage-progress';
@@ -827,6 +829,24 @@ export default function CustomerLiveStatus() {
               </div>
             )}
           </div>
+
+          {!isDone && data.token?.seatCode && (
+            <a
+              href={`/seat/${data.token.seatCode}`}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem(SEAT_NAME_KEY, data.token?.customerName ?? '');
+                } catch {
+                  // They type their name on the next page.
+                }
+              }}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-bold"
+              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+            >
+              <Armchair className="size-5" aria-hidden />
+              {tr('Find my seat')}
+            </a>
+          )}
 
           {/* What the customer needs for this stage: where, what to do, a form, a menu or a payment */}
           {activeStep && !isDone && (isPaymentRequired || !data.token?.payAtDesk) && (

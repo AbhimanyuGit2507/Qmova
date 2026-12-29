@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { CalendarCheck2, MapPin, QrCode, Repeat } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { Week } from '@yq/shared';
 import { Field, Input, Notice } from '@/components/ui';
 import { StepFooter } from './OnboardingStepper';
 import { HoursQuestion } from './HoursQuestion';
-import type { CheckInStyle, LocationForm } from './onboarding-state';
+import type { LocationForm } from './onboarding-state';
 
 interface Props {
   value: LocationForm;
@@ -12,44 +12,28 @@ interface Props {
   hours: Week;
   businessName: string;
   branchCount: number;
+  onBranchCount: (count: number) => void;
   locked: boolean;
   onBack: () => void;
   onSubmit: () => void;
 }
 
-const STYLES: Array<{
-  id: CheckInStyle;
-  title: string;
-  desc: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  {
-    id: 'both',
-    title: 'Walk-ins and bookings',
-    desc: 'People take a ticket at the door, or book a time online.',
-    icon: Repeat,
-  },
-  {
-    id: 'online',
-    title: 'Bookings only',
-    desc: 'Customers choose a day and time before they come.',
-    icon: CalendarCheck2,
-  },
-  {
-    id: 'walkin',
-    title: 'Walk-ins only',
-    desc: 'People take a ticket when they arrive.',
-    icon: QrCode,
-  },
+const PLACES = [
+  { value: 1, label: 'Just this one' },
+  { value: 2, label: '2 or 3' },
+  { value: 4, label: '4 or 5' },
+  { value: 6, label: '6 or more' },
 ];
+const placesOf = (n: number) => (n <= 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 4 : 6);
 
-/** Step 2: first branch details, and check-in style. */
+/** Step 3: the first place, its hours, and how many there are. */
 export function StepLocation({
   value,
   onChange,
   hours,
   businessName,
   branchCount,
+  onBranchCount,
   locked,
   onBack,
   onSubmit,
@@ -66,18 +50,9 @@ export function StepLocation({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
-      <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
-          Step 2 of 5
-        </p>
-        <h1
-          className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
-        >
-          Where do customers come?
-        </h1>
-        <p className="text-[14.5px] text-[#45506E]">
-          Your shop, office or venue. You can add more places later.
-        </p>
+      <header className="flex flex-col gap-3">
+        <h1 className="title-face text-[30px] leading-[1.1] text-[#0E1733] sm:text-[38px]">Where do customers come?</h1>
+        <p className="text-[17px] leading-relaxed text-[#45506E]">Your shop, office or venue. You can add more places later.</p>
       </header>
 
       {locked && (
@@ -92,7 +67,7 @@ export function StepLocation({
             value={value.name}
             onChange={(e) => onChange({ name: e.target.value })}
             disabled={locked}
-            placeholder={businessName ? `${businessName} — Main` : 'Sandton Clinic — Main'}
+            placeholder={businessName ? `${businessName}, main branch` : 'Sandton Clinic, main branch'}
           />
         </Field>
 
@@ -115,46 +90,20 @@ export function StepLocation({
 
       <HoursQuestion value={hours} onChange={(next) => onChange({ hours: next })} disabled={locked} />
 
-      {/* Check-in style */}
-      <section className="flex flex-col gap-3" aria-labelledby="onb-checkin-style">
-        <div>
-          <h2 id="onb-checkin-style" className="text-[15px] font-semibold text-[#0E1733]">
-            How do customers visit you?
-          </h2>
-          <p className="text-[13px] text-[#45506E]">You can switch this per service later.</p>
+      <fieldset className="flex flex-col gap-3" disabled={locked}>
+        <legend className="mb-3 text-[17px] font-semibold text-[#0E1733]">How many places do you have?</legend>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {PLACES.map(({ value: n, label }) => (
+            <label
+              key={n}
+              className="flex min-h-13 cursor-pointer items-center justify-center rounded-xl border border-[#D5DCEC] bg-white px-3 text-center text-[16px] font-medium text-[#0E1733] transition-colors hover:border-[#0E1733] has-checked:border-[#0E1733] has-checked:bg-[#FFF7DC] has-focus-visible:ring-3 has-focus-visible:ring-[#FFC629]"
+            >
+              <input type="radio" name="onb-places" className="sr-only" checked={placesOf(branchCount) === n} onChange={() => onBranchCount(n)} />
+              {label}
+            </label>
+          ))}
         </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {STYLES.map((s) => {
-            const active = value.checkInStyle === s.id;
-            const Icon = s.icon;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                disabled={locked}
-                onClick={() => onChange({ checkInStyle: s.id })}
-                className={`flex cursor-pointer flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all ${
-                  active
-                    ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
-                    : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
-                } disabled:opacity-60`}
-              >
-                <span
-                  className={`flex size-8 items-center justify-center rounded-lg ${
-                    active ? 'bg-[#090E20] text-[#FFC629]' : 'bg-[#F6F8FC] text-[#45506E]'
-                  }`}
-                >
-                  <Icon className="size-4" aria-hidden />
-                </span>
-                <div>
-                  <p className="text-[13.5px] font-semibold text-[#0E1733]">{s.title}</p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-[#45506E]">{s.desc}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      </fieldset>
 
       {branchCount > 1 && !locked && (
         <Notice tone="info">

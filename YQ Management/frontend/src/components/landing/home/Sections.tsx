@@ -361,7 +361,7 @@ export function Integrations() {
 const STEPS = [
   {
     title: "Tell Qmova what you do",
-    body: "Pick your industry or describe your business in a sentence. Your services, forms and messages are drafted for you to edit.",
+    body: "Say how a visit works at your business. Copilot sets up your services, the steps and what customers read on their phone, and you check it first.",
   },
   {
     title: "Share your link, print your QR",

@@ -98,7 +98,8 @@ encrypt-at-write at an enumerated list of sites is easier to verify. The sites:
   `whatsapp-gateway.service.ts` (send, health, test message) and `whatsapp-meta.service.ts`
   (every `Bearer` header).
 - `Tenant.aiConfig`: written in `tenant.service.ts` (`updateTenant`) and
-  `copilot.service.ts` (`updateTenantQuota`); read (decrypted) in `ai-setup.service.ts`.
+  `copilot.service.ts` (`updateTenantQuota`); read (decrypted) in
+  `ai-quota.ts`.
   `whatsapp.service.ts` and the copilot usage list read only non-secret properties.
 - `PaymentProvider.privateKey`: written in `billing-config.service.ts` (seed); read in
   `ozow.provider.ts` (checkout and notification verification).

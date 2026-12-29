@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, ShieldCheck } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { formatMinorCurrency } from '@/lib/currency';
 import { Notice, Skeleton } from '@/components/ui';
@@ -29,7 +29,8 @@ interface Props {
   created: boolean;
   saving: boolean;
   saveError?: string;
-  onBack: () => void;
+  /** Left out once the workspace exists: what comes before is settled. */
+  onBack?: () => void;
   onSubmit: () => void;
 }
 
@@ -92,16 +93,9 @@ export function StepPlan({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
-      <header className="flex flex-col gap-1.5">
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
-          Step 4 of 5
-        </p>
-        <h1
-          className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
-        >
-          Try everything free for 14 days
-        </h1>
-        <p className="text-[14.5px] text-[#45506E]">
+      <header className="flex flex-col gap-3">
+        <h1 className="title-face text-[30px] leading-[1.1] text-[#0E1733] sm:text-[38px]">Try everything free for 14 days</h1>
+        <p className="text-[17px] leading-relaxed text-[#45506E]">
           No card needed. You choose a plan when the trial ends, or earlier if you like.
         </p>
       </header>
@@ -112,22 +106,19 @@ export function StepPlan({
         onClick={() => onSelectPlanKey(null)}
         className={`flex cursor-pointer items-start justify-between gap-4 rounded-2xl border p-5 text-left transition-all ${
           selectedPlanKey === null
-            ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+            ? 'border-[#090E20] bg-[#FFF7DC] ring-2 ring-[#FFC629]'
             : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
         }`}
       >
         <div className="flex flex-col gap-1">
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#090E20] px-2.5 py-0.5 text-[11px] font-semibold text-[#FFC629]">
-            <Sparkles className="size-3" aria-hidden /> 14 days free
-          </span>
-          <p className="mt-1 text-[17px] font-bold text-[#0E1733]">Start with the free trial</p>
-          <p className="text-[13.5px] text-[#45506E]">
+          <p className="title-face text-[20px] text-[#0E1733]">Start with the free trial</p>
+          <p className="text-[15.5px] leading-relaxed text-[#45506E]">
             Try the Service Desk, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
           </p>
         </div>
         <div className="text-right shrink-0">
           <p className="text-xl font-bold text-[#0E1733]">Free</p>
-          <p className="text-[11.5px] text-[#5F6B8C]">No card today</p>
+          <p className="text-[14px] text-[#5F6B8C]">No card today</p>
         </div>
       </button>
 
@@ -139,8 +130,8 @@ export function StepPlan({
         </div>
       ) : plans.filter((p) => !p.isTrial).length > 0 ? (
         <div className="flex flex-col gap-2.5">
-          <p className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[#5F6B8C]">
-            Already know which plan you want? (optional)
+          <p className="text-[17px] font-semibold text-[#0E1733]">
+            Already know which plan you want? You can pick it now.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {plans
@@ -165,13 +156,13 @@ export function StepPlan({
                     onClick={() => onSelectPlanKey(active ? null : key)}
                     className={`flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all ${
                       active
-                        ? 'border-[#090E20] bg-[#FFFCF0] ring-1 ring-[#FFC629]'
+                        ? 'border-[#090E20] bg-[#FFF7DC] ring-2 ring-[#FFC629]'
                         : 'border-[#D5DCEC] bg-white hover:border-[#0E1733]/35'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[15px] font-bold text-[#0E1733]">{entry.plan.name}</span>
+                        <span className="text-[17px] font-bold text-[#0E1733]">{entry.plan.name}</span>
                         {entry.fits ? (
                           isRec && (
                             <span className="rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
@@ -179,18 +170,18 @@ export function StepPlan({
                             </span>
                           )
                         ) : (
-                          <span className="rounded-full bg-[#F6F8FC] px-2 py-0.5 text-[10.5px] font-medium text-[#5F6B8C]">
+                          <span className="rounded-full bg-[#F6F8FC] px-2 py-0.5 text-[13px] font-medium text-[#5F6B8C]">
                             {maxLocs ? `Up to ${maxLocs} branch${maxLocs === 1 ? '' : 'es'}` : 'Too small'}
                           </span>
                         )}
                       </div>
                       <p className="mt-1 text-lg font-bold text-[#0E1733]">
                         {formatPlanPrice(entry.plan.price, entry.plan.currency)}
-                        <span className="text-xs font-normal text-[#5F6B8C]"> / month</span>
+                        <span className="text-[14px] font-normal text-[#5F6B8C]"> / month</span>
                       </p>
-                      {room.length > 0 && <p className="mt-1 text-[13px] text-[#45506E]">{room.join(', ')}</p>}
+                      {room.length > 0 && <p className="mt-1 text-[15px] text-[#45506E]">{room.join(', ')}</p>}
                       {features.length > 0 && (
-                        <ul className="mt-2.5 space-y-1 text-xs text-[#45506E]">
+                        <ul className="mt-2.5 space-y-1 text-[14.5px] text-[#45506E]">
                           {features.map((f) => (
                             <li key={f} className="flex items-start gap-1.5">
                               <Check className="mt-0.5 size-3 shrink-0 text-[#14245C]" aria-hidden />
@@ -201,7 +192,7 @@ export function StepPlan({
                       )}
                     </div>
                     {active && (
-                      <span className="text-[11.5px] font-semibold text-[#14245C]">
+                      <span className="text-[14px] font-semibold text-[#14245C]">
                         We keep this ready for when your trial ends
                       </span>
                     )}
@@ -212,7 +203,7 @@ export function StepPlan({
         </div>
       ) : null}
 
-      <p className="flex items-center gap-2 text-[12.5px] text-[#5F6B8C]">
+      <p className="flex items-center gap-2 text-[14.5px] text-[#5F6B8C]">
         <ShieldCheck className="size-4 shrink-0 text-[#14245C]" aria-hidden />
         Nothing is charged today. You can change your mind later under Settings, Your Qmova plan.
       </p>

@@ -46,6 +46,12 @@ const events: IndustryPack = {
         points: ["Allowances grow with the size of the party", "The time of the first collection is shown", "Give out some now and the rest later"],
       },
       {
+        title: "Guests find their own table",
+        body: "Put one code on a banner at the door. Guests scan it, type their name and see the table for them and their whole family.",
+        picture: "seat",
+        points: ["Paste your guest list from Excel or WhatsApp", "Families are seated together for you", "Move people until the last minute, the banner stays the same"],
+      },
+      {
         title: "Doors that move",
         body: "Any phone with a camera can be a gate. Add a second gate at 18:15 by opening the scanner on one more phone.",
         picture: "scanner",
@@ -68,7 +74,7 @@ const events: IndustryPack = {
     items: [
       { name: "Gala or awards dinner", note: "Tables, dinner and a gift on the way out.", steps: ["Entry", "Dinner", "Drinks", "Gift bag"] },
       { name: "Conference", note: "Badge in the morning, lunch at noon.", steps: ["Registration", "Badge", "Lunch", "Certificate"] },
-      { name: "Wedding", note: "A guest list that knows who is bringing whom.", steps: ["Arrive", "Seated", "Dinner"] },
+      { name: "Wedding", note: "Guests type their name and see where their family sits.", steps: ["Scan the banner", "Find the table", "Dinner"] },
       { name: "Staff day", note: "One meal and two drinks each, without paper vouchers.", steps: ["Check in", "Meal", "Drinks", "Shirt"] },
       { name: "Graduation or school event", note: "Gown out, gown back.", steps: ["Register", "Gown", "Seated", "Return gown"] },
     ],
@@ -95,7 +101,7 @@ const events: IndustryPack = {
     { title: "Several venues", body: "Separate lists and staff for each one.", plan: "Plus" },
   ],
   limits: [
-    "It has no drag-and-drop seating chart.",
+    "Tables are a list with names and seats, not a floor plan you draw. You can add a picture of the room.",
     "Scanning needs a connection. Test mobile signal at the venue first.",
     "It is not a ticket marketplace. You bring the audience.",
   ],

@@ -1,3 +1,4 @@
+import { countAiUse, quotaIsUsedUp } from './ai-quota';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
@@ -1200,47 +1201,10 @@ export class CopilotService {
   }> {
     const startTime = Date.now();
 
-    // 0. Enforce monthly AI quota before hitting external LLMs
-    const nowQuota = new Date();
-    const quotaPeriodStart = new Date(
-      Date.UTC(nowQuota.getUTCFullYear(), nowQuota.getUTCMonth(), 1),
-    );
-    const quotaPeriodEnd = new Date(
-      Date.UTC(
-        nowQuota.getUTCFullYear(),
-        nowQuota.getUTCMonth() + 1,
-        0,
-        23,
-        59,
-        59,
-        999,
-      ),
-    );
-    const [tenantMeta, usageRow] = await Promise.all([
-      this.prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { aiConfig: true },
-      }),
-      this.prisma.tenantUsage.findUnique({
-        where: {
-          tenantId_periodStart_periodEnd: {
-            tenantId,
-            periodStart: quotaPeriodStart,
-            periodEnd: quotaPeriodEnd,
-          },
-        },
-        select: { tokensUsed: true, aiRequests: true },
-      }),
-    ]);
-    const aiCfg = (tenantMeta?.aiConfig as Record<string, any>) || {};
-    const tokenQuota = Number(aiCfg.monthlyTokenQuota ?? 250000);
-    const requestQuota = Number(aiCfg.monthlyRequestQuota ?? 500);
-    if (
-      usageRow &&
-      (usageRow.aiRequests >= requestQuota || usageRow.tokensUsed >= tokenQuota)
-    ) {
+    // 0. Enforce the monthly quota before asking a model
+    if (await quotaIsUsedUp(this.prisma, tenantId)) {
       const msg =
-        'Your workspace has reached its monthly AI Copilot quota. Ask your administrator to raise the limit.';
+        'Your workspace has reached its monthly Copilot limit. Ask your administrator to raise the limit.';
       onEvent?.({ type: 'delta', text: msg });
       return {
         threadId: dto.threadId || '',
@@ -1693,29 +1657,13 @@ ${scopeRules}
     });
 
     // Count it for the month. A question that got no answer costs nothing.
-    const totalTokens = inputTokens + outputTokens;
-
     try {
-      await this.prisma.tenantUsage.upsert({
-        where: {
-          tenantId_periodStart_periodEnd: {
-            tenantId,
-            periodStart: quotaPeriodStart,
-            periodEnd: quotaPeriodEnd,
-          },
-        },
-        create: {
-          tenantId,
-          periodStart: quotaPeriodStart,
-          periodEnd: quotaPeriodEnd,
-          tokensUsed: totalTokens,
-          aiRequests: failed ? 0 : 1,
-        },
-        update: {
-          tokensUsed: { increment: totalTokens },
-          aiRequests: { increment: failed ? 0 : 1 },
-        },
-      });
+      await countAiUse(
+        this.prisma,
+        tenantId,
+        inputTokens + outputTokens,
+        !failed,
+      );
     } catch (usageErr: any) {
       this.logger.warn(`Could not update TenantUsage: ${usageErr.message}`);
     }
