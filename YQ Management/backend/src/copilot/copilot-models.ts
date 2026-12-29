@@ -20,6 +20,14 @@ export function backupModels(apiKey: string, first: string): ChatModel[] {
   }));
 }
 
+/** Google's models behind the same kind of address. */
+export const geminiModel = (apiKey: string, model: string): ChatModel => ({
+  endpoint:
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  apiKey,
+  model,
+});
+
 export class NoModelAnswered extends Error {
   constructor(
     /** Over the limit, so trying again later helps. */
@@ -36,7 +44,8 @@ export class NoModelAnswered extends Error {
  */
 export async function askModels(
   models: ChatModel[],
-  body: object,
+  /** What is asked, or how to ask each model when they need it differently. */
+  body: object | ((model: ChatModel) => object),
   opts: {
     onWait?: () => void;
     sleep?: (ms: number) => Promise<unknown>;
@@ -57,7 +66,10 @@ export async function askModels(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${model.apiKey}`,
         },
-        body: JSON.stringify({ ...body, model: model.model }),
+        body: JSON.stringify({
+          ...(typeof body === 'function' ? body(model) : body),
+          model: model.model,
+        }),
       });
       if (res.ok && res.body) return res;
       reasons.push(`${model.model} HTTP ${res.status}`);

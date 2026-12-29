@@ -1,5 +1,11 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
-import { readWeek, resolveCanonicalIndustry, suggestedWeek } from '@yq/shared';
+import {
+  readWeek,
+  resolveCanonicalIndustry,
+  type SetupQuestion,
+  suggestedWeek,
+} from '@yq/shared';
+import { fieldsOf } from './setup/plan-steps';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   BUSINESS_CATALOG,
@@ -17,6 +23,12 @@ export interface OnboardingServiceItem {
   /** In cents. Nothing when there is no set price. */
   basePrice?: number | null;
   priceCurrency?: string;
+  /** Left out: what is usual for this kind of business. */
+  asksPartySize?: boolean;
+  /** How many customers can have the same time. */
+  concurrentSlots?: number;
+  /** Asked while booking. */
+  questions?: SetupQuestion[];
 }
 
 export interface OnboardingLocationPayload {
@@ -279,10 +291,13 @@ export class OnboardingService {
               ...(svc.priceCurrency
                 ? { priceCurrency: svc.priceCurrency }
                 : {}),
-              asksPartySize: startsWithPartySize(
-                locPayload.businessType,
-                svc.name,
-              ),
+              asksPartySize:
+                svc.asksPartySize ??
+                startsWithPartySize(locPayload.businessType, svc.name),
+              concurrentSlots: svc.concurrentSlots ?? 1,
+              ...(svc.questions?.length
+                ? { formConfig: fieldsOf(svc.questions) }
+                : {}),
               communicationConfig: { walkInEnabled: svc.walkIn ?? true },
             },
           });

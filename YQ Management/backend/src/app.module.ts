@@ -70,7 +70,6 @@ import { VisitStepModule } from './visit-step/visit-step.module';
 import { TenantPaymentsModule } from './tenant-payments/tenant-payments.module';
 import { PaystackWebhookModule } from './paystack-webhook/paystack-webhook.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
-import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { CopilotModule } from './copilot/copilot.module';
 import { BranchAccessInterceptor } from './membership/branch-access.interceptor';
 import { MembershipModule } from './membership/membership.module';
@@ -190,7 +189,6 @@ import { TeamAlertsModule } from './team-alerts/team-alerts.module';
     CustomerModule,
     TasksModule,
     SystemLogModule,
-    AiSetupModule,
     PoliciesModule,
     GoogleModule,
     EmailNewsModule,

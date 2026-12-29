@@ -1153,6 +1153,24 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   line-height: 1.1;
 }
 
+/* First-run set-up: roomy fields, and 16px text so phones never zoom in. */
+.onb :is(input:not([type='checkbox'], [type='radio'], [role='switch']), select) {
+  height: 3rem;
+  border-radius: 0.75rem;
+  font-size: 1rem;
+}
+.onb textarea {
+  border-radius: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.onb label {
+  font-size: 0.9375rem;
+}
+.onb input:is([type='checkbox'], [type='radio']) {
+  accent-color: #0E1733;
+}
+
 .qmova-landing .qh-h2 {
   font-size: clamp(30px, 3.6vw, 50px);
 }

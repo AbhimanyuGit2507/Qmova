@@ -6,6 +6,8 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { ServiceFlowModule } from '../service-flow/service-flow.module';
 import { ServiceModule } from '../service/service.module';
 import { QueueModule } from '../queue/queue.module';
+import { SeatingModule } from '../seating/seating.module';
+import { SetupService } from './setup/setup.service';
 import { LocationModule } from '../location/location.module';
 
 @Module({
@@ -15,9 +17,10 @@ import { LocationModule } from '../location/location.module';
     ServiceModule,
     QueueModule,
     LocationModule,
+    SeatingModule,
   ],
   controllers: [OnboardingController],
-  providers: [OnboardingService, SampleDataService],
+  providers: [OnboardingService, SetupService, SampleDataService],
   exports: [OnboardingService],
 })
 export class OnboardingModule {}

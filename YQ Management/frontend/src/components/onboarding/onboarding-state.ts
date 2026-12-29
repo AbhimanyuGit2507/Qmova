@@ -1,26 +1,14 @@
-import { mapCountryToRegionalCurrency, resolveCanonicalIndustry, suggestedWeek, type Week } from '@yq/shared';
-import { emptyBasics, type OfferingBasics } from '@/components/offering/offering-model';
-import type { ExtraOffering } from './extra-offerings';
+import { mapCountryToRegionalCurrency, readSetupPlan, resolveCanonicalIndustry, suggestedWeek, type SetupPlan, type Week } from '@yq/shared';
 
 /**
- * First-run onboarding state (v4 — 5 focused steps):
- * 1. Your business (owner name, business name, industry, exact sub-type, branch count)
- * 2. First branch (branch name, address, timezone, check-in style)
- * 3. First service (name, duration, price, walk-in/online, optional extras)
- * 4. Plan fit (live check-plan-fit comparison; creates workspace on 14-day trial)
- * 5. Invite team & go live (booking link, QR, email/link team invites, AI stages, launch kit)
+ * First-run set-up, five steps:
+ * 1. The business: who, what it is called, phone, time zone
+ * 2. Services: described to Copilot or picked ready-made, then checked and changed
+ * 3. The place: name, address, opening hours, how many places there are
+ * 4. The plan: 14-day trial; the workspace is created here
+ * 5. Launch: booking link, table finder, team, first screens
  */
-
-export type OnboardingPhase =
-  | 'welcome'
-  | 'business'
-  | 'location'
-  | 'offering'
-  | 'plan'
-  | 'share'
-  | 'invite-confirm';
-
-export type CheckInStyle = 'both' | 'online' | 'walkin';
+export type OnboardingPhase = 'welcome' | 'business' | 'setup' | 'location' | 'plan' | 'share' | 'invite-confirm';
 
 export interface BusinessForm {
   fullName: string;
@@ -29,9 +17,8 @@ export interface BusinessForm {
   countryIso: string;
   countryCode: string;
   timezone: string;
+  /** Industry of the page they signed up from. */
   industryKey: string;
-  subTypeKey: string;
-  customSubType: string;
   branchCount: number;
 }
 
@@ -39,36 +26,52 @@ export interface LocationForm {
   name: string;
   address: string;
   timezone: string;
-  checkInStyle: CheckInStyle;
-  /** Null until changed: then what is usual for this kind of business. */
+  /** Null until changed: then what they told Copilot, or what is usual. */
   hours: Week | null;
 }
 
 export interface Provisioned {
-  locationId?: string;
+  locationId?: string | null;
   serviceId: string;
+  /** The guest list made for an event. */
+  seating?: { id: string; code: string } | null;
+  /** Parts that could not be made. */
+  missing?: string[];
+}
+
+/** The set-up they are looking at and the talk with Copilot around it. */
+export interface SetupDraft {
+  /** What they wrote in the box at the start. */
+  words: string;
+  /** Everything asked so far, oldest first. */
+  said: string[];
+  plan: SetupPlan | null;
+  reply: string;
+  question: string;
+  ideas: string[];
+  changes: string[];
+  /** The plan before Copilot's last change. */
+  before: SetupPlan | null;
 }
 
 export interface OnboardingSaved {
   phase: OnboardingPhase;
   business: BusinessForm;
   location: LocationForm;
-  offering: OfferingBasics;
-  extras: ExtraOffering[];
+  setup: SetupDraft;
   selectedPlanKey: string | null;
   provisioned: Provisioned | null;
-  aiDismissed: boolean;
 }
 
-const KEY = 'onboarding_v4';
-const LEGACY_KEYS = ['onboarding_v3', 'onboarding_step_v2', 'onboarding_form_v2'];
+const KEY = 'onboarding_v5';
+const LEGACY_KEYS = ['onboarding_v4', 'onboarding_v3', 'onboarding_step_v2', 'onboarding_form_v2'];
 
-export const STEP_LABELS = ['Business', 'Location', 'Service', 'Plan', 'Launch'] as const;
+export const STEP_LABELS = ['Business', 'Services', 'Place', 'Plan', 'Launch'] as const;
 
 export function phaseToStep(phase: OnboardingPhase): 1 | 2 | 3 | 4 | 5 | 0 {
   if (phase === 'business') return 1;
-  if (phase === 'location') return 2;
-  if (phase === 'offering') return 3;
+  if (phase === 'setup') return 2;
+  if (phase === 'location') return 3;
   if (phase === 'plan') return 4;
   if (phase === 'share') return 5;
   return 0;
@@ -91,8 +94,6 @@ export function defaultBusiness(): BusinessForm {
     countryCode: '+27',
     timezone: detectTimezone(),
     industryKey: '',
-    subTypeKey: '',
-    customSubType: '',
     branchCount: 1,
   };
 }
@@ -102,14 +103,25 @@ export function defaultLocation(timezone = detectTimezone()): LocationForm {
     name: '',
     address: '',
     timezone,
-    checkInStyle: 'both',
     hours: null,
   };
 }
 
-export const hoursFor = (location: LocationForm, business: BusinessForm): Week =>
+export const hoursFor = (location: LocationForm, setup: SetupDraft, business: BusinessForm): Week =>
   location.hours ??
-  suggestedWeek(resolveCanonicalIndustry(`${business.subTypeKey === 'other' ? '' : business.subTypeKey} ${business.customSubType}`.trim() || business.industryKey).id);
+  setup.plan?.hours ??
+  suggestedWeek(resolveCanonicalIndustry(setup.plan?.businessType || business.industryKey).id);
+
+export const emptySetup = (): SetupDraft => ({
+  words: '',
+  said: [],
+  plan: null,
+  reply: '',
+  question: '',
+  ideas: [],
+  changes: [],
+  before: null,
+});
 
 export function defaultSaved(): OnboardingSaved {
   const tz = detectTimezone();
@@ -117,11 +129,9 @@ export function defaultSaved(): OnboardingSaved {
     phase: 'welcome',
     business: { ...defaultBusiness(), timezone: tz },
     location: defaultLocation(tz),
-    offering: emptyBasics(),
-    extras: [],
+    setup: emptySetup(),
     selectedPlanKey: null,
     provisioned: null,
-    aiDismissed: false,
   };
 }
 
@@ -135,24 +145,25 @@ export function loadSaved(): OnboardingSaved {
     const validPhases: OnboardingPhase[] = [
       'welcome',
       'business',
+      'setup',
       'location',
-      'offering',
       'plan',
       'share',
       'invite-confirm',
     ];
-    const phase = validPhases.includes(parsed.phase as OnboardingPhase)
-      ? (parsed.phase as OnboardingPhase)
-      : 'welcome';
+    const provisioned = parsed.provisioned?.serviceId ? parsed.provisioned : null;
+    const setup = { ...fallback.setup, ...(parsed.setup || {}) };
+    setup.plan = setup.plan && readSetupPlan(setup.plan) ? setup.plan : null;
+    const known = validPhases.includes(parsed.phase as OnboardingPhase) ? (parsed.phase as OnboardingPhase) : 'welcome';
+    // The place and the plan come after the services.
+    const phase = !setup.plan && !provisioned && (known === 'location' || known === 'plan') ? 'setup' : known;
     return {
       phase,
       business: { ...fallback.business, ...(parsed.business || {}) },
       location: { ...fallback.location, ...(parsed.location || {}) },
-      offering: { ...fallback.offering, ...(parsed.offering || {}) },
-      extras: Array.isArray(parsed.extras) ? parsed.extras : [],
+      setup,
       selectedPlanKey: typeof parsed.selectedPlanKey === 'string' ? parsed.selectedPlanKey : null,
-      provisioned: parsed.provisioned?.serviceId ? parsed.provisioned : null,
-      aiDismissed: Boolean(parsed.aiDismissed),
+      provisioned,
     };
   } catch {
     return fallback;

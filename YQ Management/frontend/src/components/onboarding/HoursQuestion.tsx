@@ -26,10 +26,10 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
   return (
     <section className="flex flex-col gap-3" aria-labelledby="onb-hours">
       <div>
-        <h2 id="onb-hours" className="text-[15px] font-semibold text-[#0E1733]">
+        <h2 id="onb-hours" className="text-[17px] font-semibold text-[#0E1733]">
           When are you open?
         </h2>
-        <p className="text-[13px] text-[#45506E]">
+        <p className="text-[15px] text-[#45506E]">
           Customers can only book and join the line in these hours. You can add lunch breaks and holidays later.
         </p>
       </div>
@@ -38,23 +38,23 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
           const hours = readDay(value[days[0]]);
           return (
             <li key={label} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-              <div className="flex w-44 items-center gap-3">
+              <div className="flex w-52 items-center gap-3">
                 <Switch
                   checked={Boolean(hours)}
                   onCheckedChange={(open) => setRow(days, open ? USUAL_DAY : null)}
                   disabled={disabled}
                   aria-label={label}
                 />
-                <span className="text-[13.5px] font-medium text-[#0E1733]">{label}</span>
+                <span className="text-[15.5px] font-medium text-[#0E1733]">{label}</span>
               </div>
               {hours ? (
-                <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#45506E]">
+                <div className="flex flex-wrap items-center gap-2 text-[15px] text-[#45506E]">
                   <TimeField
                     aria-label={`${label}, open from`}
                     value={hours.open}
                     onCommit={(open) => setRow(days, { ...hours, open })}
                     disabled={disabled}
-                    className="w-36 tabular-nums"
+                    className="w-40 tabular-nums"
                   />
                   to
                   <TimeField
@@ -62,12 +62,12 @@ export function HoursQuestion({ value, onChange, disabled }: Props) {
                     value={hours.close}
                     onCommit={(close) => setRow(days, { ...hours, close })}
                     disabled={disabled}
-                    className="w-36 tabular-nums"
+                    className="w-40 tabular-nums"
                   />
                   {closesNextDay(hours) && (hours.open === hours.close ? 'all day and night' : 'the next day')}
                 </div>
               ) : (
-                <span className="text-[13px] text-[#45506E]">Closed</span>
+                <span className="text-[15px] text-[#45506E]">Closed</span>
               )}
             </li>
           );

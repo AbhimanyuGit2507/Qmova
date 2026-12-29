@@ -3,18 +3,18 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Confetti from 'react-confetti';
-import { ArrowRight, CheckCircle2, Clock, Loader2, Store, Users } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, Store, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
+import { cn } from '@/lib/utils';
 import { useAuth } from '../../components/AuthContext';
 import { Logo } from '../../components/Logo';
 import { JoinWorkspaceModal } from '../../components/modals/JoinWorkspaceModal';
 import { Button, Card, CardContent, Notice, WorkspaceLoader } from '@/components/ui';
-import { useOfferingContext } from '@/components/offering/use-offering-context';
 import { OnboardingStepper } from '@/components/onboarding/OnboardingStepper';
 import { StepBusiness } from '@/components/onboarding/StepBusiness';
 import { StepLocation } from '@/components/onboarding/StepLocation';
-import { StepOffering } from '@/components/onboarding/StepOffering';
+import { StepSetup } from '@/components/onboarding/setup/StepSetup';
 import { StepPlan } from '@/components/onboarding/StepPlan';
 import { StepShare } from '@/components/onboarding/StepShare';
 import { parseSignupPlan } from '@yq/shared';
@@ -33,15 +33,11 @@ import {
   type LocationForm,
   type OnboardingPhase,
   type OnboardingSaved,
+  type Provisioned,
+  type SetupDraft,
 } from '@/components/onboarding/onboarding-state';
-import type { OfferingBasics } from '@/components/offering/offering-model';
-import { extraServices } from '@/components/onboarding/extra-offerings';
 
-/**
- * First-run onboarding (light editorial mode, single centered card):
- * Business → First Branch → First Service → Plan Fit → Invite Team & Launch.
- * The workspace is created atomically at the end of Step 4 on the 14-day trial.
- */
+/** First-run set-up: business, services, place, plan, launch. Everything is created at the end of the plan step. */
 export default function Onboarding() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -52,11 +48,9 @@ export default function Onboarding() {
     phase: storedPhase,
     business,
     location,
-    offering,
-    extras,
+    setup,
     selectedPlanKey,
     provisioned,
-    aiDismissed,
   } = saved;
 
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -70,7 +64,7 @@ export default function Onboarding() {
 
   const phase: OnboardingPhase = !inviteCode
     ? storedPhase
-    : ['location', 'offering', 'plan', 'share'].includes(storedPhase)
+    : ['setup', 'location', 'plan', 'share'].includes(storedPhase)
       ? 'invite-confirm'
       : storedPhase === 'welcome'
         ? 'business'
@@ -85,8 +79,8 @@ export default function Onboarding() {
     (p: Partial<LocationForm>) => setSaved((s) => ({ ...s, location: { ...s.location, ...p } })),
     [],
   );
-  const setOffering = useCallback(
-    (p: Partial<OfferingBasics>) => setSaved((s) => ({ ...s, offering: { ...s.offering, ...p } })),
+  const setSetup = useCallback(
+    (p: Partial<SetupDraft>) => setSaved((s) => ({ ...s, setup: { ...s.setup, ...p } })),
     [],
   );
 
@@ -196,18 +190,11 @@ export default function Onboarding() {
       ...s,
       phase: 'share',
       provisioned: { serviceId: first.id, locationId: first.locationId },
-      offering: {
-        ...s.offering,
-        name: first.name || s.offering.name,
-        durationMins: String(first.expectedDuration ?? s.offering.durationMins),
-        price: first.basePrice ? String(first.basePrice / 100) : s.offering.price,
-        bookableOnline: Boolean(first.allowAppointments),
-      },
     }));
   }, [resumeCheck.data, provisioned]);
 
   // ── Catalog & subdomain checks ───────────────────────────────────────────
-  const inBusinessFlow = !inviteCode && (phase === 'business' || phase === 'offering' || phase === 'plan');
+  const inBusinessFlow = !inviteCode && (phase === 'business' || phase === 'setup');
   const catalogQuery = useQuery<AnyFixMe[] | null>({
     queryKey: ['business-catalog'],
     queryFn: () => fetchApi('/onboarding/business-catalog'),
@@ -260,19 +247,7 @@ export default function Onboarding() {
     enabled: phase === 'share',
   });
 
-  const offeringCtx = useOfferingContext(phase === 'offering');
-  const currency = currencyForCountry(business.countryIso) ?? offeringCtx.currency;
-
-  const businessKind = useMemo(
-    () =>
-      catalog
-        .find((i) => i.key === business.industryKey)
-        ?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey),
-    [catalog, business.industryKey, business.subTypeKey],
-  );
-  const suggestions = Array.isArray(businessKind?.services) ? businessKind.services : [];
-
-  const totalServicesCount = 1 + extraServices(extras).length;
+  const currency = currencyForCountry(business.countryIso) ?? 'ZAR';
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const saveBusiness = useMutation({
@@ -302,94 +277,33 @@ export default function Onboarding() {
       }
       setSaved((s) => ({
         ...s,
-        phase: 'location',
+        phase: s.provisioned ? 'plan' : 'setup',
         location: {
           ...s.location,
-          name: s.location.name.trim()
-            ? s.location.name
-            : s.business.branchCount > 1
-              ? `${s.business.companyName.trim()} — Main`
-              : s.business.companyName.trim(),
-          timezone: s.location.timezone || s.business.timezone,
+          name: s.location.name.trim() || s.business.companyName.trim(),
+          timezone: s.business.timezone,
         },
       }));
     },
   });
 
-  const advanceFromLocation = () => {
-    const walkIn = location.checkInStyle !== 'online';
-    const bookableOnline = location.checkInStyle !== 'walkin';
-    setSaved((s) => ({
-      ...s,
-      phase: 'offering',
-      offering: { ...s.offering, walkIn, bookableOnline },
-    }));
-  };
-
-  const provisionWorkspace = useMutation({
-    mutationFn: async () => {
-      const price = offering.price.trim() ? Math.round(Number(offering.price) * 100) : null;
-      let serviceId = provisioned?.serviceId;
-      let locationId = provisioned?.locationId;
-
-      if (!serviceId) {
-        const industry = catalog.find((i) => i.key === business.industryKey);
-        const sub = industry?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey);
-        const isCustomType = business.subTypeKey === 'other' || !sub;
-        const businessType = isCustomType
-          ? business.customSubType.trim() || business.industryKey || 'general_service'
-          : business.subTypeKey;
-        const servicePayload = [
-          { name: offering.name.trim(), expectedDuration: Number(offering.durationMins), basePrice: price },
-          ...extraServices(extras),
-        ].map((service) => ({
-          ...service,
-          allowAppointments: offering.bookableOnline,
-          walkIn: offering.walkIn,
-          priceCurrency: currency,
-        }));
-
-        const baseLoc = {
-          businessType,
-          timezone: location.timezone || business.timezone,
-          businessHours: hoursFor(location, business),
-          operatingMode: 'QUEUE_ONLY',
-        };
-
-        const primaryLocationPayload = {
-          ...baseLoc,
-          name: location.name.trim() || business.companyName.trim() || 'Main location',
-          ...(location.address.trim() ? { address: location.address.trim() } : {}),
-          services: servicePayload,
-        };
-
-        const res: AnyFixMe = await fetchApi('/onboarding/provision-multi', {
-          method: 'POST',
-          body: JSON.stringify({ locations: [primaryLocationPayload] }),
-        });
-
-        const created = res?.locations?.[0];
-        serviceId = created?.serviceIds?.[0];
-        locationId = created?.locationId;
-        if (!serviceId) {
-          throw new Error('Your workspace was created but the service was not returned. Refresh to continue.');
-        }
-        return { serviceId: serviceId as string, locationId };
-      }
-
-      const existing = await fetchApi(`/service/${serviceId}`).catch(() => null);
-      await fetchApi(`/service/${serviceId}`, {
-        method: 'PATCH',
+  const createWorkspace = useMutation({
+    mutationFn: async (): Promise<Provisioned> => {
+      if (provisioned) return provisioned;
+      const res = await fetchApi('/onboarding/setup/apply', {
+        method: 'POST',
         body: JSON.stringify({
-          name: offering.name.trim(),
-          expectedDuration: Number(offering.durationMins),
-          allowAppointments: offering.bookableOnline,
-          basePrice: price,
-          priceCurrency: currency,
-          communicationConfig: { ...(existing?.communicationConfig || {}), walkInEnabled: offering.walkIn },
+          plan: setup.plan,
+          placeName: location.name.trim() || business.companyName.trim() || 'Main location',
+          address: location.address.trim() || undefined,
+          timezone: location.timezone || business.timezone,
+          hours: hoursFor(location, setup, business),
+          currency,
         }),
       });
-      return { serviceId: serviceId as string, locationId };
+      const serviceId = res?.serviceIds?.[0];
+      if (!serviceId) throw new Error('Your workspace was created, but this page did not get the answer. Refresh to continue.');
+      return { serviceId, locationId: res.locationId, seating: res.seating, missing: res.missing };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['services'] });
@@ -451,10 +365,8 @@ export default function Onboarding() {
   };
 
   const goToStep = (n: number) => {
-    if (n === 1) setPhase('business');
-    else if (n === 2) setPhase('location');
-    else if (n === 3) setPhase('offering');
-    else if (n === 4) setPhase('plan');
+    const phases: OnboardingPhase[] = ['business', 'setup', 'location', 'plan'];
+    if (phases[n - 1]) setPhase(phases[n - 1]);
   };
 
   if (authLoading) {
@@ -479,6 +391,8 @@ export default function Onboarding() {
   }
 
   const step = phaseToStep(phase);
+  /** The services stand next to the phone; every other step is one column. */
+  const wide = phase === 'setup' && setup.plan ? 'max-w-[1080px]' : 'max-w-[760px]';
   const showStepper = step > 0 && !inviteCode;
   const errorMessage = (e: unknown) => (e as AnyFixMe)?.message || 'Something went wrong. Please try again.';
 
@@ -499,35 +413,24 @@ export default function Onboarding() {
         />
       )}
 
-      {/* Minimal light header */}
-      <header className="flex w-full max-w-[740px] items-center justify-between pb-6 pt-1">
-        <Logo forceTheme="light" height={30} />
-        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D5DCEC] bg-white px-3.5 py-1.5 text-xs font-medium text-[#45506E]">
-          <Clock className="size-3.5 text-[#14245C]" aria-hidden />
-          About 2 minutes · 14 days free
-        </p>
+      <header className={cn('flex w-full items-center justify-between pb-8 pt-1', wide)}>
+        <Logo forceTheme="light" height={32} />
+        <p className="hidden text-[15px] text-[#45506E] sm:block">Free for 14 days, no card needed</p>
       </header>
 
-      <main className="w-full max-w-[740px] flex-1 pb-16">
+      <main className={cn('onb w-full flex-1 pb-16', wide)}>
         {showStepper && (
-          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-7" />
+          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={provisioned ? undefined : goToStep} className="mb-8" />
         )}
 
-        <div className="rounded-3xl border border-[#D5DCEC] bg-white p-6 shadow-[0_20px_50px_-28px_rgba(9,14,32,0.12)] sm:p-10">
+        <div>
           <div ref={stepRef} tabIndex={-1} className="outline-none">
             {phase === 'welcome' && (
               <div className="flex flex-col gap-7">
-                <header className="flex flex-col gap-2 text-center sm:text-left">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
-                    Welcome to Qmova
-                  </p>
-                  <h1
-                    className="title-face text-[29px] sm:text-[35px] leading-[1.12] text-[#0E1733]"
-                  >
-                    How are you getting started?
-                  </h1>
-                  <p className="text-[15px] text-[#45506E]">
-                    Launch a brand-new workspace for your business, or join an existing team with an invite code.
+                <header className="flex flex-col gap-3">
+                  <h1 className="title-face text-[34px] leading-[1.08] text-[#0E1733] sm:text-[46px]">Let&apos;s open your line</h1>
+                  <p className="max-w-xl text-[17px] leading-relaxed text-[#45506E]">
+                    Tell us how a visit works at your business and Copilot sets it up with you. It takes a few minutes.
                   </p>
                 </header>
 
@@ -535,18 +438,18 @@ export default function Onboarding() {
                   <button
                     type="button"
                     onClick={() => setPhase('business')}
-                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D5DCEC] bg-white p-6 text-left transition-all hover:border-[#090E20] hover:bg-[#FFFCF0] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#FFC629]/40"
+                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D5DCEC] bg-white p-6 text-left transition-all hover:border-[#090E20] hover:bg-[#FFF7DC] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#FFC629]/40"
                   >
                     <span className="flex size-11 items-center justify-center rounded-xl bg-[#090E20] text-[#FFC629]">
                       <Store className="size-5" aria-hidden />
                     </span>
                     <div className="flex-1">
-                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0E1733]">
+                      <span className="flex items-center gap-1.5 text-[19px] font-bold text-[#0E1733]">
                         Set up my business
                         <ArrowRight className="size-4 text-[#14245C] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#45506E]">
-                        I&apos;m the owner or admin setting up locations, services, and queues.
+                      <span className="mt-1 block text-[16px] leading-relaxed text-[#45506E]">
+                        I own or run it, and want to get started.
                       </span>
                     </div>
                   </button>
@@ -560,12 +463,12 @@ export default function Onboarding() {
                       <Users className="size-5" aria-hidden />
                     </span>
                     <div className="flex-1">
-                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0E1733]">
+                      <span className="flex items-center gap-1.5 text-[19px] font-bold text-[#0E1733]">
                         Join a team
                         <ArrowRight className="size-4 text-[#5F6B8C] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#45506E]">
-                        I have an invite code or link from my manager or workspace owner.
+                      <span className="mt-1 block text-[16px] leading-relaxed text-[#45506E]">
+                        My manager gave me a code or a link.
                       </span>
                     </div>
                   </button>
@@ -577,15 +480,10 @@ export default function Onboarding() {
               <StepBusiness
                 form={business}
                 set={setBusiness}
-                catalog={catalog}
-                catalogLoading={catalogQuery.isLoading}
-                catalogError={catalogQuery.isError}
-                onRetryCatalog={() => catalogQuery.refetch()}
                 inviteMode={Boolean(inviteCode)}
                 inviteInfo={inviteInfo}
                 derivedSubdomain={derivedSubdomain}
                 subdomain={subdomainStatus}
-                industryLocked={Boolean(provisioned)}
                 saving={saveBusiness.isPending}
                 saveError={saveBusiness.isError ? errorMessage(saveBusiness.error) : undefined}
                 onBack={() => setPhase('welcome')}
@@ -596,44 +494,43 @@ export default function Onboarding() {
             {phase === 'location' && (
               <StepLocation
                 value={location}
-                hours={hoursFor(location, business)}
+                hours={hoursFor(location, setup, business)}
                 onChange={setLocation}
                 businessName={business.companyName}
                 branchCount={business.branchCount}
+                onBranchCount={(branchCount) => setBusiness({ branchCount })}
                 locked={Boolean(provisioned)}
-                onBack={() => setPhase('business')}
-                onSubmit={advanceFromLocation}
+                onBack={() => setPhase('setup')}
+                onSubmit={() => setPhase('plan')}
               />
             )}
 
-            {phase === 'offering' && (
-              <StepOffering
-                value={offering}
-                onChange={setOffering}
+            {phase === 'setup' && (
+              <StepSetup
+                value={setup}
+                onChange={setSetup}
+                businessName={business.companyName}
                 currency={currency}
-                branchName={location.name || business.companyName}
-                extras={extras}
-                onExtrasChange={(rows) => setSaved((s) => ({ ...s, extras: rows }))}
-                suggestions={suggestions}
-                usualStages={businessKind?.stages}
-                created={Boolean(provisioned)}
-                onBack={() => setPhase('location')}
-                onSubmit={() => setPhase('plan')}
+                catalog={catalog}
+                catalogLoading={catalogQuery.isLoading}
+                industryKey={business.industryKey}
+                onBack={() => setPhase('business')}
+                onDone={() => setPhase('location')}
               />
             )}
 
             {phase === 'plan' && (
               <StepPlan
                 locationsCount={business.branchCount}
-                servicesCount={totalServicesCount}
+                servicesCount={setup.plan?.services.length ?? 1}
                 currency={currency}
                 selectedPlanKey={selectedPlanKey}
                 onSelectPlanKey={(key) => setSaved((s) => ({ ...s, selectedPlanKey: key }))}
                 created={Boolean(provisioned)}
-                saving={provisionWorkspace.isPending}
-                saveError={provisionWorkspace.isError ? errorMessage(provisionWorkspace.error) : undefined}
-                onBack={() => setPhase('offering')}
-                onSubmit={() => provisionWorkspace.mutate()}
+                saving={createWorkspace.isPending}
+                saveError={createWorkspace.isError ? errorMessage(createWorkspace.error) : undefined}
+                onBack={provisioned ? undefined : () => setPhase('location')}
+                onSubmit={() => createWorkspace.mutate()}
               />
             )}
 
@@ -641,13 +538,11 @@ export default function Onboarding() {
               <StepShare
                 subdomain={tenantQuery.data?.subdomain}
                 tenantId={tenantQuery.data?.id || user?.tenantId}
-                industryKey={business.industryKey}
                 businessName={business.companyName}
-                offeringName={offering.name}
-                walkIn={offering.walkIn}
-                serviceId={provisioned.serviceId}
-                aiDismissed={aiDismissed}
-                onDismissAi={() => setSaved((s) => ({ ...s, aiDismissed: true }))}
+                serviceNames={setup.plan?.services.map((service) => service.name) ?? []}
+                canBook={setup.plan?.services.some((service) => service.book) ?? true}
+                walkIn={setup.plan?.services.some((service) => service.walkIn) ?? true}
+                made={provisioned}
                 finishing={finishing}
                 finishError={finishError}
                 onBack={() => setPhase('plan')}
@@ -672,21 +567,18 @@ export default function Onboarding() {
             {phase === 'invite-confirm' && (
               <div className="flex flex-col gap-6">
                 <header className="flex flex-col gap-1.5">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#14245C]">
-                    Team Invitation
-                  </p>
                   <h1
-                    className="title-face text-2xl sm:text-[30px] leading-[1.12] text-[#0E1733]"
+                    className="title-face text-[30px] leading-[1.1] text-[#0E1733] sm:text-[38px]"
                   >
                     Confirm and join
                   </h1>
-                  <p className="text-[14.5px] text-[#45506E]">
+                  <p className="text-[17px] text-[#45506E]">
                     You&apos;ve been invited to{' '}
                     <strong className="text-[#0E1733]">{inviteInfo?.workspaceName || 'your team workspace'}</strong> as{' '}
                     <strong className="text-[#0E1733]">{inviteInfo?.role || 'STAFF'}</strong>.
                   </p>
                 </header>
-                <dl className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-[#F6F8FC]/60 p-5 text-sm">
+                <dl className="flex flex-col gap-3 rounded-2xl border border-[#D5DCEC] bg-white p-5 text-[16px]">
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#5F6B8C]">Name</dt>
                     <dd className="font-semibold text-[#0E1733]">{business.fullName}</dd>
