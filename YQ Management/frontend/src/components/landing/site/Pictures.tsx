@@ -33,6 +33,7 @@ export type PictureKey =
   | "lobby"
   | "desk"
   | "qr"
+  | "seat"
   | "wristband"
   | "scanner"
   | "jobcard"
@@ -391,6 +392,41 @@ export function QrPicture({ demo }: { demo: Demo }) {
   );
 }
 
+/* ---------- The banner at a wedding, and what a guest sees ---------- */
+
+export function SeatPicture() {
+  return (
+    <div className="@container w-full flex items-end justify-center">
+      <div className="qh-ui hidden @min-[430px]:block w-[210px] p-6 text-center !rounded-[10px] rotate-[-2deg]">
+        <p className="text-[12px] text-[var(--ink-soft)]">Priya and Ravi</p>
+        <p className="qh-display text-[21px] leading-[1.12] mt-2">Find your seat</p>
+        <div className="mx-auto mt-4 w-[120px] h-[120px] rounded-xl bg-[var(--night-900)] grid place-items-center">
+          <QrCode className="w-20 h-20 text-white" strokeWidth={1.25} aria-hidden="true" />
+        </div>
+        <p className="mt-4 text-[12px] text-[var(--ink-soft)]">Scan the code and type your name.</p>
+      </div>
+      <Phone className="@min-[430px]:-ml-6 relative">
+        <p className="text-[12px] text-[var(--ink-soft)]">Priya and Ravi</p>
+        <div className="mt-3 rounded-xl bg-white p-3 text-[13px]">Anaya Patel</div>
+        <div className="mt-3 rounded-xl bg-[var(--night-900)] text-white p-4 text-center">
+          <p className="text-[12px] text-[var(--sky-300)]">You sit at</p>
+          <p className="text-[30px] font-bold leading-tight">Table 7</p>
+          <p className="text-[12px] text-[var(--sky-300)]">Left of the stage</p>
+        </div>
+        <p className="mt-4 text-[12px] font-semibold text-[var(--ink-soft)]">Your family</p>
+        <ul className="mt-1 text-[13px]">
+          {["Meera Patel", "Kiran Patel"].map((name) => (
+            <li key={name} className="flex justify-between py-1.5">
+              {name}
+              <span className="text-[var(--ink-soft)]">Table 7</span>
+            </li>
+          ))}
+        </ul>
+      </Phone>
+    </div>
+  );
+}
+
 /* ---------- Event wristband and its allowances ---------- */
 
 export function WristbandPicture({ demo }: { demo: Demo }) {
@@ -600,6 +636,8 @@ export function Picture({ k, demo, stages }: { k: PictureKey; demo: Demo; stages
       return <DeskPicture demo={demo} />;
     case "qr":
       return <QrPicture demo={demo} />;
+    case "seat":
+      return <SeatPicture />;
     case "wristband":
       return <WristbandPicture demo={demo} />;
     case "scanner":

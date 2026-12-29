@@ -48,7 +48,7 @@ const events: IndustryPack = {
       {
         title: "Guests find their own table",
         body: "Put one code on a banner at the door. Guests scan it, type their name and see the table for them and their whole family.",
-        picture: "qr",
+        picture: "seat",
         points: ["Paste your guest list from Excel or WhatsApp", "Families are seated together for you", "Move people until the last minute, the banner stays the same"],
       },
       {
