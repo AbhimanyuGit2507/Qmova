@@ -1,4 +1,4 @@
-import { mapCountryToRegionalCurrency, readSetupPlan, resolveCanonicalIndustry, suggestedWeek, type SetupPlan, type Week } from '@yq/shared';
+import { mapCountryToRegionalCurrency, readSetupPlan, resolveCanonicalIndustry, suggestedWeek, type SetupFinder, type SetupPlan, type Week } from '@yq/shared';
 
 /**
  * First-run set-up, five steps:
@@ -34,7 +34,7 @@ export interface Provisioned {
   locationId?: string | null;
   serviceId: string;
   /** The guest list made for an event. */
-  seating?: { id: string; code: string } | null;
+  seating?: { id: string; code: string; kind: SetupFinder['kind'] } | null;
   /** Parts that could not be made. */
   missing?: string[];
 }

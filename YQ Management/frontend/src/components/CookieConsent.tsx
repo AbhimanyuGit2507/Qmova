@@ -13,7 +13,7 @@ function detectCustomDomainHost(): boolean {
 /** Pages whose form fills the screen: the banner must not sit on top of it. */
 const FORM_PAGES = ['/login', '/register', '/auth/forgot-password'];
 /** A guest at the door looks up a table. The page stores nothing optional, so there is nothing to ask. */
-const NOTHING_TO_ASK = ['/seat/[code]'];
+const NOTHING_TO_ASK = ['/seat/[code]', '/host/[code]'];
 
 export default function CookieConsent() {
   const { pathname } = useRouter();

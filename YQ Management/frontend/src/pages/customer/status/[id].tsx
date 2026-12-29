@@ -45,6 +45,7 @@ import { trackPortalEvent } from '../../../lib/portal-telemetry';
 import { downloadInvoicePdf } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
+import { finderTexts } from '@/lib/finder-texts';
 import { SEAT_NAME_KEY } from '@/lib/guest-list';
 import { Button, Dialog, DialogBody, DialogHeader, DialogTitle, Notice } from '@/components/ui';
 import { takesOnlinePayments } from '@yq/shared';
@@ -844,7 +845,7 @@ export default function CustomerLiveStatus() {
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <Armchair className="size-5" aria-hidden />
-              {tr('Find my seat')}
+              {finderTexts(data.token.seatKind).find}
             </a>
           )}
 

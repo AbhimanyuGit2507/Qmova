@@ -151,7 +151,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     items: [
       { label: 'Services', path: '/dashboard/services', description: 'What customers book, its price and visit flow.', keywords: ['catalog', 'products', 'journeys', 'flows', 'capacity', 'offerings'] },
       { label: 'Lines and tickets', path: '/dashboard/settings/lines', description: 'Waiting lines, capacity and ticket numbers.', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
-      { label: 'Table finder', path: '/dashboard/seating', description: 'Guests scan a banner, type their name and see their table.', keywords: ['seating', 'wedding', 'guest list', 'tables', 'banquet', 'event', 'seats'] },
+      { label: 'Finder', path: '/dashboard/seating', description: 'People type their name or number and see their table, room, bus or order.', keywords: ['table finder', 'exam', 'student', 'bus', 'tour', 'collect', 'pickup', 'ready', 'rsvp', 'replies', 'meals', 'allergies', 'kitchen', 'catering', 'seating', 'wedding', 'guest list', 'tables', 'banquet', 'event', 'seats'] },
       { label: 'Rooms and equipment', path: '/dashboard/settings/operations', tab: 'resources', description: 'Rooms, chairs and machines your services need.', keywords: ['rooms', 'chairs', 'equipment'] },
       { label: 'Waiting time alerts', path: '/dashboard/settings/sla', description: 'Tell your team when a wait runs too long.', keywords: ['sla', 'wait time', 'threshold'] },
     ],

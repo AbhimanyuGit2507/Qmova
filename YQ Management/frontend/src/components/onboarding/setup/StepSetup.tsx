@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { SETUP_LIMITS, type SetupPlan } from '@yq/shared';
+import { FINDER_WORDS, finderWords, manyOf, SETUP_FINDERS, SETUP_LIMITS, type SetupFinder, type SetupPlan } from '@yq/shared';
 import { Button, ConfirmDialog, Field, Input, Textarea } from '@/components/ui';
 import { NativeSelect } from '@/components/offering/controls';
 import { fetchApi } from '@/lib/api';
@@ -33,6 +33,11 @@ interface Props {
   onBack: () => void;
   onDone: () => void;
 }
+
+const blankFinder = (kind: SetupFinder['kind']): SetupFinder => {
+  const w = finderWords(kind);
+  return { title: '', date: null, kind, findBy: w.findBy, tables: w.spotCount, seats: w.seats ?? 10, replies: false, meals: [] };
+};
 
 const NO_TALK = { reply: '', question: '', ideas: [], changes: [], before: null };
 
@@ -99,6 +104,7 @@ export function StepSetup({ value, onChange, businessName, currency, catalog, ca
   }
 
   const problems = setupProblems(plan);
+  const spots = finderWords(plan?.seating?.kind);
   const screens = screensOf(plan, active);
   const edit = (patch: Partial<SetupPlan>) => onChange({ plan: { ...plan, ...patch } });
   const showStage = (service: number, stage: number | null) => {
@@ -222,20 +228,32 @@ export function StepSetup({ value, onChange, businessName, currency, catalog, ca
                     type="checkbox"
                     className="mt-0.5 size-5"
                     checked={Boolean(plan.seating)}
-                    onChange={(e) => edit({ seating: e.target.checked ? { title: '', date: null, tables: 10, seats: 10 } : null })}
+                    onChange={(e) => edit({ seating: e.target.checked ? blankFinder('wedding') : null })}
                   />
                   <span>
-                    Guests look up their table
-                    <span className="block text-[14.5px] text-[#45506E]">For weddings and dinners: they scan a code, type their name and see where they sit.</span>
+                    People look up their own place
+                    <span className="block text-[14.5px] text-[#45506E]">They scan a code, type their name or number and see their table, room or bus.</span>
                   </span>
                 </label>
                 {plan.seating && (
                   <div className="grid grid-cols-2 gap-4 rounded-2xl bg-[#F6F8FC] p-4">
-                    <Field label="Name of the event" className="col-span-2">
+                    <Field label="What is it for?" className="col-span-2">
+                      <NativeSelect
+                        value={plan.seating.kind}
+                        onChange={(e) => edit({ seating: { ...blankFinder(e.target.value as SetupFinder['kind']), title: plan.seating!.title, date: plan.seating!.date } })}
+                      >
+                        {SETUP_FINDERS.map((k) => (
+                          <option key={k} value={k}>
+                            {FINDER_WORDS[k].label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </Field>
+                    <Field label="Name" className="col-span-2">
                       <Input
                         value={plan.seating.title}
                         maxLength={120}
-                        placeholder="Thandi and Sam’s wedding"
+                        placeholder={spots.titleExample}
                         onChange={(e) => edit({ seating: { ...plan.seating!, title: e.target.value } })}
                       />
                     </Field>
@@ -246,7 +264,7 @@ export function StepSetup({ value, onChange, businessName, currency, catalog, ca
                         onChange={(e) => edit({ seating: { ...plan.seating!, date: e.target.value || null } })}
                       />
                     </Field>
-                    <Field label="Tables">
+                    <Field label={manyOf(spots.spot)}>
                       <Input
                         type="number"
                         min={0}
@@ -255,7 +273,7 @@ export function StepSetup({ value, onChange, businessName, currency, catalog, ca
                         onChange={(e) => edit({ seating: { ...plan.seating!, tables: Math.min(300, Number(e.target.value) || 0) } })}
                       />
                     </Field>
-                    <Field label="Seats at each">
+                    <Field label="Seats in each">
                       <Input
                         type="number"
                         min={1}
@@ -264,7 +282,25 @@ export function StepSetup({ value, onChange, businessName, currency, catalog, ca
                         onChange={(e) => edit({ seating: { ...plan.seating!, seats: Math.min(500, Number(e.target.value) || 0) } })}
                       />
                     </Field>
-                    <p className="col-span-2 text-[14.5px] text-[#45506E]">You add the guest list and print the banner once this is created.</p>
+                    <Field label={`What ${spots.people} type`} className="col-span-2">
+                      <NativeSelect value={plan.seating.findBy} onChange={(e) => edit({ seating: { ...plan.seating!, findBy: e.target.value as SetupFinder['findBy'] } })}>
+                        <option value="name">Their name</option>
+                        <option value="number">{spots.number}</option>
+                        <option value="code">A private code</option>
+                      </NativeSelect>
+                    </Field>
+                    {spots.replies && (
+                      <label className="col-span-2 flex min-h-11 cursor-pointer items-center gap-2.5 text-[15.5px] text-[#0E1733]">
+                        <input
+                          type="checkbox"
+                          className="size-5"
+                          checked={plan.seating.replies}
+                          onChange={(e) => edit({ seating: { ...plan.seating!, replies: e.target.checked, meals: e.target.checked ? plan.seating!.meals : [] } })}
+                        />
+                        Ask {spots.people} if they come{plan.seating.meals.length ? `, with a choice of ${plan.seating.meals.length} meals` : ''}
+                      </label>
+                    )}
+                    <p className="col-span-2 text-[14.5px] text-[#45506E]">You add the list of {spots.people} and print the banner once this is created.</p>
                   </div>
                 )}
               </section>

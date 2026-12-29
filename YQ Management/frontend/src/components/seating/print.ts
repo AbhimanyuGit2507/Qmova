@@ -1,5 +1,7 @@
 import { toast } from 'sonner';
-import { eventDay, guestsByTable, heads, type SeatingList } from './types';
+import { bannerWords } from './banner-words';
+import { mealsOf, mealTotals } from './meals';
+import { eventDay, guestsByTable, heads, wordsOf, type SeatingList } from './types';
 
 const safe = (text: string | null | undefined) =>
   String(text ?? '')
@@ -25,20 +27,27 @@ function printPage(title: string, css: string, body: string) {
 export interface BannerLook {
   color: string;
   onColor: string;
+  /** The photo of the event, above the title. */
+  cover?: string | null;
 }
 
 /** The banner at the door. It fills any paper, from A5 on a table to A1 on a stand. */
 export function bannerHtml(list: SeatingList, qrSvg: string, look: BannerLook) {
   const details = [eventDay(list.eventDate), list.subtitle].filter(Boolean).map(safe).join('<br>');
+  const text = bannerWords(list);
   return `<main class="banner" style="--c:${safe(look.color)};--on:${safe(look.onColor)}">
+    ${look.cover ? `<div class="cover" style="background-image:url('${safe(look.cover)}')"></div>` : ''}
     <div class="top"><p class="welcome">Welcome</p><h1>${safe(list.title)}</h1>${details ? `<p class="details">${details}</p>` : ''}</div>
-    <div class="middle"><h2>Find your seat</h2><div class="qr">${qrSvg}</div>
-    <ol><li>Scan the code with your phone camera</li><li>Type your name</li><li>See where you and your family sit</li></ol></div>
+    <div class="middle"><h2>${safe(text.heading)}</h2><div class="qr">${qrSvg}</div>
+    <ol>${text.steps.map((s) => `<li>${safe(s)}</li>`).join('')}</ol></div>
     <p class="address">${safe(list.url.replace(/^https?:\/\//, ''))}</p></main>`;
 }
 
 export const BANNER_CSS = `
 .banner{container-type:size;width:100%;height:100%;display:flex;flex-direction:column;background:#fff;color:#0e1733;text-align:center;overflow:hidden}
+.banner .cover{height:26cqh;background-size:cover;background-position:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.banner .cover~.top{padding:3.5cqh 7cqw 3cqh}
+.banner .cover~.middle .qr{width:min(40cqw,26cqh)}
 .banner .top{background:var(--c);color:var(--on);padding:6cqh 7cqw 5cqh}
 .banner .welcome{font-size:3.4cqw;font-weight:500;opacity:.9}
 .banner h1{font-size:8.4cqw;line-height:1.08;font-weight:700;letter-spacing:-.02em;margin-top:1cqh;overflow-wrap:anywhere;text-wrap:balance}
@@ -58,23 +67,52 @@ export function printBanner(list: SeatingList, qrSvg: string, look: BannerLook) 
 
 /** For the person at the door when a phone is flat: everyone by name, then every table. */
 export function printLists(list: SeatingList) {
+  const w = wordsOf(list);
   const tables = new Map(list.tables.map((t) => [t.id, t]));
   const rows = list.guests
+    .filter((g) => g.reply !== 'no')
     .map(
       (g) =>
-        `<tr><td class="box"></td><td>${safe(g.name)}${g.extra ? ` +${g.extra}` : ''}</td><td>${safe(g.party)}</td><td>${safe(tables.get(g.tableId ?? '')?.name ?? 'No table yet')}${g.seat ? `, seat ${safe(g.seat)}` : ''}</td></tr>`,
+        `<tr><td class="box"></td>${w.numbered ? `<td>${safe(g.ref)}</td>` : ''}<td>${safe(g.name)}${g.extra ? ` +${g.extra}` : ''}</td>${w.group ? `<td>${safe(g.party)}</td>` : ''}<td>${safe(tables.get(g.tableId ?? '')?.name ?? `No ${w.spot} yet`)}${g.seat ? `, seat ${safe(g.seat)}` : ''}</td></tr>`,
     )
     .join('');
   const by = guestsByTable(list);
   const cards = list.tables
     .map((t) => {
       const here = by.get(t.id) ?? [];
-      return `<section><h3>${safe(t.name)} <span>${heads(here)} of ${t.seats}</span></h3>${t.place ? `<p>${safe(t.place)}</p>` : ''}<ul>${here.map((g) => `<li>${safe(g.name)}${g.extra ? ` +${g.extra}` : ''}</li>`).join('')}</ul></section>`;
+      return `<section><h3>${safe(t.name)} <span>${w.seats === null ? heads(here) : `${heads(here)} of ${t.seats}`}</span></h3>${t.place ? `<p>${safe(t.place)}</p>` : ''}<ul>${here.map((g) => `<li>${safe(g.name)}${g.extra ? ` +${g.extra}` : ''}</li>`).join('')}</ul></section>`;
     })
     .join('');
   printPage(
-    `${list.title}: guest list`,
+    `${list.title}: list`,
     `@page{margin:14mm}body{font-size:11pt;line-height:1.4}h1{font-size:18pt}h2{font-size:14pt;margin:0 0 4mm}.sub{color:#45506e;margin:1mm 0 6mm}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:1.6mm 2mm;border-bottom:.3mm solid #d5dcec}tr{break-inside:avoid}.box{width:6mm}.box::before{content:"";display:block;width:4mm;height:4mm;border:.4mm solid #45506e;border-radius:.6mm}.tables{break-before:page;columns:3;column-gap:8mm}section{break-inside:avoid;margin-bottom:6mm}h3{font-size:12pt}h3 span{font-weight:400;color:#45506e;font-size:10pt}section ul{padding-left:4mm}`,
-    `<h1>${safe(list.title)}</h1><p class="sub">${safe([eventDay(list.eventDate), list.subtitle].filter(Boolean).join(', '))}</p><table><thead><tr><th></th><th>Name</th><th>Family or group</th><th>Table</th></tr></thead><tbody>${rows}</tbody></table>${cards ? `<div class="tables">${cards}</div>` : ''}`,
+    `<h1>${safe(list.title)}</h1><p class="sub">${safe([eventDay(list.eventDate), list.subtitle].filter(Boolean).join(', '))}</p><table><thead><tr><th></th>${w.numbered ? `<th>${safe(w.Number)}</th>` : ''}<th>Name</th>${w.group ? `<th>${safe(w.group)}</th>` : ''}<th>${safe(w.Spot)}</th></tr></thead><tbody>${rows}</tbody></table>${cards ? `<div class="tables">${cards}</div>` : ''}`,
+  );
+}
+
+/** What the kitchen needs: how many of each meal, for which table, and who must not eat what. */
+export function printKitchen(list: SeatingList) {
+  const w = wordsOf(list);
+  const coming = list.guests.filter((g) => g.reply !== 'no');
+  const tables = new Map(list.tables.map((t) => [t.id, t.name]));
+  const spot = (id: string | null) => tables.get(id ?? '') ?? `No ${w.spot} yet`;
+  const cells = (counts: Map<string, number>, tag = 'td') => [...list.meals, ''].map((m) => `<${tag} class="n">${counts.get(m) || (tag === 'th' ? 0 : '')}</${tag}>`).join('');
+  const all = mealTotals(coming, list.meals);
+  const by = guestsByTable({ guests: coming });
+  const lines = [...list.tables.map((t) => t.id), null]
+    .filter((id) => by.get(id)?.length)
+    .map((id) => `<tr><td>${safe(spot(id))}</td><td class="n">${heads(by.get(id)!)}</td>${list.meals.length ? cells(mealTotals(by.get(id)!, list.meals)) : ''}</tr>`)
+    .join('');
+  const diets = coming
+    .filter((g) => g.diet)
+    .map((g) => `<tr><td>${safe(spot(g.tableId))}${g.seat ? `, seat ${safe(g.seat)}` : ''}</td><td>${safe(g.name)}</td><td><b>${safe(g.diet)}</b></td><td>${safe(mealsOf(g, list.meals).filter(Boolean).join(', '))}</td></tr>`)
+    .join('');
+  const heading = list.meals.map((m) => `<th class="n">${safe(m)}</th>`).join('') + (list.meals.length ? '<th class="n">Not chosen</th>' : '');
+  printPage(
+    `${list.title}: kitchen`,
+    `@page{margin:14mm}body{font-size:11.5pt;line-height:1.4}h1{font-size:18pt}h2{font-size:14pt;margin:9mm 0 3mm}.sub{color:#45506e;margin:1mm 0 6mm}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:2mm;border-bottom:.3mm solid #d5dcec;vertical-align:top}.n{text-align:right}tr{break-inside:avoid}tfoot th{border-top:.6mm solid #0e1733;border-bottom:0}`,
+    `<h1>${safe(list.title)}</h1><p class="sub">${safe([eventDay(list.eventDate), list.subtitle, `${heads(coming)} people`].filter(Boolean).join(', '))}</p>
+    <h2>Meals for each ${safe(w.spot)}</h2><table><thead><tr><th>${safe(w.Spot)}</th><th class="n">People</th>${heading}</tr></thead><tbody>${lines}</tbody><tfoot><tr><th>Together</th><th class="n">${heads(coming)}</th>${list.meals.length ? cells(all, 'th') : ''}</tr></tfoot></table>
+    <h2>Allergies</h2>${diets ? `<table><thead><tr><th>${safe(w.Spot)}</th><th>Name</th><th>Must not have</th><th>Meal</th></tr></thead><tbody>${diets}</tbody></table>` : '<p>Nobody told us about an allergy.</p>'}`,
   );
 }

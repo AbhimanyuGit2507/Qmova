@@ -74,8 +74,8 @@ const events: IndustryPack = {
     items: [
       { name: "Gala or awards dinner", note: "Tables, dinner and a gift on the way out.", steps: ["Entry", "Dinner", "Drinks", "Gift bag"] },
       { name: "Conference", note: "Badge in the morning, lunch at noon.", steps: ["Registration", "Badge", "Lunch", "Certificate"] },
-      { name: "Wedding", note: "Guests type their name and see where their family sits.", steps: ["Scan the banner", "Find the table", "Dinner"] },
-      { name: "Staff day", note: "One meal and two drinks each, without paper vouchers.", steps: ["Check in", "Meal", "Drinks", "Shirt"] },
+      { name: "Wedding", note: "Guests answer before the day, then find their family's table by name.", steps: ["Reply and meal", "Scan the banner", "Find the table", "Dinner"] },
+      { name: "Staff day", note: "Everyone finds their bus by name. One meal and two drinks each, without paper vouchers.", steps: ["Find the bus", "Check in", "Meal", "Drinks", "Shirt"] },
       { name: "Graduation or school event", note: "Gown out, gown back.", steps: ["Register", "Gown", "Seated", "Return gown"] },
     ],
   },
@@ -94,7 +94,7 @@ const events: IndustryPack = {
   ],
   extras: [
     { title: "Reminders", body: "Sent a day and two hours before the start." },
-    { title: "Forms", body: "Ask about diets, seating or shirt size before the day." },
+    { title: "Replies and meals", body: "Guests say if they come, choose a meal and name any allergy. The kitchen gets one sheet with every table." },
     { title: "Staff access", body: "You decide which screens temporary staff can open." },
     { title: "Codes on WhatsApp", body: "Guests get their code in the chat they already use.", plan: "Growth" },
     { title: "Your logo and colours", body: "On the booking page and the guest's screen.", plan: "Growth" },
@@ -109,6 +109,7 @@ const events: IndustryPack = {
     { q: "What if the venue Wi-Fi is bad?", a: "Scanning needs a connection, so plan on mobile data from the phones doing the scanning and test it at the venue beforehand." },
     { q: "Can temporary staff learn it on the day?", a: "Yes. Scanning is one screen: point the camera and read the result." },
     { q: "Do you charge per ticket?", a: "There is no commission per ticket. Card payments through Stripe carry a small platform fee plus Stripe's own fee. Each plan has a daily limit on visits, so check it against your guest count." },
+    { q: "I plan weddings for other people. Does each one get its own page?", a: "Yes. Each event has its own name, colours, photo and banner, and you can leave your own name off. The couple gets a private link to keep the guest list, without an account." },
     { q: "Can one code cover a whole table?", a: "Yes. A booking can include accompanying guests, and meal and drink allowances grow with the party." },
     { q: "What if a guest shares a screenshot of the code?", a: "The first scan counts. The next person to show the same code is told it was already used, and your staff see when." },
     { q: "Can I use it for one event only?", a: "Yes. Plans are monthly, and the trial lets you test the whole flow with your own team first." },

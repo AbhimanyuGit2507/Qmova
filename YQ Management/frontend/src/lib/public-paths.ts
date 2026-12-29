@@ -17,6 +17,7 @@ const PUBLIC_PREFIXES = [
   '/pay',
   '/news',
   '/seat',
+  '/host',
   '/alerts',
 ];
 
