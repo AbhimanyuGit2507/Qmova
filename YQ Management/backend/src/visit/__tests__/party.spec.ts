@@ -1,9 +1,6 @@
 import { companions, pricedPeople } from '../party';
 import { billItems } from '../../invoice/visit-bill';
-import {
-  startingStages,
-  startsWithPartySize,
-} from '../../service-flow/business-catalog';
+import { startsWithPartySize } from '../../service-flow/business-catalog';
 
 describe('how many people a ticket is for', () => {
   it.each([
@@ -39,11 +36,5 @@ describe('how many people a ticket is for', () => {
     expect(startsWithPartySize('qsr_takeaway', 'Order Pickup')).toBe(false);
     expect(startsWithPartySize('hotel_resort', 'Guest Check-in')).toBe(false);
     expect(startsWithPartySize('dental_clinic', 'Lunch check-up')).toBe(false);
-  });
-
-  it('keeps ready-made stages under the new South African names', () => {
-    expect(
-      startingStages('licensing_center', 'Driving Licence Renewal')?.stages,
-    ).toHaveLength(3);
   });
 });

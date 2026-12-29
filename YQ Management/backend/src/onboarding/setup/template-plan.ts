@@ -67,7 +67,7 @@ export function planFromTemplate(key: string): SetupPlan | null {
 }
 
 const STOP = new Set(
-  'and the our we for with that they them their have has from into one two run runs small big business customers customer people come take want need which where when then after before also only each per all any are who get give'.split(
+  'and the our we for with that they them their have has from into one two run runs small big business customers customer people come take want need which where when then after before also only each per all any are who get give service shop set add price open time day name make office place centre'.split(
     ' ',
   ),
 );
@@ -90,8 +90,54 @@ const weights = (type: BusinessSubType) => {
   return out;
 };
 
+/** What owners call it when that is not in the name of a set-up. The first match
+ *  counts, so an event at a restaurant comes before the restaurant. */
+const CALLED: [RegExp, string][] = [
+  [/wedding|seating plan|bruilof|शादी/i, 'wedding_seating'],
+  [/\bstaff (day|party)|year.end|gala\b/i, 'gala_staff_event'],
+  [/festival|concert/i, 'festival_concert'],
+  [/conference|\bexpo\b|exhibition/i, 'conference_expo'],
+  [/dentist|dental|tandarts|\bteeth/i, 'dental_clinic'],
+  [/\bvets?\b|veterinar/i, 'veterinary_clinic'],
+  [/physio|chiropract/i, 'physio_allied'],
+  [/optometr|optician|eye test/i, 'optometrist'],
+  [/pharmac|dispensary|apteek/i, 'pharmacy'],
+  [/\bhospital/i, 'hospital_outpatient'],
+  [
+    /\bdoctor|\bgp\b|\bclinic|vaccin|injection|dokter|क्लिनिक|डॉक्टर/i,
+    'general_practice',
+  ],
+  [/panel ?beat|collision/i, 'panel_beater'],
+  [/car ?wash|valet/i, 'car_wash'],
+  [/\b(phone|laptop|computer|screen) repair/i, 'device_repair'],
+  [
+    /mechanic|garage|tyre|\b(service|repair|fix)s? (your )?(cars?|vehicles?)/i,
+    'auto_repair_shop',
+  ],
+  [/driving licen|learner.?s? licen/i, 'licensing_center'],
+  [/\bvisas?\b/i, 'visa_office'],
+  [/passport|birth certificate|home affairs|\bcivic/i, 'civic_services'],
+  [/municipal/i, 'municipal_office'],
+  [/barber|beard/i, 'barbershop'],
+  [/\bnails?\b|manicure/i, 'nail_bar'],
+  [/\bspa\b|massage/i, 'spa_wellness'],
+  [/facial|\bbrow|\blash|\bskin/i, 'skin_brow_studio'],
+  [/hair|braid|salon/i, 'hair_salon'],
+  [/yoga|pilates|\bgym|fitness|personal train/i, 'gym_fitness_center'],
+  [/lawyer|attorney|legal/i, 'law_firm'],
+  [/accountant|\btax(es)?\b|bookkeep/i, 'accounting_firm'],
+  [/universit|college|\bstudents?\b/i, 'student_services'],
+  [/\bbank\b/i, 'retail_bank'],
+  [/restaurant|bistro/i, 'dine_in_restaurant'],
+  [/warehouse|\btrucks?\b.*(load|dock)/i, 'warehouse_distribution'],
+];
+
+export const CALLED_TYPES = CALLED.map(([, type]) => type);
+
 /** The ready-made set-up closest to somebody's words, for when no model answers. */
 export function planFromWords(words: string): SetupPlan | null {
+  const called = CALLED.find(([name]) => name.test(words));
+  if (called) return planFromTemplate(called[1]);
   const said = new Set(wordsIn(words));
   const scored = BUSINESS_CATALOG.flatMap((i) => i.subTypes)
     .map((type) => {

@@ -4,10 +4,17 @@ import {
   resolveCanonicalIndustry,
 } from '@yq/shared';
 import { isHealthcareBusiness } from '../../common/privacy.util';
-import { BUSINESS_CATALOG, startingStages } from '../business-catalog';
+import { planFromTemplate } from '../../onboarding/setup/template-plan';
+import { BUSINESS_CATALOG } from '../business-catalog';
 import { getTemplate, INDUSTRY_TEMPLATES } from '../industry-templates';
 
 const types = BUSINESS_CATALOG.flatMap((i) => i.subTypes);
+
+/** The steps somebody gets who picks this ready-made service at sign-up. */
+const stagesOf = (type: string, service: string) =>
+  planFromTemplate(type)
+    ?.services.find((s) => s.name === service)
+    ?.stages.map((s) => s.name);
 
 describe('business types', () => {
   it.each(types.map((t) => [t.key, t]))(
@@ -79,16 +86,24 @@ describe('business types', () => {
   });
 
   it('gives a phone repair and an eye test stages of their own', () => {
-    expect(startingStages('device_repair', 'Screen')?.stages).toEqual([
+    expect(stagesOf('device_repair', 'Screen')).toEqual([
       'Book in the device',
       'Check and quote',
       'Repair',
       'Ready to collect',
     ]);
-    expect(startingStages('optometrist', 'Eye Test & Glasses')?.stages).toEqual(
-      ['Eye test', 'Choose frames', 'Glasses ready'],
-    );
-    expect(startingStages('optometrist', 'Eye Test')).toBeNull();
+    expect(stagesOf('optometrist', 'Eye Test & Glasses')).toEqual([
+      'Eye test',
+      'Choose frames',
+      'Glasses ready',
+    ]);
+    expect(stagesOf('optometrist', 'Eye Test')).toEqual([]);
+  });
+
+  it('keeps ready-made stages under the South African names', () => {
+    expect(
+      stagesOf('licensing_center', 'Driving Licence Renewal'),
+    ).toHaveLength(3);
   });
 
   it('has no two types with the same key or name', () => {
@@ -97,20 +112,13 @@ describe('business types', () => {
   });
 
   it('gives a haircut one stop and a car service its stages', () => {
-    expect(startingStages('barbershop', 'Haircut')).toBeNull();
-    expect(
-      startingStages('auto_repair_shop', 'Scheduled Maintenance')?.stages,
-    ).toEqual([
+    expect(stagesOf('barbershop', 'Haircut')).toEqual([]);
+    expect(stagesOf('auto_repair_shop', 'Scheduled Maintenance')).toEqual([
       'Vehicle check-in',
       'Work on the car',
       'Quality check',
       'Ready for collection',
     ]);
-    // A name of the owner's own gets the usual stages of the trade.
-    expect(startingStages('auto_repair_shop', 'Gearbox')?.stages).toContain(
-      'Diagnosis and quote',
-    );
-    expect(startingStages('my own type', 'Anything')).toBeNull();
   });
 
   it('sends results only to stages of the same template', () => {

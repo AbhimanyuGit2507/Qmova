@@ -38,8 +38,14 @@ export const asLanguage = (code: unknown): Language | null =>
   LANGUAGES.find((l) => l.code === String(code ?? '').toLowerCase().split('-')[0])?.code ?? null;
 
 export const getLanguage = () => language;
+/** Many browsers do not know the Zulu months and write "M02 6" instead. */
+const knowsMonths = (locale: string) => !/M\d/.test(new Date(0).toLocaleDateString(locale, { month: 'long', timeZone: 'UTC' }));
+
 /** For dates and numbers. Undefined in English, which keeps the device's own format. */
-export const getLocale = () => LANGUAGES.find((l) => l.code === language)?.locale;
+export const getLocale = () => {
+  const locale = LANGUAGES.find((l) => l.code === language)?.locale;
+  return locale && !knowsMonths(locale) ? 'en-ZA' : locale;
+};
 
 /** Re-draws the calling page, and everything below it, when the language changes. */
 export const useLanguage = () => useSyncExternalStore(subscribe, getLanguage, () => 'en' as Language);

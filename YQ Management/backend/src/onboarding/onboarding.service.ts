@@ -9,7 +9,6 @@ import { fieldsOf } from './setup/plan-steps';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   BUSINESS_CATALOG,
-  startingStages,
   startsWithPartySize,
 } from '../service-flow/business-catalog';
 
@@ -155,7 +154,7 @@ export class OnboardingService {
    * Provision multiple locations at once (new multi-location provisioning).
    * Validates plan quota limits against live DB plan configuration.
    * Activates trial subscription if plan is trial/free.
-   * Returns a map of { locationId, serviceIds[], staged[] } per location.
+   * Returns a map of { locationId, serviceIds[] } per location.
    */
   async provisionMulti(
     tenantId: string,
@@ -252,8 +251,6 @@ export class OnboardingService {
         locationId: string;
         locationName: string;
         serviceIds: string[];
-        /** Services that start with stages, to be applied once saved. */
-        staged: { serviceId: string; templateKey: string; stages: string[] }[];
       }> = [];
 
       for (const locPayload of payload.locations) {
@@ -275,7 +272,6 @@ export class OnboardingService {
         });
 
         const serviceIds: string[] = [];
-        const staged: (typeof provisionedLocations)[number]['staged'] = [];
 
         // 3. Create Services and Queues
         for (const svc of locPayload.services) {
@@ -303,8 +299,6 @@ export class OnboardingService {
           });
 
           serviceIds.push(service.id);
-          const start = startingStages(locPayload.businessType, svc.name);
-          if (start) staged.push({ serviceId: service.id, ...start });
 
           await tx.queue.create({
             data: {
@@ -345,7 +339,6 @@ export class OnboardingService {
           locationId: location.id,
           locationName: locPayload.name,
           serviceIds,
-          staged,
         });
       }
 

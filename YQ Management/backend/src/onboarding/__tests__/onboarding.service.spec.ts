@@ -195,7 +195,6 @@ describe('OnboardingService', () => {
       expect(res.success).toBe(true);
       expect(res.locations).toHaveLength(1);
       expect(res.locations[0].serviceIds).toHaveLength(2);
-      expect(res.locations[0].staged).toEqual([]);
 
       // Verify subscription upsert was called with trial status
       expect(prisma.subscription.upsert).toHaveBeenCalledWith(

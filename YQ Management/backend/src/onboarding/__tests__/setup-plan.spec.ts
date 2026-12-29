@@ -9,7 +9,11 @@ import { validateSync } from 'class-validator';
 import { BUSINESS_CATALOG } from '../../service-flow/business-catalog';
 import { SaveStepsDto } from '../../service-flow/dto/save-steps.dto';
 import { fieldsOf, stepsOf, turnsOf } from '../setup/plan-steps';
-import { planFromTemplate, planFromWords } from '../setup/template-plan';
+import {
+  CALLED_TYPES,
+  planFromTemplate,
+  planFromWords,
+} from '../setup/template-plan';
 
 const plan = (over: object): SetupPlan =>
   readSetupPlan({ services: [{ name: 'Haircut' }], ...over })!;
@@ -62,7 +66,14 @@ describe('reading a set-up', () => {
           price: -5,
           spots: 0,
           stages: [
-            { name: 'Drinks', kind: 'collect', count: 1e9, minutes: 'abc' },
+            {
+              name: 'Drinks',
+              kind: 'collect',
+              unit: 'drink',
+              count: 1e9,
+              minutes: 'abc',
+            },
+            { name: 'Photo', kind: 'collect', count: 1 },
           ],
         },
         { name: 'Free', price: 0, minutes: null },
@@ -72,6 +83,8 @@ describe('reading a set-up', () => {
     expect(services[0]).toMatchObject({ minutes: 1440, price: null, spots: 1 });
     expect(services[0].name).toHaveLength(SETUP_LIMITS.name);
     expect(services[0].stages[0]).toMatchObject({ count: 99, minutes: 5 });
+    // Nothing is named to hand over, so this is a normal step.
+    expect(services[0].stages[1].kind).toBe('help');
     expect(services[1]).toMatchObject({ price: null, minutes: 30 });
     expect(services[2]).toMatchObject({ price: 1250.5, minutes: 45 });
   });
@@ -405,5 +418,82 @@ describe('results that change what comes next', () => {
   it('come along with a ready-made set-up', () => {
     const made = planFromTemplate('auto_repair_shop')!;
     expect(made.services.flatMap((s) => turnsOf(s)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('what models often get wrong', () => {
+  it('uses the party size box instead of a question about it', () => {
+    const { services } = plan({
+      services: [
+        {
+          name: 'Dining',
+          questions: [
+            { ask: 'How many people?', kind: 'number' },
+            { ask: 'Any allergies?', kind: 'text' },
+          ],
+        },
+      ],
+    });
+    expect(services[0].party).toBe(true);
+    expect(services[0].questions.map((q) => q.ask)).toEqual(['Any allergies?']);
+  });
+
+  it('tells people what to bring instead of asking it', () => {
+    const { services } = plan({
+      services: [
+        {
+          name: 'Passport',
+          about: 'Apply for a passport.',
+          questions: [
+            { ask: 'Bring old ID and two photos?' },
+            { ask: 'How many people live in your home?' },
+          ],
+        },
+      ],
+    });
+    expect(services[0]).toMatchObject({
+      about: 'Apply for a passport. Bring old ID and two photos.',
+      party: false,
+    });
+    expect(services[0].questions.map((q) => q.ask)).toEqual([
+      'How many people live in your home?',
+    ]);
+  });
+
+  it('keeps a door at an event that only has tables', () => {
+    const { services, seating } = plan({
+      services: [],
+      seating: { tables: 30, seatsPerTable: 10 },
+    });
+    expect(seating).toMatchObject({ tables: 30, seats: 10 });
+    expect(services).toMatchObject([
+      { name: 'Guest arrival', book: false, walkIn: true, stages: [] },
+    ]);
+  });
+});
+
+describe('the closest ready-made set-up', () => {
+  it.each([
+    ['I am a dentist with one chair', 'dental_clinic'],
+    ['We service cars and change tyres', 'auto_repair_shop'],
+    ['people book haircuts and braids', 'hair_salon'],
+    ['yoga classes for 12 people', 'gym_fitness_center'],
+    ['ID, passport and birth certificates', 'civic_services'],
+    ['a wedding at a restaurant', 'wedding_seating'],
+    ['vaccination at a school hall', 'general_practice'],
+    ['food truck', 'food_truck'],
+  ])('%s', (words, type) => {
+    expect(planFromWords(words)?.businessType).toBe(type);
+  });
+
+  it('gives nothing when the words name no business', () => {
+    expect(planFromWords('hello there')).toBeNull();
+    expect(planFromWords('dog grooming from home')).toBeNull();
+  });
+
+  it('names only set-ups that exist', () => {
+    // A renamed type would silently lead nowhere.
+    for (const key of CALLED_TYPES)
+      expect(planFromTemplate(key)).not.toBeNull();
   });
 });

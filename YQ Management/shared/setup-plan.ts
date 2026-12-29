@@ -100,6 +100,7 @@ const text = (value: unknown, most: number): string => {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const clean = String(value)
     .replace(/[<>*`#_]+/g, ' ')
+    .replace(/[\u2010-\u2012]/g, '-')
     .replace(/\s+[—–]\s+/g, ', ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -192,6 +193,8 @@ const readStage = (raw: Record<string, unknown>): SetupStage => {
   // A form without questions or a menu without items would be a dead end for the customer.
   if (kind === 'form' && !questions.length) kind = 'help';
   if (kind === 'order' && !items.length) kind = 'help';
+  // Nothing to hand over: the customer gets help, not a parcel.
+  if (kind === 'collect' && !text(raw.unit, 40)) kind = 'help';
   return {
     name: text(raw.name, SETUP_LIMITS.name),
     kind,
@@ -211,8 +214,16 @@ const readStage = (raw: Record<string, unknown>): SetupStage => {
   };
 };
 
+/** "How many people are coming?" is the party size, which has its own box. */
+const PARTY_QUESTION =
+  /^(how many (people|guests|persons)( (are|will) .*(com|join|attend|din|eat).*| in your (group|party))?|(number of (people|guests|persons)|party size|group size)|hoeveel (mense|gaste)( kom.*)?)\??$/i;
+/** "Bring your old ID" is something to know, not something to answer. */
+const TELLS = /^(please )?(bring|remember to|do not forget|don.t forget)\b/i;
+
 const readService = (raw: Record<string, unknown>): SetupService => {
   const book = yes(raw.book, true);
+  const asked = readQuestions(raw.questions);
+  const told = asked.filter((q) => TELLS.test(q.ask)).map((q) => q.ask.replace(/[?.]*$/, '.'));
   const stages = once(
     list(raw.stages)
       .map(readStage)
@@ -222,15 +233,15 @@ const readService = (raw: Record<string, unknown>): SetupService => {
   );
   return {
     name: text(raw.name, SETUP_LIMITS.name),
-    about: text(raw.about, SETUP_LIMITS.text),
+    about: text([text(raw.about, SETUP_LIMITS.text), ...told].join(' '), SETUP_LIMITS.text),
     minutes: whole(raw.minutes, 1, 1440, 30),
     price: money(raw.price),
     book,
     // A service nobody can join would be of no use.
     walkIn: yes(raw.walkIn, true) || !book,
-    party: yes(raw.party),
+    party: yes(raw.party) || asked.some((q) => PARTY_QUESTION.test(q.ask)),
     spots: whole(raw.spots, 1, 500, 1),
-    questions: readQuestions(raw.questions),
+    questions: asked.filter((q) => !PARTY_QUESTION.test(q.ask) && !TELLS.test(q.ask)),
     stages: pointResults(stages),
   };
 };
@@ -256,8 +267,10 @@ export function readSetupPlan(value: unknown): SetupPlan | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const services = once(list(raw.services).map(readService), (s) => s.name, SETUP_LIMITS.services);
-  if (!services.length) return null;
   const seating = raw.seating && typeof raw.seating === 'object' ? (raw.seating as Record<string, unknown>) : null;
+  // An event where guests only look up their table still has a door.
+  if (!services.length && seating) services.push(readService({ name: 'Guest arrival', minutes: 5, book: false, party: true }));
+  if (!services.length) return null;
   const welcome = (raw.welcome && typeof raw.welcome === 'object' ? raw.welcome : {}) as Record<string, unknown>;
   const date = String(seating?.date ?? '').slice(0, 10);
   return {

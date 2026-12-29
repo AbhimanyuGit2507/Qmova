@@ -1100,22 +1100,6 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
 export const findSubType = (key?: string | null): BusinessSubType | undefined =>
   BUSINESS_CATALOG.flatMap((i) => i.subTypes).find((s) => s.key === key);
 
-/**
- * The stages a service starts with, or null when it is a single stop. Uses the
- * business's own type for a name that is not in the catalogue.
- */
-export function startingStages(
-  businessType: string,
-  serviceName: string,
-): { templateKey: string; stages: string[] } | null {
-  const type = findSubType(businessType);
-  const known = type?.services.find((s) => s.name === serviceName);
-  const stages = known ? known.stages : type?.stages;
-  return type && stages?.length
-    ? { templateKey: type.flowTemplateKey, stages }
-    : null;
-}
-
 /** Tables, dinners and guest lists: one ticket is often for a group. */
 export function startsWithPartySize(
   businessType: string,

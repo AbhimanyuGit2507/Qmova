@@ -48,6 +48,8 @@ export async function askModels(
   body: object | ((model: ChatModel) => object),
   opts: {
     onWait?: () => void;
+    /** How long one model gets. */
+    timeoutMs?: number;
     sleep?: (ms: number) => Promise<unknown>;
   } = {},
 ): Promise<{ res: Response; model: ChatModel }> {
@@ -61,7 +63,7 @@ export async function askModels(
     try {
       const res = await fetch(model.endpoint, {
         method: 'POST',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${model.apiKey}`,

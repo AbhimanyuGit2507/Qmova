@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   readSetupPlan,
   resolveCanonicalIndustry,
@@ -18,7 +13,6 @@ import {
   backupModels,
   type ChatModel,
   geminiModel,
-  NoModelAnswered,
 } from '../../copilot/copilot-models';
 import type { BranchScopedUser } from '../../membership/branch-scope.util';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -27,6 +21,7 @@ import { ServiceFlowService } from '../../service-flow/service-flow.service';
 import type { ApplySetupDto, ProposeSetupDto } from '../dto/setup.dto';
 import { OnboardingService } from '../onboarding.service';
 import { stepsOf, turnsOf } from './plan-steps';
+import { SETUP_SCHEMA } from './setup-schema';
 import { SETUP_PROMPT, setupQuestion } from './setup-prompt';
 import { planFromTemplate, planFromWords } from './template-plan';
 
@@ -71,11 +66,12 @@ function withUsualDays(plan: unknown): unknown {
   const raw = plan as { hours?: unknown; businessType?: unknown } | null;
   const days = raw?.hours;
   if (!days || typeof days !== 'object') return plan;
-  const said = Object.entries(days);
+  const said = Object.entries(days).filter(([, hours]) => hours !== null);
   const closed = (hours: unknown) =>
     typeof hours === 'string'
       ? !/\d/.test(hours)
       : !Array.isArray(hours) || !hours.length;
+  // A day that is null was not spoken about.
   if (!said.length || !said.every(([, hours]) => closed(hours))) return plan;
   const type = typeof raw.businessType === 'string' ? raw.businessType : '';
   return {
@@ -91,6 +87,41 @@ function withUsualDays(plan: unknown): unknown {
 const NOT_HERE =
   /\b(sms|whatsapp|e-?mails?|text messages?|reminders?|pay(ment)?s? online|online pay\w*|photos?|loyalty|discounts?|memberships?|surveys?|feedback|ratings?|reports?|maps?|wait ?lists?|waiting (room|area)|screens?|notifications?)\b/i;
 
+/** Is this answer of any use? */
+export function judge(
+  answer: Record<string, unknown> | null,
+  current: SetupPlan | null,
+): 'good' | 'unreadable' | 'unchanged' {
+  if (!answer) return 'unreadable';
+  const plan = readSetupPlan(answer.plan);
+  // No plan at all is an answer too: "What kind of business is it?"
+  if (!plan)
+    return !answer.plan && line(answer.reply, 400) ? 'good' : 'unreadable';
+  return current &&
+    !setupChanges(current, plan).length &&
+    !answer.question &&
+    !answer.unchanged
+    ? 'unchanged'
+    : 'good';
+}
+
+/** What each model needs to be told to answer in the right shape. */
+const HOW: Record<string, object> = {
+  // The smaller one often misses the exact shape and is then refused.
+  'openai/gpt-oss-20b': { reasoning_effort: 'low' },
+  'openai/gpt-oss-120b': {
+    reasoning_effort: 'low',
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'setup', strict: true, schema: SETUP_SCHEMA },
+    },
+  },
+  'qwen/qwen3.8-27b': { reasoning_effort: 'none' },
+};
+
+/** Follows a long list of rules best, and can be held to an exact shape. */
+const SETUP_MODEL = 'openai/gpt-oss-120b';
+
 /** From the owner's words to a set-up they can look at, change and create. */
 @Injectable()
 export class SetupService {
@@ -104,17 +135,22 @@ export class SetupService {
   ) {}
 
   private models(): ChatModel[] {
-    const {
-      GEMINI_API_KEY,
-      GEMINI_MODEL,
-      GROQ_API_KEY,
-      GROQ_MODEL = 'qwen/qwen3.8-27b',
-    } = process.env;
+    const { GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY, GROQ_MODEL } =
+      process.env;
+    const [first, ...others] = GROQ_API_KEY
+      ? [
+          SETUP_MODEL,
+          ...backupModels(GROQ_API_KEY, GROQ_MODEL || 'qwen/qwen3.8-27b')
+            .map((m) => m.model)
+            .filter((m) => m !== SETUP_MODEL),
+        ].map((model) => ({ ...backupModels(GROQ_API_KEY, model)[0] }))
+      : [];
     return [
+      ...(first ? [first] : []),
       ...(GEMINI_API_KEY && GEMINI_API_KEY.length > 20
         ? [geminiModel(GEMINI_API_KEY, GEMINI_MODEL || 'gemini-3.5-flash-lite')]
         : []),
-      ...(GROQ_API_KEY ? backupModels(GROQ_API_KEY, GROQ_MODEL) : []),
+      ...others,
     ];
   }
 
@@ -151,10 +187,17 @@ export class SetupService {
     if (!answer) {
       // Never leave somebody who signs up with nothing to go on.
       const plan = current ?? planFromWords(message);
+      // Not a 503: the app takes that to mean that all of Qmova is down.
       if (!plan)
-        throw new ServiceUnavailableException(
-          'Copilot is busy right now. Try again in a minute, or start from a ready-made set-up below.',
-        );
+        return {
+          plan,
+          reply:
+            'Copilot is busy right now. Try again in a minute, or start from a ready-made set-up below.',
+          question: '',
+          ideas: [],
+          changes: [],
+          by: 'template',
+        };
       return {
         plan,
         reply: current
@@ -167,19 +210,34 @@ export class SetupService {
       };
     }
 
-    const plan =
-      readSetupPlan(withUsualDays(answer.plan)) ??
-      current ??
-      planFromWords(message);
+    const plan = readSetupPlan(withUsualDays(answer.plan)) ?? current;
+    // We tell the model what day it is, and it likes to use that as the date of
+    // the event. An owner who means today says so.
+    if (
+      plan?.seating?.date === new Date().toISOString().slice(0, 10) &&
+      current?.seating?.date !== plan.seating.date &&
+      !message.includes(String(new Date().getUTCFullYear())) &&
+      !/\d{1,4}[-/.]\d{1,2}|today|tonight|vandag|vanaand|namhlanje|आज/i.test(
+        message,
+      )
+    )
+      plan.seating.date = null;
+    const changes = plan && current ? setupChanges(current, plan) : [];
+    const question = line(answer.question, 200);
     return {
       plan,
-      reply: line(answer.reply, 400),
-      question: line(answer.question, 200),
+      // A model can say "done" without doing anything.
+      reply:
+        current && !changes.length && !question
+          ? line(answer.unchanged, 300) ||
+            'Nothing was changed. Say it another way, or change it yourself below.'
+          : line(answer.reply, 400).replace(/\bstage(?=s?\b)/gi, 'step'),
+      question,
       ideas: (Array.isArray(answer.ideas) ? answer.ideas : [])
         .map((i) => line(i, 90))
         .filter((i) => i && !NOT_HERE.test(i))
         .slice(0, 3),
-      changes: plan && current ? setupChanges(current, plan) : [],
+      changes,
       by: 'copilot',
     };
   }
@@ -196,34 +254,42 @@ export class SetupService {
     let models = this.models();
     let tokens = 0;
     let found: Record<string, unknown> | null = null;
-    // A second model gets a turn when the first one's answer cannot be read.
-    for (let turn = 0; turn < 2 && !found && models.length; turn++) {
+    // Another model gets a turn when an answer cannot be read, or when it says
+    // that something was changed and nothing was.
+    for (let turn = 0; turn < 3 && models.length; turn++) {
       try {
-        const { res, model } = await askModels(models, ({ model: name }) => ({
-          messages,
-          temperature: 0.2,
-          max_completion_tokens: 4000,
-          response_format: { type: 'json_object' },
-          ...(name.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
-          ...(name.startsWith('qwen/') ? { reasoning_effort: 'none' } : {}),
-        }));
+        const { res, model } = await askModels(
+          models,
+          ({ model: name }) => ({
+            messages,
+            temperature: 0.2,
+            max_completion_tokens: 4000,
+            response_format: { type: 'json_object' },
+            ...HOW[name],
+          }),
+          // Somebody is watching, and an answer takes about two seconds.
+          { timeoutMs: 15_000 },
+        );
         const body = (await res.json()) as {
           choices?: { message?: { content?: string } }[];
           usage?: { total_tokens?: number };
         };
         tokens += body.usage?.total_tokens ?? 0;
         const answer = jsonIn(body.choices?.[0]?.message?.content ?? '');
-        if (answer && (readSetupPlan(answer.plan) || line(answer.reply, 400)))
+        const verdict = judge(answer, question.plan ?? null);
+        if (verdict !== 'unreadable') found ??= answer;
+        if (verdict === 'good') {
           found = answer;
-        else {
-          this.logger.warn(`${model.model} gave a set-up that cannot be read`);
-          models = models.filter((m) => m.model !== model.model);
+          break;
         }
+        if (found && turn > 0) break;
+        this.logger.warn(`${model.model} gave a set-up that is ${verdict}`);
+        models = models.filter((m) => m.model !== model.model);
       } catch (err) {
-        if (!(err instanceof NoModelAnswered))
-          this.logger.warn(`No set-up: ${(err as Error).message}`);
-        else this.logger.warn(err.message);
-        break;
+        const why = (err as Error).message;
+        this.logger.warn(`No set-up: ${why}`);
+        // 400: its answer was badly formed, which is seldom so twice.
+        if (turn > 0 || !why.includes('HTTP 400')) break;
       }
     }
     await countAiUse(this.prisma, tenantId, tokens, Boolean(found)).catch(
