@@ -1,9 +1,11 @@
 import { Type } from 'class-transformer';
+import { FIND_BY, FINDER_KINDS } from '@yq/shared';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -15,13 +17,58 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { MAX_GUESTS, MAX_TABLES } from '../seating.limits';
+import {
+  MAX_ANSWERS,
+  MAX_GUESTS,
+  MAX_MEALS,
+  MAX_TABLES,
+} from '../seating.limits';
 
 const given = (_: object, v: unknown) => v !== undefined && v !== null;
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /** Everything but the name, which a new list must have. */
 class SeatingSettingsDto {
+  @IsOptional()
+  @IsIn(FINDER_KINDS)
+  kind?: string;
+
+  @IsOptional()
+  @IsIn(FIND_BY)
+  findBy?: string;
+
+  @ValidateIf(given)
+  @Matches(/^#[0-9a-f]{6}$/i, { message: 'Choose a colour.' })
+  color?: string | null;
+
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(500)
+  coverUrl?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  showBusiness?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  replies?: boolean;
+
+  @ValidateIf(given)
+  @Matches(DAY, { message: 'Choose a day.' })
+  replyBy?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_MEALS, { message: `Add up to ${MAX_MEALS} meals.` })
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  meals?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  tablesLater?: boolean;
+
   @ValidateIf(given)
   @IsString()
   @MaxLength(160)
@@ -142,6 +189,37 @@ export class SaveTableDto {
 class GuestDetailsDto {
   @ValidateIf(given)
   @IsString()
+  @MaxLength(40)
+  ref?: string | null;
+
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(30)
+  phone?: string | null;
+
+  @ValidateIf(given)
+  @IsIn(['yes', 'no'])
+  reply?: string | null;
+
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(60)
+  meal?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  extraMeals?: string[];
+
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(300)
+  diet?: string | null;
+
+  @ValidateIf(given)
+  @IsString()
   @MaxLength(120)
   party?: string | null;
 
@@ -211,6 +289,26 @@ export class ImportRowDto {
   @IsString()
   @MaxLength(300)
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  ref?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  meal?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  diet?: string;
 }
 
 export class ImportGuestsDto {
@@ -258,6 +356,45 @@ export class ChangeGuestsDto extends SomeGuestsDto {
   @IsOptional()
   @IsBoolean()
   arrived?: boolean;
+
+  /** What they collect is ready. */
+  @IsOptional()
+  @IsBoolean()
+  ready?: boolean;
+
+  /** They got their invitation. */
+  @IsOptional()
+  @IsBoolean()
+  invited?: boolean;
+}
+
+export class SeatEveryoneDto {
+  /** Also give everyone a seat number at their table. */
+  @IsOptional()
+  @IsBoolean()
+  numbers?: boolean;
+}
+
+export class CopySeatingPlanDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Give the event a name.' })
+  @MaxLength(120)
+  title: string;
+
+  @ValidateIf(given)
+  @Matches(DAY, { message: 'Choose a day.' })
+  eventDate?: string | null;
+
+  /** Also the people, without their answers. */
+  @IsOptional()
+  @IsBoolean()
+  guests?: boolean;
+}
+
+export class HostLinkDto {
+  /** false switches the link off; true makes a new one. */
+  @IsBoolean()
+  on: boolean;
 }
 
 export class RemoveGuestsDto extends SomeGuestsDto {}
@@ -279,4 +416,43 @@ export class ArriveDto extends PickDto {
   @IsOptional()
   @IsBoolean()
   everyone?: boolean;
+}
+
+class ReplyPersonDto extends PickDto {
+  @IsBoolean()
+  coming: boolean;
+
+  /** How many come along without a name. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  extra?: number;
+
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(60)
+  meal?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  extraMeals?: string[];
+
+  /** Left out keeps what they said before. */
+  @ValidateIf(given)
+  @IsString()
+  @MaxLength(300)
+  diet?: string | null;
+}
+
+export class ReplyDto extends PickDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_ANSWERS)
+  @ValidateNested({ each: true })
+  @Type(() => ReplyPersonDto)
+  people: ReplyPersonDto[];
 }

@@ -129,8 +129,10 @@ describe('finding a guest by what they typed', () => {
         party: `Surname${i % 400}`,
       })),
     );
-    const start = Date.now();
+    // The work itself, not the wait for a busy machine.
+    const start = process.cpuUsage();
     for (let i = 0; i < 10; i++) findGuests(many, 'guest1500 surnme300');
-    expect((Date.now() - start) / 10).toBeLessThan(100);
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000 / 10).toBeLessThan(100);
   });
 });

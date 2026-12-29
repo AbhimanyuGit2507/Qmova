@@ -2728,6 +2728,22 @@ model SeatingPlan {
   open           Boolean        @default(true)
   /// A picture of the room.
   mapUrl         String?
+  /// Which words are used: wedding, conference, exam, travel, pickup, other.
+  kind           String         @default("wedding")
+  /// What people type: name, number or code.
+  findBy         String         @default("name")
+  /// The look of this one event, instead of the look of the business.
+  color          String?
+  coverUrl       String?
+  showBusiness   Boolean        @default(true)
+  /// Guests say whether they come, and choose one of these meals.
+  replies        Boolean        @default(false)
+  replyBy        DateTime?      @db.Date
+  meals          String[]       @default([])
+  /// Keep the table secret until the day before.
+  tablesLater    Boolean        @default(false)
+  /// The private link for the hosts, who look after the guest list themselves.
+  hostToken      String?        @unique
   createdAt      DateTime       @default(now())
   /// Changes with every change to the guests or tables, but not with an arrival.
   updatedAt      DateTime       @default(now())
@@ -2760,26 +2776,43 @@ model SeatingTable {
 }
 
 model SeatingGuest {
-  id        String        @id @default(uuid())
-  tenantId  String
-  planId    String
-  tableId   String?
+  id         String        @id @default(uuid())
+  tenantId   String
+  planId     String
+  tableId    String?
   /// What a guest's own phone holds, instead of the id.
-  token     String        @unique
-  name      String
+  token      String        @unique
+  name       String
   /// Guests with the same words here came together, at one table or at several.
-  party     String?
-  seat      String?
+  party      String?
+  seat       String?
   /// People who come along without a name on the list.
-  extra     Int           @default(0)
+  extra      Int           @default(0)
   /// For the team only, never shown to guests.
-  note      String?
-  arrivedAt DateTime?
-  createdAt DateTime      @default(now())
-  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan      SeatingPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
-  table     SeatingTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  note       String?
+  arrivedAt  DateTime?
+  /// A student, booking or order number, or a private code.
+  ref        String?
+  phone      String?
+  /// When what they collect is ready.
+  readyAt    DateTime?
+  invitedAt  DateTime?
+  /// yes, no, or nothing yet.
+  reply      String?
+  repliedAt  DateTime?
+  /// How many could come along, kept when fewer do.
+  mayBring   Int?
+  meal       String?
+  /// The meals of those who come along without a name.
+  extraMeals String[]      @default([])
+  /// Allergies, encrypted; erased some time after the event.
+  diet       String?
+  createdAt  DateTime      @default(now())
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan       SeatingPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  table      SeatingTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
 
+  @@unique([planId, ref])
   @@index([planId])
   @@index([tableId])
   @@index([tenantId])

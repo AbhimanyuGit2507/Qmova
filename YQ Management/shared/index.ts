@@ -17,3 +17,4 @@ export * from './plan-look';
 export * from './alerts';
 export * from './marketing';
 export * from './setup-plan';
+export * from './finder-kinds';

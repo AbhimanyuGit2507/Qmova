@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
+  finderName,
   readSetupPlan,
   resolveCanonicalIndustry,
   setupChanges,
   suggestedWeek,
+  type SetupFinder,
   type SetupPlan,
   type SetupService as PlannedService,
 } from '@yq/shared';
@@ -361,20 +363,29 @@ export class SetupService {
         missing.push('the welcome on your booking page');
       });
 
-    let seating: { id: string; code: string } | null = null;
+    let seating: {
+      id: string;
+      code: string;
+      kind: SetupFinder['kind'];
+    } | null = null;
     if (plan.seating) {
       try {
-        seating = await this.seating.create(user, {
+        const made = await this.seating.create(user, {
           title: plan.seating.title || dto.placeName.trim(),
           eventDate: plan.seating.date,
+          kind: plan.seating.kind,
+          findBy: plan.seating.findBy,
+          replies: plan.seating.replies,
+          meals: plan.seating.meals,
           tables: plan.seating.tables,
           seats: plan.seating.seats,
           locationId,
           serviceId: serviceIds[0],
         });
+        seating = { ...made, kind: plan.seating.kind };
       } catch (err) {
-        this.logger.error('No table finder', err);
-        missing.push('the table finder');
+        this.logger.error('No finder', err);
+        missing.push(`the ${finderName(plan.seating)}`);
       }
     }
     return { locationId, serviceIds, seating, missing };
@@ -434,7 +445,7 @@ export class SetupService {
     });
     const seating = await this.prisma.seatingPlan.findFirst({
       where: { tenantId },
-      select: { id: true, code: true },
+      select: { id: true, code: true, kind: true },
     });
     return {
       locationId: services[0]?.locationId ?? null,
