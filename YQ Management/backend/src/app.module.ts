@@ -61,6 +61,7 @@ import { SystemLogModule } from './system-log/system-log.module';
 import { PoliciesModule } from './policies/policies.module';
 import { GoogleModule } from './integrations/google/google.module';
 import { EmailNewsModule } from './email-news/email-news.module';
+import { SeatingModule } from './seating/seating.module';
 import { BlogsModule } from './blogs/blogs.module';
 import { PublicCheckinModule } from './public-checkin/public-checkin.module';
 import { SlaPolicyModule } from './sla-policy/sla-policy.module';
@@ -193,6 +194,7 @@ import { TeamAlertsModule } from './team-alerts/team-alerts.module';
     PoliciesModule,
     GoogleModule,
     EmailNewsModule,
+    SeatingModule,
     BlogsModule,
     PublicCheckinModule,
     SlaPolicyModule,
