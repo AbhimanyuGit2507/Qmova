@@ -406,6 +406,21 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         ],
       },
       {
+        key: 'wedding_seating',
+        name: 'Wedding or dinner with table seating',
+        description:
+          'Guests scan the banner, type their name and see where they and their family sit.',
+        flowTemplateKey: 'events_and_invitations',
+        services: [
+          { name: 'Guest Arrival', expectedDuration: 5 },
+          {
+            name: 'Dinner Guests',
+            stages: ['Meal', 'Drinks', 'Gift bag'],
+            expectedDuration: 5,
+          },
+        ],
+      },
+      {
         key: 'private_event',
         name: 'Private Event / Wedding',
         description: 'Guest management for private gatherings.',

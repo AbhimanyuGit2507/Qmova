@@ -377,7 +377,7 @@ const TYPES: Record<CanonicalIndustryId, string[]> = {
     'municipal_office', 'credit_lender',
   ],
   repair: ['auto_repair_shop', 'panel_beater', 'car_wash', 'service_centre', 'device_repair'],
-  events: ['conference_expo', 'private_event', 'concert_venue', 'sports_event', 'festival_concert', 'gala_staff_event'],
+  events: ['conference_expo', 'wedding_seating', 'private_event', 'concert_venue', 'sports_event', 'festival_concert', 'gala_staff_event'],
   retail: ['retail_store', 'specialty_retail', 'click_collect', 'phone_store'],
   general: [
     'general', 'other', 'logistics', 'hotel_resort', 'hotel', 'guest_house', 'gym_fitness_center', 'gym',
@@ -398,7 +398,7 @@ const WORDS: [CanonicalIndustryId, RegExp][] = [
   ['restaurant', /food|restaurant|caf[eé]|dining|cater|kitchen|\bbar\b/],
   ['banking', /\bbank|finance|insurance|visa|government|\bgov\b|civic|credit|\bloans?\b/],
   ['repair', /\bauto|repair|mechanic|garage|workshop|vehicle|\bcar\b/],
-  ['events', /event|conference|festival|venue|exhibition|concert/],
+  ['events', /event|conference|festival|venue|exhibition|concert|wedding|banquet|\bgala\b|graduation/],
   ['retail', /retail|\bshop\b|\bstore\b|pickup/],
 ];
 

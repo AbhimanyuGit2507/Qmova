@@ -12,9 +12,12 @@ function detectCustomDomainHost(): boolean {
 
 /** Pages whose form fills the screen: the banner must not sit on top of it. */
 const FORM_PAGES = ['/login', '/register', '/auth/forgot-password'];
+/** A guest at the door looks up a table. The page stores nothing optional, so there is nothing to ask. */
+const NOTHING_TO_ASK = ['/seat/[code]'];
 
 export default function CookieConsent() {
-  const onFormPage = FORM_PAGES.includes(useRouter().pathname);
+  const { pathname } = useRouter();
+  const onFormPage = FORM_PAGES.includes(pathname);
   const [showBanner, setShowBanner] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [hasStickyFooter, setHasStickyFooter] = useState(false);
@@ -126,7 +129,7 @@ export default function CookieConsent() {
     };
   }, [showBanner, showModal, hasStickyFooter, isMarketing, onFormPage]);
 
-  if (!showBanner && !showModal) return null;
+  if ((!showBanner && !showModal) || NOTHING_TO_ASK.includes(pathname)) return null;
 
   return (
     <>

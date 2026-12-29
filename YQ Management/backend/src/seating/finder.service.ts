@@ -8,10 +8,9 @@ import {
   nameWords,
   plainName,
 } from './find-guest';
-import { MAX_CHOICES, OPEN_DAYS_AFTER } from './seating.limits';
+import { MAX_CHOICES, seatingOpenSince } from './seating.limits';
 import { dayText } from './seating.service';
 
-const DAY_MS = 86_400_000;
 /** Lists kept ready in memory; a wedding asks for the same one all evening. */
 const KEEP = 50;
 
@@ -23,9 +22,7 @@ interface ListedGuest {
 }
 
 export const isOpen = (plan: { open: boolean; eventDate: Date | null }) =>
-  plan.open &&
-  (!plan.eventDate ||
-    Date.now() < plan.eventDate.getTime() + OPEN_DAYS_AFTER * DAY_MS);
+  plan.open && (!plan.eventDate || plan.eventDate > seatingOpenSince());
 
 /** What a guest sees after scanning the banner. Nobody is signed in here. */
 @Injectable()

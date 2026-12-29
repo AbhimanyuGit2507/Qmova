@@ -13,6 +13,7 @@ import {
   branchToSave,
   scopeWhere,
 } from '../membership/branch-scope.util';
+import { LOOK_FIELDS, tenantLook } from '../email/tenant-look';
 import { PrismaService } from '../prisma/prisma.service';
 import { portalUrl } from '../utils/portal-url';
 import { autoSeat } from './auto-seat';
@@ -110,19 +111,17 @@ export class SeatingService {
       }),
       this.prisma.tenant.findUnique({
         where: { id: user.tenantId },
-        select: {
-          name: true,
-          subdomain: true,
-          customPortalDomain: true,
-          customPortalDomainStatus: true,
-        },
+        select: { ...LOOK_FIELDS, subdomain: true, customPortalDomain: true },
       }),
     ]);
     const { tenantId: _t, eventDate, ...rest } = plan;
+    const look = tenantLook(null, tenant);
     return {
       ...rest,
       eventDate: dayText(eventDate),
-      business: tenant?.name ?? '',
+      business: look.name,
+      color: look.color,
+      logoUrl: look.logoUrl,
       url: `${portalUrl(tenant)}/seat/${plan.code}`,
       tables,
       guests,

@@ -1,3 +1,4 @@
+import { seatingOpenSince } from '../seating/seating.limits';
 import {
   asksForRatings,
   normalizeCustomerExperience,
@@ -205,6 +206,19 @@ export class VisitPublicService {
             asksPartySize: true,
             priceCurrency: true,
             enableCatalog: true,
+            // A seating list with a day is over a few days later.
+            seatingPlans: {
+              where: {
+                open: true,
+                OR: [
+                  { eventDate: null },
+                  { eventDate: { gt: seatingOpenSince() } },
+                ],
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { code: true },
+            },
             catalog: {
               select: {
                 items: {
@@ -422,6 +436,7 @@ export class VisitPublicService {
             googleReviewUrl: asks ? googleReviewUrl(visit) : null,
           },
         },
+        seatCode: visit.service?.seatingPlans?.[0]?.code ?? null,
         calledTo: meta.calledTo ?? null,
         payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
         bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),
