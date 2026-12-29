@@ -86,7 +86,7 @@ describe('business types', () => {
   });
 
   it('gives a phone repair and an eye test stages of their own', () => {
-    expect(stagesOf('device_repair', 'Screen')).toEqual([
+    expect(stagesOf('device_repair', 'Fault Finding & Repair')).toEqual([
       'Book in the device',
       'Check and quote',
       'Repair',

@@ -18,6 +18,8 @@ interface ServiceStepProps {
   onNext: (e: React.FormEvent) => void;
   errorMsg: string;
   onViewTickets?: () => void;
+  /** The owner's own words, when this is the first screen. */
+  welcome?: { welcomeTitle?: string; welcomeMessage?: string } | null;
 }
 
 export const ServiceStep: React.FC<ServiceStepProps> = ({
@@ -30,7 +32,10 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
   onNext,
   errorMsg,
   onViewTickets,
+  welcome,
 }) => {
+  const welcomeTitle = welcome?.welcomeTitle?.trim();
+  const welcomeMessage = welcome?.welcomeMessage?.trim();
   const prefersReducedMotion = useReducedMotion();
   const [query, setQuery] = useState('');
 
@@ -98,14 +103,15 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            {tr('What do you need help with?')}
+            {welcomeTitle || tr('What do you need help with?')}
           </h1>
-          {selectedLocationName && (
+          {selectedLocationName && selectedLocationName !== welcomeTitle && (
             <Badge tone="neutral" size="sm">
               {selectedLocationName}
             </Badge>
           )}
         </div>
+        {welcomeMessage && <p className="text-base text-on-surface">{welcomeMessage}</p>}
         <p className="text-sm sm:text-base text-on-surface-variant">
           {branchServices.length !== 1
             ? tr('Choose one or more services.')

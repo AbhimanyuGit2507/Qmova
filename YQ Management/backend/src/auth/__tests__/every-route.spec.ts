@@ -63,6 +63,8 @@ const NO_BRANCH_IN: Record<string, string> = {
     'the list is of the whole business; see WholeBusinessGuard',
   TeamAlertsController: "someone's own alerts, or people of the same business",
   CopilotController: "someone's own chats; drafts check their own change",
+  SeatingController:
+    'SeatingService.find checks the branch of the list; the rest is part of it',
   'ClinicalController.getProfile': 'see authorizeCustomer',
   'ClinicalController.saveProfile': 'see authorizeCustomer',
   'UsersController.resendInvite': 'see mayPassOnInvite',
