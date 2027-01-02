@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_ABANDONED } from '../tenant-payments/confirm-paid-visit';
+import { CLOSED_AFTER_HOURS, REFUNDED_IN_FULL } from '../visit/close-visit';
 import { BookingChargeService } from './booking-charge.service';
 import { CancellationPolicyService } from './cancellation-policy.service';
 import { computeCancellationFee } from './fee-calculator';
@@ -189,8 +190,14 @@ export class BookingRulesHooksService {
       const result = await this.onAppointmentClosed(appt, {
         occurredAt: appt.updatedAt,
         now,
-        // Never paid for, so never confirmed: the time is free, without a fee.
-        ...(visits.some((v) => v.cancelReason === PAYMENT_ABANDONED) && {
+        // Never paid for, all the money was given back, or they came and nobody
+        // served them: the time is free again, without a fee.
+        ...(visits.some(
+          (v) =>
+            v.cancelReason === PAYMENT_ABANDONED ||
+            v.cancelReason === REFUNDED_IN_FULL ||
+            v.cancelReason === CLOSED_AFTER_HOURS,
+        ) && {
           previousStatus: 'PENDING_VERIFICATION',
         }),
       });

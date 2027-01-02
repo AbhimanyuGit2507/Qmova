@@ -21,7 +21,10 @@ function build(paymentTiming: string, balanceDue = 500) {
     visitStep: { updateMany: jest.fn() },
     visit: {
       findUnique: jest.fn().mockResolvedValue(row),
-      update: jest.fn().mockResolvedValue({ ...row, completedAt: new Date() }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest
+        .fn()
+        .mockResolvedValue({ ...row, completedAt: new Date() }),
     },
     service: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -80,7 +83,7 @@ describe('completeService payment gate without flowId', () => {
       awaitingPayment: { amount: 500, currency: 'ZAR' },
     });
     expect(service.db.$executeRaw).toHaveBeenCalled();
-    expect(service.tx.visit.update).not.toHaveBeenCalled();
+    expect(service.tx.visit.updateMany).not.toHaveBeenCalled();
     expect(service.tx.outboxEvent.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ type: 'VISIT_UPDATED' }),
     });
@@ -92,7 +95,7 @@ describe('completeService payment gate without flowId', () => {
       sendToPay: true,
     });
     expect(done).not.toHaveProperty('awaitingPayment');
-    expect(service.tx.visit.update).toHaveBeenCalled();
+    expect(service.tx.visit.updateMany).toHaveBeenCalled();
   });
 
   it('closes the visit by itself once the desk has the money', async () => {
@@ -118,7 +121,7 @@ describe('completeService payment gate without flowId', () => {
       staffId: 'reception',
     });
     // Queueing at the till is not service time, and the nurse gave the service.
-    expect(service.tx.visit.update).toHaveBeenCalledWith(
+    expect(service.tx.visit.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           currentState: 'COMPLETED',
@@ -132,7 +135,7 @@ describe('completeService payment gate without flowId', () => {
   it('leaves an ordinary visit alone when a deposit is paid', async () => {
     const service = build('CHECKOUT', 0);
     await service.onVisitPaid({ visitId: 'v1', tenantId: 't1' });
-    expect(service.tx.visit.update).not.toHaveBeenCalled();
+    expect(service.tx.visit.updateMany).not.toHaveBeenCalled();
   });
 });
 

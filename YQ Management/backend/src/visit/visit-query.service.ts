@@ -1,3 +1,4 @@
+import { OPEN_REQUEST } from '../tenant-payments/pay-link';
 import { BILL_INCLUDE, billOf } from '../invoice/visit-bill';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -387,6 +388,13 @@ export class VisitQueryService {
       where: { id },
       include: {
         ...BILL_INCLUDE,
+        // The customer was asked to pay and has not yet.
+        paymentRequests: {
+          where: OPEN_REQUEST,
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
         flow: {
           select: {
             paymentTiming: true,
@@ -403,6 +411,7 @@ export class VisitQueryService {
     return {
       visitId: id,
       ...billOf(visit),
+      askedToPayAt: visit.paymentRequests?.[0]?.createdAt ?? null,
       paymentTiming: visit.flow?.paymentTiming ?? null,
       autoSendInvoice: visit.flow?.autoSendInvoice ?? false,
       allowUnpaidCheckout: visit.flow?.allowUnpaidCheckout ?? false,

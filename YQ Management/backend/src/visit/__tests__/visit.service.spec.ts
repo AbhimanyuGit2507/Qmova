@@ -234,7 +234,8 @@ describe('VisitService', () => {
         ],
       };
       mockPrismaService.visit.findUnique.mockResolvedValue(mockVisit);
-      mockPrismaService.visit.update.mockResolvedValue({
+      mockPrismaService.visit.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.visit.findUniqueOrThrow.mockResolvedValue({
         ...mockVisit,
         currentState: 'COMPLETED',
         completedAt: new Date(),
@@ -260,9 +261,9 @@ describe('VisitService', () => {
         },
         data: expect.objectContaining({ status: 'SKIPPED' }),
       });
-      expect(mockPrismaService.visit.update).toHaveBeenCalledWith(
+      expect(mockPrismaService.visit.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'v1', currentState: 'IN_SERVICE' },
+          where: { id: 'v1', tenantId: 't1', currentState: 'IN_SERVICE' },
           data: expect.objectContaining({
             currentState: 'COMPLETED',
             currentStepId: null,

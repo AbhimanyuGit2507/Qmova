@@ -1,3 +1,4 @@
+import { CAME_AFTER_ALL, closeVisit } from '../visit/close-visit';
 import {
   BILL_INCLUDE,
   billOf,
@@ -540,6 +541,7 @@ export class VisitStepService {
         currentState: 'IN_SERVICE',
         currentStepId: step.id,
         serviceStart: parentVisit?.serviceStart || now,
+        ...CAME_AFTER_ALL,
         ...(actorUserRowId ? { operatorId: actorUserRowId } : {}),
       },
     });
@@ -709,7 +711,12 @@ export class VisitStepService {
     return updated;
   }
 
-  async skipStep(tenantId: string, visitStepId: string, staffId: string) {
+  async skipStep(
+    tenantId: string,
+    visitStepId: string,
+    staffId: string,
+    reason?: string,
+  ) {
     const step = await this.prisma.visitStep.findUnique({
       where: { id: visitStepId },
     });
@@ -725,7 +732,7 @@ export class VisitStepService {
       data: {
         status: 'SKIPPED',
         completedAt: new Date(),
-        staffNotes: 'Skipped manually by staff',
+        staffNotes: reason?.trim() || 'Skipped manually by staff',
       },
     });
 
@@ -1666,30 +1673,18 @@ export class VisitStepService {
             )?.lastRedeemedBy;
 
           const now = new Date();
-          await tx.visit.update({
+          const visit = await tx.visit.findUniqueOrThrow({
             where: { id: visitId },
+          });
+          await closeVisit(tx, visit, 'COMPLETED', {
+            at: now,
             data: {
-              currentState: 'COMPLETED',
               serviceStart: oldVisit?.serviceStart || earliestActivated || now,
               serviceEnd: now,
-              completedAt: now,
               operatorId: oldVisit?.operatorId || (stepOperator ?? undefined),
               balanceDue: balanceDue > 0 ? balanceDue : 0,
             },
           });
-          const visit = await tx.visit.findUnique({ where: { id: visitId } });
-          if (visit?.queueId) {
-            await tx.outboxEvent.create({
-              data: {
-                type: 'VISIT_COMPLETED',
-                payload: {
-                  visitId,
-                  tenantId: completedStep.tenantId,
-                  queueId: visit.queueId,
-                },
-              },
-            });
-          }
         }
       }
     }); // End of transaction

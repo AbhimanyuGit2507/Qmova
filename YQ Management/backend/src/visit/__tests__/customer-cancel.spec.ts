@@ -26,21 +26,20 @@ function database(payments: unknown[], state = 'SCHEDULED') {
     visit: {
       findFirst: jest.fn().mockResolvedValue({ ...visit }),
       findUnique: jest.fn().mockResolvedValue({ ...visit }),
-      updateMany: jest.fn(({ where }: any) => {
+      findUniqueOrThrow: jest.fn(() => Promise.resolve({ ...visit })),
+      updateMany: jest.fn(({ where, data }: any) => {
         const free = where.currentState === visit.currentState;
-        if (free) visit.currentState = 'CANCELLED';
+        if (free) Object.assign(visit, data);
         return Promise.resolve({ count: free ? 1 : 0 });
       }),
-      update: jest.fn(({ data }: any) =>
-        Promise.resolve({ ...visit, ...data }),
-      ),
     },
+    visitStep: { updateMany: jest.fn() },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     bookingPayment: { findMany: jest.fn().mockResolvedValue(payments) },
     outboxEvent: { create: jest.fn() },
   };
   db.$transaction = (fn: any) => fn(db);
-  return db;
+  return Object.assign(db, { row: visit });
 }
 const publicService = (db: any) =>
   new VisitPublicService(db, new EventEmitter2(), {} as never);
@@ -51,7 +50,8 @@ describe('a customer cancels a visit they paid for', () => {
     const res = await publicService(db).cancelPublicVisit('tok');
 
     expect(res).toMatchObject({ success: true, refundRequested: true });
-    expect(db.visit.update.mock.calls[0][0].data.metadata).toMatchObject({
+    expect(db.row).toMatchObject({ currentState: 'CANCELLED' });
+    expect(db.row.metadata).toMatchObject({
       partySize: 2,
       cancellation: { cancelledBy: 'CUSTOMER', refundRequested: true },
     });
@@ -109,9 +109,9 @@ describe('a customer cancels a visit they paid for', () => {
     await chat.cancelVisit('v1', 't1', undefined, 'CUSTOMER', 'Changed plans', {
       reasonCategory: 'CHAT',
     });
-    expect(
-      db.visit.update.mock.calls[0][0].data.metadata.cancellation,
-    ).toMatchObject({ refundRequested: true });
+    expect(db.row.metadata.cancellation).toMatchObject({
+      refundRequested: true,
+    });
   });
 });
 

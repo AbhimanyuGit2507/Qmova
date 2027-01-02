@@ -1,7 +1,9 @@
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import type { Location, Prisma } from '@prisma/client';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { aFewAtOnce } from '../common/a-few-at-once';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
@@ -10,6 +12,7 @@ import { WaitTooLongEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { isStaleVisit, unattendedSince } from './end-of-day';
+import { CLOSED_AFTER_HOURS, closeVisit } from './close-visit';
 import { UNDER_WAY } from './visit-lifecycle';
 import { LEFT_OPEN } from '../tenant-payments/pay-link';
 import {
@@ -32,6 +35,21 @@ export class VisitCron {
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
+
+  /** Closes one visit of a sweep. One that fails must not stop the others. */
+  private async each(
+    visitId: string,
+    close: (tx: Prisma.TransactionClient) => Promise<boolean>,
+  ): Promise<boolean> {
+    try {
+      return await withRlsBypass(this.prisma, close);
+    } catch (e) {
+      this.logger.error(
+        `Could not close visit ${visitId}: ${(e as Error).message}`,
+      );
+      return false;
+    }
+  }
 
   /**
    * Marks people who wait longer than their service allows. The board shows
@@ -85,92 +103,98 @@ export class VisitCron {
         }),
       );
 
-      for (const visit of waitingVisits) {
-        const policy =
-          visit.service?.slaPolicy ?? visit.tenant.slaPolicies?.[0];
-        if (!visit.waitingStart || !visit.service || !policy) continue;
+      await aFewAtOnce(
+        waitingVisits,
+        10,
+        async (visit) => {
+          const policy =
+            visit.service?.slaPolicy ?? visit.tenant.slaPolicies?.[0];
+          if (!visit.waitingStart || !visit.service || !policy) return;
 
-        const minutes = Math.floor(
-          (Date.now() - visit.waitingStart.getTime()) / 60000,
-        );
-        if (visit.slaStatus === 'BREACHED') {
-          // Told already. Say it again only if they asked for that.
-          const over = minutes - policy.breachThresholdMins;
-          const repeat = policy.repeatMins
-            ? Math.floor(over / policy.repeatMins)
-            : 0;
-          if (repeat > 0 && repeat <= MAX_WAIT_REPEATS)
-            this.realtime.waitTooLong(
-              new WaitTooLongEvent(
-                visit.tenantId,
-                visit.id,
-                'BREACHED',
-                minutes,
-                repeat,
-              ),
-            );
-          continue;
-        }
-        const status =
-          minutes >= policy.breachThresholdMins
-            ? 'BREACHED'
-            : minutes >= policy.warningThresholdMins
-              ? 'WARNING'
-              : visit.slaStatus;
-        if (status === visit.slaStatus) continue;
-
-        // Guarded update: only the run that changes the status sends alerts.
-        const { count } = await withRlsBypass(this.prisma, (tx) =>
-          tx.visit.updateMany({
-            where: { id: visit.id, slaStatus: visit.slaStatus },
-            data: { slaStatus: status },
-          }),
-        );
-        if (count === 0) continue;
-
-        const about = {
-          visitId: visit.id,
-          queueId: visit.queueId,
-          locationId: visit.locationId,
-        };
-        this.realtime.broadcastTenantUpdate(
-          visit.tenantId,
-          'visit_updated',
-          about,
-        );
-        this.realtime.waitTooLong(
-          new WaitTooLongEvent(
-            visit.tenantId,
-            visit.id,
-            status as 'WARNING' | 'BREACHED',
-            minutes,
-          ),
-        );
-        if (status !== 'BREACHED') continue;
-
-        const ticket = visit.displayId ?? 'Someone';
-        this.realtime.broadcastTenantUpdate(visit.tenantId, 'WAIT_TOO_LONG', {
-          ...about,
-          ticket,
-          serviceName: visit.service.name,
-          minutes,
-        });
-
-        if (!hasWhatsApp(visit.tenant)) continue;
-        const branch = visit.location ? ` (${visit.location.name})` : '';
-        for (const phone of policy.escalationPhones) {
-          try {
-            await this.whatsappService.sendToTenant(
-              visit.tenantId,
-              phone,
-              `${ticket} has waited ${minutes} minutes for ${visit.service.name}${branch}. Please help them now or let them know how long it will take.`,
-              { kind: 'staff_alert' },
-            );
-          } catch (e) {
-            this.logger.error(`Waiting time alert not sent: ${e}`);
+          const minutes = Math.floor(
+            (Date.now() - visit.waitingStart.getTime()) / 60000,
+          );
+          if (visit.slaStatus === 'BREACHED') {
+            // Told already. Say it again only if they asked for that.
+            const over = minutes - policy.breachThresholdMins;
+            const repeat = policy.repeatMins
+              ? Math.floor(over / policy.repeatMins)
+              : 0;
+            if (repeat > 0 && repeat <= MAX_WAIT_REPEATS)
+              this.realtime.waitTooLong(
+                new WaitTooLongEvent(
+                  visit.tenantId,
+                  visit.id,
+                  'BREACHED',
+                  minutes,
+                  repeat,
+                ),
+              );
+            return;
           }
-        }
-      }
+          const status =
+            minutes >= policy.breachThresholdMins
+              ? 'BREACHED'
+              : minutes >= policy.warningThresholdMins
+                ? 'WARNING'
+                : visit.slaStatus;
+          if (status === visit.slaStatus) return;
+
+          // Guarded update: only the run that changes the status sends alerts.
+          const { count } = await withRlsBypass(this.prisma, (tx) =>
+            tx.visit.updateMany({
+              where: { id: visit.id, slaStatus: visit.slaStatus },
+              data: { slaStatus: status },
+            }),
+          );
+          if (count === 0) return;
+
+          const about = {
+            visitId: visit.id,
+            queueId: visit.queueId,
+            locationId: visit.locationId,
+          };
+          this.realtime.broadcastTenantUpdate(
+            visit.tenantId,
+            'visit_updated',
+            about,
+          );
+          this.realtime.waitTooLong(
+            new WaitTooLongEvent(
+              visit.tenantId,
+              visit.id,
+              status as 'WARNING' | 'BREACHED',
+              minutes,
+            ),
+          );
+          if (status !== 'BREACHED') return;
+
+          const ticket = visit.displayId ?? 'Someone';
+          this.realtime.broadcastTenantUpdate(visit.tenantId, 'WAIT_TOO_LONG', {
+            ...about,
+            ticket,
+            serviceName: visit.service.name,
+            minutes,
+          });
+
+          if (!hasWhatsApp(visit.tenant)) return;
+          const branch = visit.location ? ` (${visit.location.name})` : '';
+          for (const phone of policy.escalationPhones) {
+            try {
+              await this.whatsappService.sendToTenant(
+                visit.tenantId,
+                phone,
+                `${ticket} has waited ${minutes} minutes for ${visit.service.name}${branch}. Please help them now or let them know how long it will take.`,
+                { kind: 'staff_alert' },
+              );
+            } catch (e) {
+              this.logger.error(`Waiting time alert not sent: ${e}`);
+            }
+          }
+        },
+        (visit, e) =>
+          this.logger.error(`Waiting time of ${visit.id}: ${e.message}`),
+      );
     } catch (err) {
       this.logger.error('Error running the waiting time check', err);
     }
@@ -195,74 +219,13 @@ export class VisitCron {
         }),
       );
 
-      for (const loc of locations) {
-        const openVisits = await withRlsBypass(this.prisma, (tx) =>
-          tx.visit.findMany({
-            where: {
-              locationId: loc.id,
-              // PENDING_PAYMENT is left to
-              // TasksService.handleAbandonedPaymentsCleanup, which asks
-              // Stripe/Paystack before cancelling.
-              currentState: {
-                in: [
-                  'WAITING',
-                  'CHECKED_IN',
-                  'CALLED',
-                  'ON_HOLD',
-                  'IN_SERVICE',
-                ],
-              },
-            },
-            include: { customer: true, tenant: true },
-          }),
-        );
-        const stale = openVisits.filter((v) => isStaleVisit(v, loc, now));
-        if (stale.length === 0) continue;
-
-        const inService = stale.filter((v) => v.currentState === 'IN_SERVICE');
-        const waiting = stale.filter((v) => v.currentState !== 'IN_SERVICE');
-        // Someone acting on a visit between the read and the write wins.
-        const untouched = (visits: typeof stale) => ({
-          OR: visits.map((v) => ({
-            id: v.id,
-            currentState: v.currentState,
-            updatedAt: v.updatedAt,
-          })),
-        });
-
-        if (waiting.length > 0) {
-          const { count } = await withRlsBypass(this.prisma, (tx) =>
-            tx.visit.updateMany({
-              where: untouched(waiting),
-              data: {
-                currentState: 'NO_SHOW',
-                updatedAt: now,
-                cancelReason: 'Closed automatically: left open after hours',
-              },
-            }),
-          );
-          this.logger.log(
-            `[Hourly Sweep] Closed ${count} unattended visits at location ${loc.name}.`,
-          );
-        }
-
-        if (inService.length > 0) {
-          const { count } = await withRlsBypass(this.prisma, (tx) =>
-            tx.visit.updateMany({
-              where: untouched(inService),
-              data: {
-                currentState: 'COMPLETED',
-                completedAt: now,
-                updatedAt: now,
-                cancelReason: 'Day Rollover Auto-Complete',
-              },
-            }),
-          );
-          this.logger.log(
-            `[Hourly Sweep] Auto-completed ${count} in-service visits at location ${loc.name}.`,
-          );
-        }
-      }
+      await aFewAtOnce(
+        locations,
+        5,
+        (loc) => this.closeStaleVisits(loc, now),
+        (loc, e) =>
+          this.logger.error(`[Hourly Sweep] ${loc.id}: ${e.message}`, e.stack),
+      );
 
       this.logger.log(
         'Timezone-Aware End-of-Day Visit Sweep completed successfully.',
@@ -275,6 +238,55 @@ export class VisitCron {
     }
   }
 
+  private async closeStaleVisits(
+    loc: Pick<Location, 'id' | 'timezone' | 'businessHours'>,
+    now: Date,
+  ) {
+    const openVisits = await withRlsBypass(this.prisma, (tx) =>
+      tx.visit.findMany({
+        where: {
+          locationId: loc.id,
+          // PENDING_PAYMENT is left to
+          // TasksService.handleAbandonedPaymentsCleanup, which asks
+          // Stripe/Paystack before cancelling.
+          currentState: {
+            in: ['WAITING', 'CHECKED_IN', 'CALLED', 'ON_HOLD', 'IN_SERVICE'],
+          },
+        },
+        include: { customer: true, tenant: true },
+      }),
+    );
+    const stale = openVisits.filter((v) => isStaleVisit(v, loc, now));
+    if (stale.length === 0) return;
+
+    let noShow = 0;
+    let completed = 0;
+    for (const v of stale) {
+      const served = v.currentState === 'IN_SERVICE';
+      const closed = await this.each(v.id, (tx) =>
+        closeVisit(tx, v, served ? 'COMPLETED' : 'NO_SHOW', {
+          at: now,
+          data: {
+            cancelReason: served
+              ? 'Day Rollover Auto-Complete'
+              : CLOSED_AFTER_HOURS,
+          },
+          // Someone acting on a visit between the read and the write wins.
+          unchanged: { updatedAt: v.updatedAt },
+          quiet: true,
+          // They were here, and were not served: no no-show, no fee.
+          keepBooking: true,
+        }),
+      );
+      if (!closed) continue;
+      if (served) completed++;
+      else noShow++;
+    }
+    this.logger.log(
+      `[Hourly Sweep] ${loc.id}: closed ${noShow} unattended and ${completed} in-service visits.`,
+    );
+  }
+
   /**
    * Finds bookings that may be due a reminder. The orchestrator makes the final
    * call: due now, not already sent for this time, and outside quiet hours.
@@ -282,7 +294,8 @@ export class VisitCron {
   @Cron('0 */15 * * * *')
   @SingleInstance('VisitCron.handleAppointmentReminders', 870)
   async handleAppointmentReminders() {
-    if (!this.notificationOrchestrator) return;
+    const reminders = this.notificationOrchestrator;
+    if (!reminders) return;
     try {
       for (const [type, eventType] of [
         ['24h', 'APPOINTMENT_REMINDER_24H'],
@@ -329,18 +342,20 @@ export class VisitCron {
           ],
         );
 
-        for (const booking of [...visits, ...appointments]) {
-          const { customer, tenant, location } = booking;
-          if (!customer?.phone && !customer?.email) continue;
-          const token = 'accessToken' in booking ? booking.accessToken : null;
-          const portal = resolveTenantPortalBaseUrl(
-            tenant,
-            process.env.DOMAIN_BASE ||
-              process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-              'qmova.yqbuddy.com',
-          );
-          try {
-            await this.notificationOrchestrator.dispatch(
+        await aFewAtOnce(
+          [...visits, ...appointments],
+          10,
+          async (booking) => {
+            const { customer, tenant, location } = booking;
+            if (!customer?.phone && !customer?.email) return;
+            const token = 'accessToken' in booking ? booking.accessToken : null;
+            const portal = resolveTenantPortalBaseUrl(
+              tenant,
+              process.env.DOMAIN_BASE ||
+                process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+                'qmova.yqbuddy.com',
+            );
+            await reminders.dispatch(
               booking.tenantId,
               eventType,
               {
@@ -369,13 +384,13 @@ export class VisitCron {
                   : undefined,
               },
             );
-          } catch (err) {
+          },
+          (booking, err) =>
             this.logger.error(
               `Failed to send ${type} reminder for booking ${booking.id}`,
               err,
-            );
-          }
-        }
+            ),
+        );
       }
     } catch (error) {
       this.logger.error('Error during booking reminders check:', error);
@@ -405,28 +420,34 @@ export class VisitCron {
         `Found ${readySteps.length} deferred steps ready to activate.`,
       );
 
-      await withRlsBypass(this.prisma, async (tx) => {
-        for (const step of readySteps) {
-          await tx.visitStep.update({
-            where: { id: step.id },
-            data: {
-              status: 'PENDING',
-              deferredUntil: null, // Clear it once processed
-            },
-          });
-
-          await tx.outboxEvent.create({
-            data: {
-              type: 'STEP_ACTIVATED',
-              payload: {
-                visitStepId: step.id,
-                visitId: step.visitId,
-                tenantId: step.tenantId,
+      await aFewAtOnce(
+        readySteps,
+        10,
+        (step) =>
+          withRlsBypass(this.prisma, async (tx) => {
+            const { count } = await tx.visitStep.updateMany({
+              where: { id: step.id, status: step.status },
+              data: {
+                status: 'PENDING',
+                deferredUntil: null, // Clear it once processed
               },
-            },
-          });
-        }
-      });
+            });
+            if (count === 0) return; // changed by someone else meanwhile
+
+            await tx.outboxEvent.create({
+              data: {
+                type: 'STEP_ACTIVATED',
+                payload: {
+                  visitStepId: step.id,
+                  visitId: step.visitId,
+                  tenantId: step.tenantId,
+                },
+              },
+            });
+          }),
+        (step, err) =>
+          this.logger.error(`Deferred step ${step.id}: ${err.message}`),
+      );
     } catch (err) {
       this.logger.error('Error during Deferred Steps Monitor:', err);
     }
@@ -631,12 +652,10 @@ export class VisitCron {
               ? (visit.metadata as Record<string, any>)
               : {};
 
-          await withRlsBypass(this.prisma, async (tx) => {
-            await tx.visit.update({
-              where: { id: visit.id, currentState: visit.currentState },
+          await this.each(visit.id, (tx) =>
+            closeVisit(tx, visit, 'NO_SHOW', {
+              at: now,
               data: {
-                currentState: 'NO_SHOW',
-                completedAt: now,
                 cancelReason: reason,
                 metadata: {
                   ...existingMeta,
@@ -648,41 +667,9 @@ export class VisitCron {
                   },
                 },
               },
-            });
-
-            await tx.visitStep
-              .updateMany({
-                where: { visitId: visit.id, status: { not: 'DONE' } },
-                data: { status: 'SKIPPED', skippedAt: now },
-              })
-              .catch(() => null);
-
-            if (visit.appointmentId) {
-              await tx.appointment
-                .update({
-                  where: { id: visit.appointmentId },
-                  data: { status: 'NO_SHOW' },
-                })
-                .catch((err) =>
-                  this.logger.warn(
-                    `Failed to update appointment ${visit.appointmentId} to NO_SHOW: ${err}`,
-                  ),
-                );
-            }
-
-            // Emit VISIT_MISSED outbox event so UI and real-time sockets update immediately
-            await tx.outboxEvent.create({
-              data: {
-                type: 'VISIT_MISSED',
-                payload: {
-                  visitId: visit.id,
-                  queueId: visit.queueId,
-                  tenantId: visit.tenantId,
-                  reason,
-                },
-              },
-            });
-          });
+              payload: { reason },
+            }),
+          );
         }
       }
     } catch (err: any) {
