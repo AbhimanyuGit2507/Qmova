@@ -52,4 +52,15 @@ describe('self check-in confirm', () => {
     await svc.confirmCheckIn('v1', 's').catch(() => undefined);
     expect(update).toHaveBeenCalled();
   });
+
+  it.each([undefined, null, '', { not: '' }])(
+    'wants a code that was proved, not %p',
+    async (session) => {
+      const { svc, update } = build('SCHEDULED', new Date());
+      await expect(
+        svc.confirmCheckIn('v1', session as unknown as string),
+      ).rejects.toThrow('new code');
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
 });

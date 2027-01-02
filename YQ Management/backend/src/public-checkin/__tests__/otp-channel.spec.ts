@@ -11,7 +11,7 @@ function build(whatsappConnected: boolean) {
         whatsappConnected,
       }),
     },
-    checkInOtp: { count: jest.fn().mockResolvedValue(0), create },
+    checkInOtp: { findMany: jest.fn().mockResolvedValue([]), create },
   };
   const send = jest.fn().mockResolvedValue({ success: true });
   const svc = new PublicCheckinService(
@@ -20,7 +20,7 @@ function build(whatsappConnected: boolean) {
     {} as any,
     {} as any,
   );
-  return { svc, create, send };
+  return { svc, create, send, prisma };
 }
 
 const dto = { tenantId: 't1', phone: '+27821234567' };
@@ -51,5 +51,17 @@ describe('check-in OTP over WhatsApp', () => {
     const { svc, send } = build(true);
     send.mockResolvedValue({ success: false, error: 'not on WhatsApp' });
     await expect(svc.sendOtp(dto)).rejects.toThrow('use email');
+  });
+
+  it('counts every way of writing one number together', async () => {
+    const { svc, prisma, send } = build(true);
+    prisma.checkInOtp.findMany.mockResolvedValue([
+      { phone: '+27 82 123 4567' },
+      { phone: '0821234567' },
+      { phone: '+27-82-1234567' },
+      { phone: '+27830000000' },
+    ]);
+    await expect(svc.sendOtp(dto)).rejects.toThrow('Too many codes');
+    expect(send).not.toHaveBeenCalled();
   });
 });

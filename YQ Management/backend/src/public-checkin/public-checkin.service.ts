@@ -16,7 +16,11 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { queuePlace } from '../visit/queue-place';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
-import { getPhoneVariants } from '../common/phone.util';
+import {
+  contactKey,
+  getPhoneVariants,
+  provesPhone,
+} from '../common/phone.util';
 import { ticketUrl } from '../utils/portal-url';
 import { assertCheckInDay } from '../visit/check-in-day';
 
@@ -67,10 +71,14 @@ export class PublicCheckinService {
     }
 
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const recentOtps = await this.prisma.checkInOtp.count({
-      where: { phone: identifier, tenantId, createdAt: { gte: oneHourAgo } },
+    const recentOtps = await this.prisma.checkInOtp.findMany({
+      where: { tenantId, createdAt: { gte: oneHourAgo } },
+      select: { phone: true },
     });
-    if (recentOtps >= 3) {
+    const asked = recentOtps.filter(
+      (otp) => contactKey(otp.phone) === contactKey(identifier),
+    );
+    if (asked.length >= 3) {
       throw new BadRequestException(
         'Too many codes asked for. Please wait a while and try again.',
       );
@@ -143,7 +151,7 @@ export class PublicCheckinService {
     }
     const cleanCode = code.trim();
 
-    const failsKey = `checkin:otp:fails:${tenantId}:${identifier}`;
+    const failsKey = `checkin:otp:fails:${tenantId}:${contactKey(identifier)}`;
     if (this.redisService) {
       const fails = Number((await this.redisService.client.get(failsKey)) || 0);
       if (fails >= 5) {
@@ -211,9 +219,10 @@ export class PublicCheckinService {
     };
     if (locationId) whereClause.locationId = locationId;
 
-    const visits = await this.prisma.visit.findMany({
+    const found = await this.prisma.visit.findMany({
       where: whereClause,
       include: {
+        customer: { select: { phone: true } },
         service: {
           select: {
             id: true,
@@ -228,6 +237,9 @@ export class PublicCheckinService {
       },
       orderBy: { createdAt: 'asc' },
     });
+    const visits = found.filter(
+      (v) => cleanEmail || provesPhone(cleanPhone, v.customer?.phone),
+    );
 
     const enrichedVisits = await Promise.all(
       visits.map(async (visit) => {
@@ -265,6 +277,10 @@ export class PublicCheckinService {
     sessionToken: string,
     coords?: { latitude?: number; longitude?: number },
   ) {
+    // Without this check an absent value would match any code of the last half hour.
+    if (typeof sessionToken !== 'string' || !sessionToken) {
+      throw new UnauthorizedException('Please ask for a new code.');
+    }
     const otp = await this.prisma.checkInOtp.findFirst({
       where: {
         id: sessionToken,
@@ -333,7 +349,10 @@ export class PublicCheckinService {
     const owns = await this.prisma.customer.count({
       where: { ...confirmCustomerWhere, id: visit.customerId },
     });
-    if (!owns) {
+    if (
+      !owns ||
+      (!isEmailOtp && !provesPhone(otp.phone, visit.customer?.phone))
+    ) {
       throw new UnauthorizedException(
         'This booking does not belong to your contact details',
       );

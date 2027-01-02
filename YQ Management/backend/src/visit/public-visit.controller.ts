@@ -32,7 +32,12 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
+import {
+  contactKey,
+  getPhoneVariants,
+  isSamePhoneNumber,
+  provesPhone,
+} from '../common/phone.util';
 import { randomBytes } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { codeMessage } from './code-message';
@@ -275,6 +280,7 @@ export class PublicVisitController {
     return merge(initial$, updates$, fallbackPoll$, heartbeat$);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('request-recovery-otp')
   async requestRecoveryOtp(
     @Body() body: { phone?: string; email?: string; tenantId: string },
@@ -314,7 +320,7 @@ export class PublicVisitController {
     }
 
     // Rate Limiting: Max 3 requests per 5 minutes per identifier
-    const rateLimitKey = `ratelimit:otp:${body.tenantId}:${identifier}`;
+    const rateLimitKey = `ratelimit:otp:${body.tenantId}:${contactKey(identifier)}`;
     const attemptsStr = await this.redisService.client.get(rateLimitKey);
     const attempts = attemptsStr ? parseInt(attemptsStr, 10) : 0;
 
@@ -371,6 +377,7 @@ export class PublicVisitController {
     return { success: true, channel: 'whatsapp' };
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('recover')
   async recoverTickets(
     @Body()
@@ -390,7 +397,7 @@ export class PublicVisitController {
     }
 
     const redisKey = `otp:recovery:${body.tenantId}:${identifier}`;
-    const failsKey = `otp:recovery:fails:${body.tenantId}:${identifier}`;
+    const failsKey = `otp:recovery:fails:${body.tenantId}:${contactKey(identifier)}`;
     const failCountRaw = await this.redisService.client.get(failsKey);
     if (Number(failCountRaw || 0) >= 5) {
       throw new HttpException(
@@ -437,10 +444,13 @@ export class PublicVisitController {
       },
       select: {
         accessToken: true,
+        customer: { select: { phone: true } },
       },
     });
 
-    const tokens = visits.map((v) => v.accessToken);
+    const tokens = visits
+      .filter((v) => cleanEmail || provesPhone(cleanPhone, v.customer?.phone))
+      .map((v) => v.accessToken);
 
     if (tokens.length > 0) {
       // Merge with existing cookie tokens if any
@@ -937,7 +947,7 @@ export class PublicVisitController {
     await Promise.all([
       this.redisService.client.del(keys[matchedIdx].key),
       this.redisService.client.del(
-        `otp:booking:fails:${tenantId}:${cleanEmail || cleanPhone}`,
+        `otp:booking:fails:${tenantId}:${contactKey(cleanEmail || cleanPhone || '')}`,
       ),
     ]);
     return keys[matchedIdx].kind;

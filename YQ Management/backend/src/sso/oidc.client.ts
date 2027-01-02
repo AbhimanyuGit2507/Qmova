@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { isIP } from 'net';
+import { WebhookUrlValidator } from '../webhooks/webhook-url-validator.service';
 
 export interface OidcDiscovery {
   issuer: string;
@@ -77,6 +78,19 @@ function assertUrl(raw: string, what: string): URL {
   return u;
 }
 
+const addresses = new WebhookUrlValidator();
+
+/** A public name can still lead to an inside address, so look it up first. */
+async function assertPublic(raw: string, what: string) {
+  const url = assertUrl(raw, what);
+  if (url.protocol === 'http:') return; // only on a developer's own computer
+  try {
+    await addresses.validate(url.toString());
+  } catch {
+    throw new Error(`${what} could not be reached`);
+  }
+}
+
 function cacheSet<K, V>(map: Map<K, V>, key: K, val: V) {
   if (map.size >= MAX_CACHE_ENTRIES && !map.has(key)) {
     const oldest = map.keys().next().value;
@@ -100,7 +114,9 @@ export class OidcClient {
     const hit = this.discoveryCache.get(issuer);
     if (hit && Date.now() - hit.at < DISCOVERY_TTL_MS) return hit.doc;
     const base = assertUrl(issuer, 'Issuer').toString().replace(/\/+$/, '');
+    await assertPublic(base, 'Issuer');
     const res = await fetch(`${base}/.well-known/openid-configuration`, {
+      redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { accept: 'application/json' },
     });
@@ -181,7 +197,9 @@ export class OidcClient {
     } else {
       body.set('client_id', p.clientId);
     }
+    await assertPublic(p.discovery.token_endpoint, 'token_endpoint');
     const res = await fetch(p.discovery.token_endpoint, {
+      redirect: 'error',
       method: 'POST',
       headers,
       body,
@@ -191,6 +209,7 @@ export class OidcClient {
     const tokens = (await res.json()) as { id_token?: string };
     if (!tokens.id_token) throw new Error('OIDC response had no id_token');
 
+    await assertPublic(p.discovery.jwks_uri, 'jwks_uri');
     let jwks = this.jwksCache.get(p.discovery.jwks_uri);
     if (!jwks) {
       jwks = createRemoteJWKSet(new URL(p.discovery.jwks_uri), {

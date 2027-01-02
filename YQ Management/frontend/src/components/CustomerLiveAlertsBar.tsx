@@ -4,10 +4,8 @@ import { tr, useLanguage } from '@/lib/i18n';
 import { useTicketTracker } from '../hooks/useTicketTracker';
 
 export interface CustomerLiveAlertsBarProps {
-  ticketId?: string;
-  tenantId?: string;
+  accessToken?: string;
   customerPhone?: string;
-  stageName?: string;
   isServing?: boolean;
   isCompleted?: boolean;
   whatsappConnected?: boolean;
@@ -20,10 +18,8 @@ export interface CustomerLiveAlertsBarProps {
 }
 
 export function CustomerLiveAlertsBar({
-  ticketId = '',
-  tenantId = '',
+  accessToken = '',
   customerPhone,
-  stageName,
   isServing = false,
   isCompleted = false,
   whatsappConnected,
@@ -51,10 +47,7 @@ export function CustomerLiveAlertsBar({
     subscribeToPush,
     playChime,
   } = useTicketTracker({
-    ticketId,
-    tenantId,
-    customerPhone,
-    initialStageName: stageName,
+    accessToken,
     isCompleted,
     pushEnabled: pushAllowed,
   });
@@ -69,7 +62,7 @@ export function CustomerLiveAlertsBar({
     prevServingRef.current = isServing;
   }, [isServing, chimeMuted, playChime]);
 
-  if (!ticketId || !tenantId || isCompleted) {
+  if (!accessToken || isCompleted) {
     return null;
   }
 

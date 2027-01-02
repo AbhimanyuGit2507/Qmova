@@ -49,7 +49,8 @@ export default function DigitalTicket() {
   const finished = pass ? ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'MISSED', 'ABANDONED'].includes(pass.state) : false;
 
   const refreshSnapshot = useCallback(async () => {
-    await refetch();
+    // Without this a failed refresh would look like a fresh one.
+    await refetch({ throwOnError: true });
   }, [refetch]);
 
   const {
@@ -172,8 +173,7 @@ export default function DigitalTicket() {
             {!finished && visit?.tenant?.id && (
               <div className="mt-4">
                 <CustomerLiveAlertsBar
-                  ticketId={visit.id}
-                  tenantId={visit.tenant.id}
+                  accessToken={visit.accessToken || token}
                   customerPhone={visit.customer?.phone}
                   hasEmail={Boolean(visit.customer?.email)}
                   isServing={pass.state === 'IN_SERVICE' || pass.state === 'CALLED'}

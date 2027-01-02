@@ -19,6 +19,7 @@ import { HealthModule } from './health/health.module';
 import { KeepAliveService } from './health/keep-alive.service';
 import { callerOf } from './common/caller';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { PlainInputMiddleware } from './common/middleware/plain-input.middleware';
 import { AppService } from './app.service';
 import { TenantModule } from './tenant/tenant.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -230,7 +231,7 @@ import { TeamAlertsModule } from './team-alerts/team-alerts.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestIdMiddleware).forRoutes('*');
+    consumer.apply(RequestIdMiddleware, PlainInputMiddleware).forRoutes('*');
     consumer
       .apply(TenantContextMiddleware)
       .exclude('/health', '/auth/*path')

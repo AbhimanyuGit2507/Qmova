@@ -54,13 +54,12 @@ export class NotificationsController {
     };
   }
 
+  /** Only someone who holds the ticket's own link gets its alerts. */
   @Post('push-subscription')
   async subscribe(
     @Body()
     body: {
-      tenantId: string;
-      ticketId?: string;
-      customerPhone?: string;
+      accessToken?: string;
       subscription: {
         endpoint: string;
         keys: { p256dh: string; auth: string };
@@ -68,11 +67,15 @@ export class NotificationsController {
     },
     @Headers('user-agent') userAgent?: string,
   ) {
+    const visit = await this.visitOf(body.accessToken);
+    if (!visit) {
+      throw new BadRequestException('Please reload this page and try again.');
+    }
     const record = await this.webPushService.saveSubscription(
-      body.tenantId,
+      visit.tenantId,
       body.subscription,
-      body.ticketId,
-      body.customerPhone,
+      visit.id,
+      visit.customer?.phone ?? undefined,
       userAgent,
     );
     return { success: true, subscriptionId: record.id };
@@ -86,11 +89,22 @@ export class NotificationsController {
 
   @Post('presence')
   @HttpCode(HttpStatus.OK)
-  async updatePresence(@Body() body: { ticketId: string }) {
-    if (body.ticketId) {
-      await this.orchestrator.updateTicketPresence(body.ticketId);
-    }
+  async updatePresence(@Body() body: { accessToken?: string }) {
+    const visit = await this.visitOf(body.accessToken);
+    if (visit) await this.orchestrator.updateTicketPresence(visit.id);
     return { success: true };
+  }
+
+  private async visitOf(accessToken: unknown) {
+    if (typeof accessToken !== 'string' || !accessToken) return null;
+    return this.prisma.visit.findFirst({
+      where: { accessToken },
+      select: {
+        id: true,
+        tenantId: true,
+        customer: { select: { phone: true } },
+      },
+    });
   }
 
   /**

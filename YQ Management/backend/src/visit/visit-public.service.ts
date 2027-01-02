@@ -28,7 +28,7 @@ import {
   RealtimePeopleEvent,
 } from '../events/domain-events';
 import { queuePlace } from './queue-place';
-import { getPhoneVariants } from '../common/phone.util';
+import { getPhoneVariants, provesPhone } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
 import { assertCheckInDay } from './check-in-day';
 import { claimSlot } from '../booking/slot-capacity';
@@ -88,35 +88,6 @@ export class VisitPublicService {
     private readonly serviceService?: ServiceService,
   ) {}
 
-  async findVisitsByPhone(phone: string) {
-    const clean = phone.trim();
-    const isEmail = clean.includes('@');
-    if (isEmail) {
-      return this.findVisitsByContact(clean);
-    }
-    const { variants, digits } = getPhoneVariants(clean);
-    const conditions: any[] = [{ phone: { in: variants } }];
-    if (digits.length >= 7) {
-      conditions.push({ phone: { contains: digits.slice(-10) } });
-    }
-
-    return this.prisma.visit.findMany({
-      where: { customer: { OR: conditions } },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        accessToken: true,
-        displayId: true,
-        currentState: true,
-        scheduledTime: true,
-        waitingStart: true,
-        service: { select: { name: true } },
-        queue: { select: { name: true, location: { select: { name: true } } } },
-        tenant: { select: { name: true } },
-      },
-    });
-  }
-
   /**
    * INTERNAL ONLY. Returns bearer access tokens — never expose the result of
    * this method directly on an unauthenticated endpoint. The public lookup
@@ -137,7 +108,7 @@ export class VisitPublicService {
       customerWhere = { OR: conditions };
     }
 
-    return this.prisma.visit.findMany({
+    const visits = await this.prisma.visit.findMany({
       where: { customer: customerWhere },
       orderBy: { createdAt: 'desc' },
       select: {
@@ -148,6 +119,7 @@ export class VisitPublicService {
         currentState: true,
         scheduledTime: true,
         waitingStart: true,
+        customer: { select: { phone: true } },
         service: { select: { name: true } },
         queue: { select: { name: true, location: { select: { name: true } } } },
         tenant: {
@@ -160,6 +132,9 @@ export class VisitPublicService {
         },
       },
     });
+    return visits.flatMap(({ customer, ...visit }) =>
+      isEmail || provesPhone(clean, customer?.phone) ? [visit] : [],
+    );
   }
 
   private async assertNotLegacyVisitId(tokenOrId: string): Promise<void> {
@@ -602,10 +577,11 @@ export class VisitPublicService {
   async cancelPublicVisit(accessToken: string, reason?: string) {
     const visit = await this.prisma.visit.findFirst({
       where: { accessToken },
-      include: {
-        queue: { include: { location: true } },
-        customer: true,
-        tenant: true,
+      select: {
+        id: true,
+        appointmentId: true,
+        currentState: true,
+        metadata: true,
       },
     });
 
@@ -666,7 +642,13 @@ export class VisitPublicService {
             },
           },
         },
-        include: { customer: true, queue: true, service: true, tenant: true },
+        select: {
+          id: true,
+          queueId: true,
+          tenantId: true,
+          currentState: true,
+          cancelReason: true,
+        },
       });
       if (visit.appointmentId) {
         await tx.appointment.updateMany({
@@ -694,7 +676,11 @@ export class VisitPublicService {
 
     return {
       success: true,
-      visit: result.updated,
+      visit: {
+        id: result.updated.id,
+        currentState: result.updated.currentState,
+        cancelReason: result.updated.cancelReason,
+      },
       refundRequested: result.refundRequested,
     };
   }

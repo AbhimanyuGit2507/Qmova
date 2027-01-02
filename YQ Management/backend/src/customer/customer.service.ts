@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { UpdateCustomerDto } from './dto/customer.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   getBranchScope,
@@ -357,15 +358,16 @@ export class CustomerService {
     };
   }
 
-  async update(id: string, tenantId: string, data: any) {
+  async update(id: string, tenantId: string, given: UpdateCustomerDto) {
     const customer = await this.prisma.extendedClient.customer.findFirst({
       where: { id, tenantId },
     });
     if (!customer) throw new NotFoundException('Customer not found');
 
+    const { name, phone, email, notes, isVip, isBlocked } = given;
     return this.prisma.extendedClient.customer.update({
       where: { id },
-      data,
+      data: { name, phone, email, notes, isVip, isBlocked },
     });
   }
 }

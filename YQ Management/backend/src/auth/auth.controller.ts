@@ -214,6 +214,7 @@ export class AuthController {
     return { success: true, message: 'Logged out successfully' };
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('register')
   async register(@Body() body: RegisterBodyDto) {
     const existingUser = await this.usersService.findOneByEmail(body.email);
@@ -876,6 +877,7 @@ export class AuthController {
     };
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('forgot-password')
   async forgotPassword(@Body() body: EmailOnlyDto) {
     const user = await this.usersService.findOneByEmail(body.email);
@@ -887,6 +889,7 @@ export class AuthController {
     return { success: true, message: 'Password reset OTP sent.' };
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('reset-password')
   async resetPassword(@Body() body: ResetPasswordDto) {
     // This will throw if OTP is invalid/expired

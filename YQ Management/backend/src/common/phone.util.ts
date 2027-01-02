@@ -70,3 +70,35 @@ export function isSamePhoneNumber(
   if (da.length < 10 || db.length < 10) return false;
   return normalizePhoneZA(da) === normalizePhoneZA(db);
 }
+
+const bare = (phone: string) => phone.replace(/\D/g, '').replace(/^00/, '');
+
+/**
+ * Whether a number that someone proved to hold may open a booking saved under
+ * another way of writing it. Two numbers with country codes must be equal:
+ * +91 98765 43210 is not +1 987 654 3210. One saved without a country code
+ * matches on its own digits.
+ */
+export function provesPhone(
+  proved: string | null | undefined,
+  saved: string | null | undefined,
+): boolean {
+  if (!proved || !saved) return false;
+  if (isSamePhoneNumber(proved, saved)) return true;
+  const digits = bare(saved);
+  const national =
+    !saved.trim().startsWith('+') &&
+    (digits.length <= 10 || digits.startsWith('0'));
+  const own = digits.replace(/^0/, '');
+  return national && own.length >= 7 && bare(proved).endsWith(own);
+}
+
+/**
+ * One key for every way to write the same contact, for counting attempts:
+ * spaces, a plus or a leading zero do not start a new count.
+ */
+export function contactKey(contact: string): string {
+  const clean = contact.trim().toLowerCase();
+  if (clean.includes('@')) return clean;
+  return phoneMatchKey(clean) || clean.replace(/\D/g, '') || clean;
+}
