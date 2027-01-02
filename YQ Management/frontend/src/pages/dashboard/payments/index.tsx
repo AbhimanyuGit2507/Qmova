@@ -33,6 +33,7 @@ import { useAuth } from '../../../components/AuthContext';
 import { useLocation } from '../../../components/LocationContext';
 import { InvoiceModal } from '../../../components/modals/InvoiceModal';
 import { formatMoney } from '../../../lib/invoicePdf';
+import { AskedPayments } from '../../../components/billing/AskedPayments';
 import { BookingChargesCard } from '../../../components/booking-rules/BookingChargesCard';
 import {
   Badge,
@@ -624,6 +625,8 @@ export default function PaymentsLedgerPage() {
                     </select>
                   </SectionCardBody>
                 </SectionCard>
+
+                <AskedPayments locationId={selectedLocationId} canChange={canAccessPayments} />
 
                 {/* Ledger Table */}
                 <SectionCard className="overflow-hidden">

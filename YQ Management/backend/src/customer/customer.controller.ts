@@ -21,7 +21,13 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
 import { restrictedLocationIds } from './customer.service';
-import { CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto';
+import {
+  CreateCustomerDto,
+  EraseCustomerDto,
+  MergeCustomerDto,
+  UpdateCustomerDto,
+} from './dto/customer.dto';
+import { CheckedBody } from '../common/checked-body';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -140,7 +146,7 @@ export class CustomerController {
   async merge(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { intoId: string },
+    @CheckedBody(MergeCustomerDto) body: MergeCustomerDto,
   ) {
     await this.customerService.assertCustomerInScope(
       req.user,
@@ -166,7 +172,7 @@ export class CustomerController {
   async erase(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { confirm: string },
+    @CheckedBody(EraseCustomerDto) body: EraseCustomerDto,
   ) {
     await this.customerService.assertCustomerInScope(
       req.user,

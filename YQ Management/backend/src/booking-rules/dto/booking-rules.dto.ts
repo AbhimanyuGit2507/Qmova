@@ -300,7 +300,7 @@ export class CreateSeriesDto extends RecurrenceDto {
   /** Minutes per appointment; defaults to the service's expected duration. */
   @IsOptional()
   @IsInt()
-  @Min(5)
+  @Min(1)
   @Max(1440)
   durationMins?: number;
 

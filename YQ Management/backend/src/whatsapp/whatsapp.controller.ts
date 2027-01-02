@@ -31,6 +31,17 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { CheckedBody } from '../common/checked-body';
+import type { ProviderPayload } from '../common/checked-body';
+import {
+  ChatbotSettingsDto,
+  ConnectWithCodeDto,
+  EmbeddedSignupDto,
+  MetaCredentialsDto,
+  PairingCodeDto,
+  SwitchProviderDto,
+  TestMessageDto,
+} from './dto/whatsapp.dto';
 
 const WEBHOOK_JOB = {
   attempts: 5,
@@ -116,7 +127,7 @@ export class WhatsappController {
   @Post('pairing-code')
   async generatePairingCode(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { phoneNumber: string },
+    @CheckedBody(PairingCodeDto) body: PairingCodeDto,
   ) {
     const targetId =
       req.user.tenantId ||
@@ -132,7 +143,7 @@ export class WhatsappController {
   @Post('connect-with-code')
   connectWithCode(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { validationCode: string },
+    @CheckedBody(ConnectWithCodeDto) body: ConnectWithCodeDto,
   ) {
     const targetId =
       req.user.tenantId ||
@@ -162,7 +173,7 @@ export class WhatsappController {
   @Post('test')
   testMessage(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { phone: string; message: string },
+    @CheckedBody(TestMessageDto) body: TestMessageDto,
   ) {
     const targetId =
       req.user.tenantId ||
@@ -201,7 +212,7 @@ export class WhatsappController {
   @Post('meta/embedded-signup')
   async completeSignup(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { code?: string; wabaId?: string; phoneNumberId?: string },
+    @CheckedBody(EmbeddedSignupDto) body: EmbeddedSignupDto,
   ) {
     const tenantId = this.workspaceId(req);
     await this.checkWhatsappFeature(tenantId);
@@ -213,8 +224,7 @@ export class WhatsappController {
   @Post('meta/credentials')
   async saveCredentials(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: { wabaId?: string; phoneNumberId?: string; accessToken?: string },
+    @CheckedBody(MetaCredentialsDto) body: MetaCredentialsDto,
   ) {
     const tenantId = this.workspaceId(req);
     await this.checkWhatsappFeature(tenantId);
@@ -242,7 +252,7 @@ export class WhatsappController {
   @Post('provider/switch')
   switchProvider(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { provider: 'EVOLUTION' | 'META_CLOUD' },
+    @CheckedBody(SwitchProviderDto) body: SwitchProviderDto,
   ) {
     return this.metaAccount.switchProvider(
       this.workspaceId(req),
@@ -275,7 +285,7 @@ export class WhatsappController {
   @Throttle({ default: { limit: 300, ttl: 60000 } })
   @HttpCode(204)
   async smsStatus(
-    @Body() body: Record<string, string>,
+    @Body() body: ProviderPayload,
     @Headers('x-twilio-signature') signature?: string,
   ): Promise<void> {
     const provider = this.sms.provider;
@@ -298,7 +308,7 @@ export class WhatsappController {
   async handleWebhook(
     @Param('instanceName') instanceName: string,
     @Req() req: any,
-    @Body() body: any,
+    @Body() body: ProviderPayload,
   ) {
     const expectedSecret = process.env.WEBHOOK_SECRET;
     if (!expectedSecret && process.env.NODE_ENV === 'production') {
@@ -344,7 +354,7 @@ export class WhatsappController {
   @Post('meta-webhook')
   @Throttle({ default: { limit: 3000, ttl: 60000 } })
   async handleMetaWebhook(
-    @Body() body: any,
+    @Body() body: ProviderPayload,
     @Req() req: any,
     @Headers('x-hub-signature-256') signature?: string,
   ) {
@@ -388,7 +398,7 @@ export class WhatsappController {
   async simulateWebhook(
     @Param('instanceName') instanceName: string,
     @Req() req: AuthenticatedRequest,
-    @Body() body: any,
+    @Body() body: ProviderPayload,
   ) {
     // Directly invoke the handler so we can test processing without requiring the webhook secret.
     return this.whatsappService.handleWebhook(instanceName, body);
@@ -414,7 +424,10 @@ export class WhatsappController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-integrations')
   @Post('settings')
-  saveChatbotSettings(@Req() req: AuthenticatedRequest, @Body() body: any) {
+  saveChatbotSettings(
+    @Req() req: AuthenticatedRequest,
+    @CheckedBody(ChatbotSettingsDto) body: ChatbotSettingsDto,
+  ) {
     const targetId =
       req.user.tenantId ||
       (req.user as any).tenantId ||

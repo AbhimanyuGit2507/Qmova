@@ -16,17 +16,13 @@ export const paymentFor = (visit: {
   [visit.service?.name, visit.displayId].filter(Boolean).join(', ') ||
   'Your visit';
 
-/**
- * The page where a customer pays what is still owed on a visit, or the price
- * of one stage. The gateway is only asked once they open it, so a link that is
- * never opened costs nothing and one that is opened twice still works.
- */
-export async function payLink(
+/** What a customer has to pay now: what is left on the visit, or one stage. */
+export async function amountToAsk(
   db: Prisma.TransactionClient,
   tenantId: string,
   visitId: string,
   visitStepId?: string | null,
-): Promise<{ url: string; amount: number; currency: string }> {
+) {
   if (!visitId) throw new BadRequestException('Choose a visit.');
   const visit = await db.visit.findFirst({
     where: { id: visitId, tenantId },
@@ -58,29 +54,62 @@ export async function payLink(
     (stepPrice && step?.templateStep?.stepPriceCurrency) ||
     bill.currency
   ).toUpperCase();
+  return { visit, step, amount, currency };
+}
+
+/**
+ * The page where a customer pays what is still owed on a visit, or the price
+ * of one stage. The gateway is only asked once they open it, so a link that is
+ * never opened costs nothing and one that is opened twice still works.
+ */
+export async function payLink(
+  db: Prisma.TransactionClient,
+  tenantId: string,
+  visitId: string,
+  visitStepId?: string | null,
+  askedById?: string | null,
+): Promise<{ url: string; amount: number; currency: string }> {
+  const { visit, step, amount, currency } = await amountToAsk(
+    db,
+    tenantId,
+    visitId,
+    visitStepId,
+  );
   const target = { tenantId, visitId, visitStepId: visitStepId ?? null };
-  const payment =
-    (await db.bookingPayment.findFirst({
-      where: { ...target, amount, status: 'PENDING' },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    })) ??
-    (await db.bookingPayment.create({
+  const asked = await db.paymentRequest.findFirst({
+    where: { ...target, ...OPEN_REQUEST },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, amount: true },
+  });
+  const request =
+    asked ??
+    (await db.paymentRequest.create({
       data: {
         ...target,
         amount,
         currency,
-        // Fees are worked out when they start to pay.
-        platformFeeAmount: 0,
-        tenantNetAmount: amount,
-        status: 'PENDING',
         description: step ? step.name : paymentFor(visit),
+        askedById,
       },
-      select: { id: true },
+      select: { id: true, amount: true },
     }));
+  // The same link stands for what is owed now.
+  if (request.amount !== amount)
+    await db.paymentRequest.update({
+      where: { id: request.id },
+      data: { amount },
+    });
   return {
-    url: `${portalUrl(visit.tenant)}/pay/${payment.id}`,
+    url: requestUrl(visit.tenant, request.id),
     amount,
     currency,
   };
 }
+
+/** Nobody paid it yet, and the business still wants it paid. */
+export const OPEN_REQUEST = { paidAt: null, withdrawnAt: null } as const;
+
+export const requestUrl = (
+  tenant: Parameters<typeof portalUrl>[0],
+  requestId: string,
+) => `${portalUrl(tenant)}/pay/${requestId}`;

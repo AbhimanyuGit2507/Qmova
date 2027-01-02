@@ -89,9 +89,6 @@ export class CustomerService {
     limit: number = 50,
     locationIds?: string[],
   ) {
-    const branchVisits = locationIds
-      ? { locationId: { in: locationIds } }
-      : undefined;
     const customers = await this.prisma.extendedClient.customer.findMany({
       where: {
         tenantId,
@@ -100,17 +97,6 @@ export class CustomerService {
       take: limit + 1, // fetch one extra to see if there's a next page
       cursor: cursor ? { id: cursor } : undefined,
       orderBy: { createdAt: 'desc' },
-      include: {
-        visits: {
-          ...(branchVisits ? { where: branchVisits } : {}),
-          select: {
-            id: true,
-            createdAt: true,
-            completedAt: true,
-            currentState: true,
-          },
-        },
-      },
     });
 
     let nextCursor: string | undefined = undefined;
@@ -119,31 +105,23 @@ export class CustomerService {
       nextCursor = nextItem?.id;
     }
 
+    const totals = await this.visitTotals(
+      tenantId,
+      customers.map((c: { id: string }) => c.id),
+      locationIds,
+    );
     const items = customers.map((c: any) => {
-      const visits = c.visits || [];
-
-      let totalWaitMs = 0;
-      let completedCount = 0;
-      let maxCreatedAt = 0;
-
-      visits.forEach((v: any) => {
-        const createdMs = v.createdAt.getTime();
-        if (createdMs > maxCreatedAt) maxCreatedAt = createdMs;
-
-        if (v.completedAt) {
-          totalWaitMs += v.completedAt.getTime() - createdMs;
-          completedCount++;
-        }
-      });
+      const seen = totals.get(c.id);
+      const maxCreatedAt = seen?.lastAt.getTime() ?? 0;
 
       let avgWaitMinutesStr = '—';
-      if (completedCount > 0) {
-        const mins = Math.round(totalWaitMs / completedCount / 60000);
+      if (seen?.avgMs != null) {
+        const mins = Math.round(seen.avgMs / 60000);
         avgWaitMinutesStr = mins < 1 ? '<1 min' : `${mins} min`;
       }
 
       let lastVisitLabelStr = '—';
-      if (visits.length > 0) {
+      if (seen) {
         const diffDays = Math.floor((Date.now() - maxCreatedAt) / 86400000);
         if (diffDays === 0) lastVisitLabelStr = 'Today';
         else if (diffDays === 1) lastVisitLabelStr = 'Yesterday';
@@ -163,7 +141,7 @@ export class CustomerService {
         isVip: c.isVip,
         isBlocked: c.isBlocked,
         notes: c.notes,
-        totalVisits: visits.length,
+        totalVisits: seen?.visits ?? 0,
         avgWaitMinutes: avgWaitMinutesStr,
         lastVisitLabel: lastVisitLabelStr,
         lastVisitMs: maxCreatedAt,
@@ -171,6 +149,31 @@ export class CustomerService {
     });
 
     return { items, nextCursor };
+  }
+
+  /** Visits, last visit and average time per customer, added up by the database. */
+  private async visitTotals(
+    tenantId: string,
+    customerIds: string[],
+    locationIds?: string[],
+  ) {
+    type Row = {
+      id: string;
+      visits: number;
+      lastAt: Date;
+      avgMs: number | null;
+    };
+    if (customerIds.length === 0) return new Map<string, Row>();
+    const rows = await this.prisma.$queryRaw<Row[]>`
+      SELECT "customerId" AS id, count(*)::int AS visits,
+        max("createdAt") AS "lastAt",
+        (extract(epoch FROM avg("completedAt" - "createdAt")) * 1000)::float8
+          AS "avgMs"
+      FROM "Visit"
+      WHERE "tenantId" = ${tenantId} AND "customerId" = ANY(${customerIds})
+        ${locationIds ? Prisma.sql`AND "locationId" = ANY(${locationIds})` : Prisma.empty}
+      GROUP BY 1`;
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   /** 403 when a branch-limited caller has no link to this customer's branches. */

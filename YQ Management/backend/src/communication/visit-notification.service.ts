@@ -34,7 +34,7 @@ import {
   waitMinutes,
 } from './csat-recovery';
 import { formatMoney } from '../utils/money';
-import { payLink } from '../tenant-payments/pay-link';
+import { amountToAsk, payLink } from '../tenant-payments/pay-link';
 
 /**
  * Supported visit lifecycle notification types.
@@ -619,22 +619,23 @@ export class VisitNotificationService {
       };
     } else if (isPayment) {
       event = 'PAYMENT_REQUIRED';
-      const [account, link] = await Promise.all([
-        this.prisma.tenantPaymentAccount.findUnique({
+      const online = takesOnlinePayments(
+        await this.prisma.tenantPaymentAccount.findUnique({
           where: { tenantId: visit.tenantId },
         }),
-        payLink(this.prisma, visit.tenantId, visit.id, step.id).catch(
-          () => null,
-        ),
-      ]);
-      facts.amountPaid = link
-        ? formatMoney(link.amount, link.currency)
+      );
+      const where = [this.prisma, visit.tenantId, visit.id, step.id] as const;
+      // A link is only made, and listed as asked for, where it can be paid.
+      const link = online ? await payLink(...where).catch(() => null) : null;
+      const owed = link ?? (await amountToAsk(...where).catch(() => null));
+      facts.amountPaid = owed
+        ? formatMoney(owed.amount, owed.currency)
         : undefined;
-      if (link && takesOnlinePayments(account)) facts.trackingUrl = link.url;
+      if (link) facts.trackingUrl = link.url;
       else
         words = {
           title: 'Please pay at the desk',
-          message: `Hi {{customerName}}, please pay ${link ? '*{{amountPaid}}* ' : ''}for {{serviceName}} at the desk.`,
+          message: `Hi {{customerName}}, please pay ${owed ? '*{{amountPaid}}* ' : ''}for {{serviceName}} at the desk.`,
         };
     }
 

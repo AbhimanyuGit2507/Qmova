@@ -20,6 +20,30 @@ export function isSlotGone(e: unknown): boolean {
 }
 
 /**
+ * Takes the time of an unpaid visit again after its hold ran out. Throws
+ * SLOT_TAKEN when it is over or was given away.
+ */
+export async function takeTimeAgain(
+  tx: Prisma.TransactionClient,
+  visit: {
+    scheduledTime: Date | null;
+    createdAt: Date;
+    assignedStaffId: string | null;
+    service: Parameters<typeof claimSlot>[1];
+  },
+  now = new Date(),
+): Promise<void> {
+  if (visit.scheduledTime) {
+    if (visit.scheduledTime <= now) throw slotGone();
+    await claimSlot(tx, visit.service, visit.scheduledTime, {
+      staffId: visit.assignedStaffId,
+    });
+  } else if (visit.createdAt.getTime() + LATE_WALK_IN_MS < +now) {
+    throw slotGone();
+  }
+}
+
+/**
  * Confirms the visits a payment was for. An unpaid booking only holds its time
  * for a few minutes, so after that the time is claimed again, also when the
  * booking was already cancelled for not being paid. Throws SLOT_TAKEN when it
@@ -94,16 +118,8 @@ export async function confirmPaidVisit(
 
   for (const v of [visit, ...others]) {
     const heldUntil = v.createdAt.getTime() + PAYMENT_HOLD_MINUTES * 60_000;
-    if (online && (v.currentState === 'CANCELLED' || heldUntil < +now)) {
-      if (v.scheduledTime) {
-        if (v.scheduledTime <= now) throw slotGone();
-        await claimSlot(tx, v.service, v.scheduledTime, {
-          staffId: v.assignedStaffId,
-        });
-      } else if (v.createdAt.getTime() + LATE_WALK_IN_MS < +now) {
-        throw slotGone();
-      }
-    }
+    if (online && (v.currentState === 'CANCELLED' || heldUntil < +now))
+      await takeTimeAgain(tx, v, now);
     await tx.visit.update({
       where: { id: v.id },
       data: {

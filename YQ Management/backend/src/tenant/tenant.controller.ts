@@ -15,6 +15,13 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { CheckedBody } from '../common/checked-body';
+import {
+  AssignStaffViewDto,
+  CreateTenantDto,
+  CustomDomainDto,
+  StaffViewDto,
+} from './dto/tenant-body.dto';
 import { ChangeIndustryDto } from './dto/change-industry.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -48,7 +55,7 @@ export class TenantController {
   @Post()
   async createTenant(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { name: string; subdomain: string; branding?: any },
+    @CheckedBody(CreateTenantDto) body: CreateTenantDto,
   ) {
     return this.tenantService.createTenant(body);
   }
@@ -109,22 +116,11 @@ export class TenantController {
   @Patch('me/staff-view')
   async updateMyStaffView(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      staffViewLayout?: {
-        version?: number;
-        templates?: any[];
-        assignments?: Record<string, string>;
-      };
-    },
+    @CheckedBody(StaffViewDto) body: StaffViewDto,
   ) {
     return this.tenantService.updateStaffViewLayout(
       req.user.tenantId,
-      (body?.staffViewLayout ?? body) as {
-        version?: number;
-        templates?: any[];
-        assignments?: Record<string, string>;
-      },
+      body?.staffViewLayout ?? body,
     );
   }
 
@@ -134,8 +130,7 @@ export class TenantController {
   @Patch('me/staff-view/assignment')
   async assignMyStaffViewTemplate(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: { staffId: string; userId?: string; templateId?: string | null },
+    @CheckedBody(AssignStaffViewDto) body: AssignStaffViewDto,
   ) {
     return this.tenantService.assignStaffDeskTemplate(req.user.tenantId, body);
   }
@@ -309,7 +304,7 @@ export class TenantController {
   async connectCustomDomain(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { domain: string },
+    @CheckedBody(CustomDomainDto) body: CustomDomainDto,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
       throw new ForbiddenException(

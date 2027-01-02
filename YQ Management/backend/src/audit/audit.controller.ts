@@ -2,12 +2,13 @@ import {
   Controller,
   Post,
   Get,
-  Body,
   Req,
   UseGuards,
   Query,
   Res,
 } from '@nestjs/common';
+import { CheckedBody } from '../common/checked-body';
+import { AuditEventDto } from './dto/audit-event.dto';
 import { AuditService } from './audit.service';
 import { Request } from 'express';
 import type { Response } from 'express';
@@ -26,7 +27,7 @@ export class AuditController {
   @Post('log')
   @UseGuards(AuthGuard('jwt'))
   async logFrontendEvent(
-    @Body() body: any,
+    @CheckedBody(AuditEventDto) body: AuditEventDto,
     @Req() request: Request & { user?: any },
   ) {
     const { action, resource, resourceId, details, customerId } = body || {};

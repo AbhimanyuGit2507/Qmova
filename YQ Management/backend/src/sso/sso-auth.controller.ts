@@ -1,6 +1,5 @@
 import { setSessionCookie } from '../auth/session-cookie';
 import {
-  Body,
   Controller,
   Get,
   Headers,
@@ -12,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from '../auth/auth.service';
+import { CheckedBody } from '../common/checked-body';
+import { SamlAcsDto } from './dto/saml-acs.dto';
 import { SsoLoginError, SsoService } from './sso.service';
 
 const frontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:3001';
@@ -75,7 +76,7 @@ export class SsoAuthController {
   @Post('saml/acs')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async samlAcs(
-    @Body() body: { SAMLResponse?: string; RelayState?: string },
+    @CheckedBody(SamlAcsDto) body: SamlAcsDto,
     @Res() res: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,

@@ -268,7 +268,10 @@ describe('Wave 1 Public Visit Security Hardening', () => {
     });
 
     it('allows abandon-pending-payment when valid accessToken is provided', async () => {
-      mockPrisma.visit.findMany.mockResolvedValueOnce([{ id: 'visit-1' }]);
+      mockPrisma.visit.findMany.mockResolvedValueOnce([
+        { id: 'visit-1', tenantId: 'ten-1', currentState: 'PENDING_PAYMENT' },
+      ]);
+      mockPrisma.visit.updateMany.mockResolvedValueOnce({ count: 1 });
 
       const res = await controller.abandonPendingPayment(
         { visitIds: ['visit-1'], tokens: ['good-token'] },

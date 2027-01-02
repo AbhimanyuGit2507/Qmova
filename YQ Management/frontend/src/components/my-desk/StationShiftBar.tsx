@@ -143,7 +143,8 @@ export function StationShiftBar({
         {
           method: 'POST',
           body: JSON.stringify({
-            message: `Give a crisp 3-bullet operational handoff brief for the active visit (${summaryContext}). Be factual only; never invent medical diagnoses.`,
+            scope: 'operations',
+            message: `Give a crisp 3-bullet operational handoff brief for the active visit (${summaryContext.slice(0, 3500)}). Be factual only; never invent medical diagnoses.`,
           }),
         },
       );

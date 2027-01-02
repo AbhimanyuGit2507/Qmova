@@ -26,6 +26,7 @@ function record(paid: number, justNow = false) {
         findUnique: () =>
           Promise.resolve({ id: 'v1', tenantId: 't1', visitSteps: [] }),
       },
+      paymentRequest: { findMany: () => Promise.resolve([]) },
       $transaction: (work: (db: unknown) => unknown) => work(tx),
     },
     realtime: { visitPaid: jest.fn(), broadcastTenantUpdate: jest.fn() },

@@ -29,11 +29,24 @@ import {
 import { hasClinicalAccess } from '../auth/clinical-access.util';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { actorOf } from './clinical-actor.util';
-import type {
-  ClinicalNoteInput,
-  PrescriptionInput,
-  VisitRecordInput,
-} from './clinical-record.util';
+import { CheckedBody } from '../common/checked-body';
+import {
+  ClinicalNoteDto,
+  PrescriptionDto,
+  SendPrescriptionDto,
+  VisitRecordDto,
+} from './dto/clinical.dto';
+import {
+  AddAttachmentDto,
+  CancelVisitDto,
+  CompleteVisitDto,
+  NoShowDto,
+  ResendNotificationDto,
+  TransferVisitDto,
+  ValidateTicketDto,
+  VisitNotesDto,
+  VisitTagsDto,
+} from './dto/visit-actions.dto';
 
 /** Desk tokens store staff.id in req.user.userId — never pass that into User.id FK columns. */
 const realUserId = (user: AuthenticatedRequest['user']): string | undefined =>
@@ -180,7 +193,7 @@ export class VisitController {
   async resendNotification(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { channel?: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH' } = {},
+    @CheckedBody(ResendNotificationDto) body: ResendNotificationDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.resendVisitNotification(
@@ -194,12 +207,7 @@ export class VisitController {
   async completeService(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      allowUnpaid?: boolean;
-      forceComplete?: boolean;
-      sendToPay?: boolean;
-    } = {},
+    @CheckedBody(CompleteVisitDto) body: CompleteVisitDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.completeService(
@@ -224,15 +232,7 @@ export class VisitController {
   async cancelVisit(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      cancelledBy?: string;
-      cancelReason?: string;
-      reasonCategory?: string;
-      notes?: string;
-      refundApplicable?: boolean;
-      customMessage?: string;
-    } = {},
+    @CheckedBody(CancelVisitDto) body: CancelVisitDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.cancelVisit(
@@ -254,7 +254,7 @@ export class VisitController {
   async markNoShow(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { reason?: string } = {},
+    @CheckedBody(NoShowDto) body: NoShowDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.markNoShow(
@@ -267,12 +267,7 @@ export class VisitController {
   @Post('validate')
   async validateToken(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      tokenId: string;
-      locationId?: string;
-      allowEarlyCheckIn?: boolean;
-    },
+    @CheckedBody(ValidateTicketDto) body: ValidateTicketDto,
   ) {
     return this.visitService.validateToken(
       body.tokenId,
@@ -287,7 +282,7 @@ export class VisitController {
   async transferVisit(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { nextQueueId: string },
+    @CheckedBody(TransferVisitDto) body: TransferVisitDto,
   ) {
     if (!body.nextQueueId) throw new BadRequestException('Choose a line.');
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
@@ -312,7 +307,7 @@ export class VisitController {
   async updateNotes(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { notes: string },
+    @CheckedBody(VisitNotesDto) body: VisitNotesDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.updateNotes(id, req.user.tenantId, body.notes);
@@ -322,7 +317,7 @@ export class VisitController {
   async updateTags(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { tags: string[] },
+    @CheckedBody(VisitTagsDto) body: VisitTagsDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.updateTags(id, req.user.tenantId, body.tags);
@@ -367,7 +362,7 @@ export class VisitController {
   async createClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: ClinicalNoteInput,
+    @CheckedBody(ClinicalNoteDto) body: ClinicalNoteDto,
   ) {
     if (!hasClinicalAccess(req.user, 'write')) {
       throw new ForbiddenException('Clinical write access required');
@@ -386,7 +381,7 @@ export class VisitController {
   async updateClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: ClinicalNoteInput,
+    @CheckedBody(ClinicalNoteDto) body: ClinicalNoteDto,
   ) {
     if (!hasClinicalAccess(req.user, 'write')) {
       throw new ForbiddenException('Clinical write access required');
@@ -422,7 +417,7 @@ export class VisitController {
   async createPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: PrescriptionInput,
+    @CheckedBody(PrescriptionDto) body: PrescriptionDto,
   ) {
     if (!hasClinicalAccess(req.user, 'write')) {
       throw new ForbiddenException('Clinical write access required');
@@ -441,7 +436,7 @@ export class VisitController {
   async updatePrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: PrescriptionInput,
+    @CheckedBody(PrescriptionDto) body: PrescriptionDto,
   ) {
     if (!hasClinicalAccess(req.user, 'write')) {
       throw new ForbiddenException('Clinical write access required');
@@ -460,7 +455,7 @@ export class VisitController {
   async sendPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { consentConfirmed?: boolean },
+    @CheckedBody(SendPrescriptionDto) body: SendPrescriptionDto,
   ) {
     if (!hasClinicalAccess(req.user, 'write')) {
       throw new ForbiddenException('Clinical write access required');
@@ -493,8 +488,7 @@ export class VisitController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('templateKey') templateKey: string,
-    @Body()
-    body: VisitRecordInput,
+    @CheckedBody(VisitRecordDto) body: VisitRecordDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.upsertVisitRecord(
@@ -525,13 +519,7 @@ export class VisitController {
   async addVisitAttachment(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      url: string;
-      kind?: string;
-      caption?: string;
-      visitStepId?: string;
-    },
+    @CheckedBody(AddAttachmentDto) body: AddAttachmentDto,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.addVisitAttachment(

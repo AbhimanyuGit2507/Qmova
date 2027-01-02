@@ -11,6 +11,13 @@ import { VisitStepService } from './visit-step.service';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
 import { ScanStepDto } from './dto/scan-step.dto';
+import {
+  RecordCounterPaymentDto,
+  SubmitFormDto,
+  SubmitOrderDto,
+  SkipStepDto,
+} from './dto/step-input.dto';
+import { CheckedBody } from '../common/checked-body';
 import { mayWaivePayment } from '../visit/payment-gate';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -116,7 +123,7 @@ export class VisitStepController {
   async submitForm(
     @Req() req: any,
     @Param('stepId') stepId: string,
-    @Body() dto: { formData: any },
+    @CheckedBody(SubmitFormDto) dto: SubmitFormDto,
   ) {
     await this.visitStepService.assertStepInScope(
       req.user,
@@ -135,7 +142,7 @@ export class VisitStepController {
   async submitOrder(
     @Req() req: any,
     @Param('stepId') stepId: string,
-    @Body() dto: { selectedItems: any[] },
+    @CheckedBody(SubmitOrderDto) dto: SubmitOrderDto,
   ) {
     await this.visitStepService.assertStepInScope(
       req.user,
@@ -152,7 +159,11 @@ export class VisitStepController {
 
   @Post(':stepId/skip')
   @RequirePagePermission('flow:skip')
-  async skipStep(@Req() req: any, @Param('stepId') stepId: string) {
+  async skipStep(
+    @Req() req: any,
+    @Param('stepId') stepId: string,
+    @CheckedBody(SkipStepDto) body: SkipStepDto,
+  ) {
     await this.visitStepService.assertStepInScope(
       req.user,
       req.user.tenantId,
@@ -162,6 +173,7 @@ export class VisitStepController {
       req.user.tenantId,
       stepId,
       this.getActorId(req),
+      body.reason,
     );
   }
 
@@ -190,14 +202,7 @@ export class VisitStepController {
   async recordCounterPayment(
     @Req() req: any,
     @Param('visitId') visitId: string,
-    @Body()
-    dto: {
-      amount?: number;
-      method?: string;
-      proofUrl?: string;
-      notes?: string;
-      sendReceipt?: boolean;
-    },
+    @CheckedBody(RecordCounterPaymentDto) dto: RecordCounterPaymentDto,
   ) {
     await this.visitStepService.assertVisitInScope(
       req.user,

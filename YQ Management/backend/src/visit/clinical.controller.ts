@@ -21,7 +21,8 @@ import {
 } from '../membership/branch-scope.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { actorOf } from './clinical-actor.util';
-import type { MedicalProfileInput } from './clinical-record.util';
+import { CheckedBody } from '../common/checked-body';
+import { MedicalProfileDto } from './dto/clinical.dto';
 import { VisitClinicalService } from './visit-clinical.service';
 import { VisitService } from './visit.service';
 import { BranchRecord } from '../membership/branch-scope.decorator';
@@ -51,7 +52,7 @@ export class ClinicalController {
   async saveProfile(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: MedicalProfileInput,
+    @CheckedBody(MedicalProfileDto) body: MedicalProfileDto,
   ) {
     await this.authorizeCustomer(req, id, 'write');
     return this.clinical.saveMedicalProfile(

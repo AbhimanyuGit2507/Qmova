@@ -50,7 +50,7 @@ export class StaffWalkInDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(50)
+  @Max(99)
   accompanyingGuests?: number;
 
   @IsOptional()

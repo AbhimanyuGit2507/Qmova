@@ -9,6 +9,7 @@ import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
 import { isCalledNow } from './called-marker';
+import { closeVisit } from './close-visit';
 import { holdsMoneyFor, refundIsOpen } from './customer-cancel';
 import {
   NotFoundException,
@@ -579,6 +580,8 @@ export class VisitPublicService {
       where: { accessToken },
       select: {
         id: true,
+        tenantId: true,
+        queueId: true,
         appointmentId: true,
         currentState: true,
         metadata: true,
@@ -616,18 +619,17 @@ export class VisitPublicService {
     const result = await this.prisma.$transaction(async (tx) => {
       // Take the visit first: a second press, or staff who start at the same
       // moment, find it changed. A payment that lands now sees it cancelled.
-      const { count } = await tx.visit.updateMany({
-        where: { id: visit.id, currentState: visit.currentState },
-        data: { currentState: 'CANCELLED', completedAt: new Date() },
-      });
-      if (count === 0) {
-        throw new ConflictException(
+      const changed = () =>
+        new ConflictException(
           'Your visit has just changed. Please check it and try again.',
         );
-      }
+      const { count } = await tx.visit.updateMany({
+        where: { id: visit.id, currentState: visit.currentState },
+        data: { updatedAt: new Date() },
+      });
+      if (count === 0) throw changed();
       const refundRequested = await holdsMoneyFor(tx, visit.id);
-      const updated = await tx.visit.update({
-        where: { id: visit.id },
+      const closed = await closeVisit(tx, visit, 'CANCELLED', {
         data: {
           cancelledBy: 'CUSTOMER',
           cancelReason: formattedReason,
@@ -642,35 +644,19 @@ export class VisitPublicService {
             },
           },
         },
-        select: {
-          id: true,
-          queueId: true,
-          tenantId: true,
-          currentState: true,
-          cancelReason: true,
+        payload: {
+          cancelledBy: 'CUSTOMER',
+          cancelReason: formattedReason,
+          reasonCategory: 'CUSTOMER_REQUEST',
+          refundRequested,
         },
       });
-      if (visit.appointmentId) {
-        await tx.appointment.updateMany({
-          // REJECTED = never paid for: not a cancellation, so no fee.
-          where: { id: visit.appointmentId, status: { not: 'REJECTED' } },
-          data: { status: 'CANCELLED' },
-        });
-      }
-      await tx.outboxEvent.create({
-        data: {
-          type: 'VISIT_CANCELLED',
-          payload: {
-            visitId: updated.id,
-            queueId: updated.queueId,
-            tenantId: updated.tenantId,
-            cancelledBy: 'CUSTOMER',
-            cancelReason: formattedReason,
-            reasonCategory: 'CUSTOMER_REQUEST',
-            refundRequested,
-          },
-        },
-      });
+      if (!closed) throw changed();
+      const updated = {
+        id: visit.id,
+        currentState: 'CANCELLED' as const,
+        cancelReason: formattedReason,
+      };
       return { updated, refundRequested };
     });
 

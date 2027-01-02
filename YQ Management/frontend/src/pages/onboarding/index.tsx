@@ -17,7 +17,7 @@ import { StepLocation } from '@/components/onboarding/StepLocation';
 import { StepSetup } from '@/components/onboarding/setup/StepSetup';
 import { StepPlan } from '@/components/onboarding/StepPlan';
 import { StepShare } from '@/components/onboarding/StepShare';
-import { parseSignupPlan } from '@yq/shared';
+import { parseSignupPlan, resolvePlanTier } from '@yq/shared';
 import { clearSignupPlan, storedSignupPlan } from '@/lib/signup-plan';
 import { clearSignupIndustry, storedSignupIndustry } from '../../lib/signup-industry';
 import {
@@ -319,7 +319,9 @@ export default function Onboarding() {
     setFinishError(undefined);
     setFinishing(true);
     try {
-      const signupPlan = selectedPlanKey || parseSignupPlan(router.query.plan) || storedSignupPlan();
+      // The picked card names a plan as the price list does ("GROWTH", "STANDARD").
+      const picked = selectedPlanKey && parseSignupPlan(resolvePlanTier(selectedPlanKey, selectedPlanKey));
+      const signupPlan = picked || parseSignupPlan(router.query.plan) || storedSignupPlan();
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify(signupPlan ? { onboardingCompleted: true, signupPlan } : { onboardingCompleted: true }),

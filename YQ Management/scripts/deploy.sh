@@ -7,7 +7,8 @@
 #   "YQ Management/scripts/deploy.sh"
 #
 # Steps: checks -> build images for this commit -> verified database backup ->
-# migrations -> roll backends, then frontend, with automatic rollback -> proxy.
+# migrations -> roll backends, then frontend, with automatic rollback -> proxy
+# -> server protections (scripts/secure-server.sh).
 # Undo a finished deploy: scripts/rolling-deploy.sh rollback
 #
 # Settings: DEPLOY_ENV=staging refuses live payment keys and adds the staging
@@ -134,9 +135,20 @@ for _ in $(seq 15); do
 done
 [ "$ok" = 1 ] || die "deployed, but the public address does not answer. Check 'docker logs yq-caddy'; to undo: scripts/rolling-deploy.sh rollback"
 
+step "Server protections"
+# Each one is switched on once, checked, and undone by itself if it does not
+# work. AUTO_SECURE=0 in .env leaves them to you (docs/GO_LIVE_RUNBOOK.md).
+secured=0
+if [ "$(env_value AUTO_SECURE 1)" = 0 ]; then
+  echo "AUTO_SECURE=0: skipped"
+else
+  bash "$SCRIPT_DIR/secure-server.sh" || secured=$?
+fi
+
 # Keep the last few versions so a rollback has something to go back to.
 for repo in yq-management-backend yq-management-frontend; do
   docker images "$repo" --format '{{.Repository}}:{{.Tag}}' | tail -n +$((KEEP_IMAGES + 1)) | xargs -r docker rmi > /dev/null 2>&1 || true
 done
 docker image prune -f > /dev/null || true
 step "Deployed $COMMIT"
+[ "$secured" = 0 ] || die "the new version is live, but a server protection could not be switched on and was undone; see above"

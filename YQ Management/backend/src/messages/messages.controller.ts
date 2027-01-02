@@ -19,6 +19,12 @@ import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
+import { CheckedBody } from '../common/checked-body';
+import {
+  InboxCustomerDto,
+  SendPaymentLinkDto,
+  ToggleBotDto,
+} from './dto/inbox.dto';
 import { SendMessageDto } from './dto/message.dto';
 import { BranchRecord } from '../membership/branch-scope.decorator';
 
@@ -104,14 +110,7 @@ export class MessagesController {
   async updateInboxCustomer(
     @Req() req: AuthenticatedRequest,
     @Param('phone') phone: string,
-    @Body()
-    body: {
-      name?: string;
-      email?: string;
-      notes?: string;
-      isVip?: boolean;
-      isBlocked?: boolean;
-    },
+    @CheckedBody(InboxCustomerDto) body: InboxCustomerDto,
   ) {
     return this.messagesService.updateInboxCustomer(
       await this.mine(req, phone),
@@ -190,16 +189,7 @@ export class MessagesController {
   async toggleBotAlias(
     @Req() req: AuthenticatedRequest,
     @Param('phone') phone: string,
-    @Body()
-    body: {
-      paused?: boolean;
-      agentInfo?: {
-        agentName?: string;
-        agentId?: string;
-        agentRole?: string;
-        agentType?: string;
-      };
-    },
+    @CheckedBody(ToggleBotDto) body: ToggleBotDto,
   ) {
     return this.messagesService.toggleBot(
       await this.mine(req, phone),
@@ -213,7 +203,7 @@ export class MessagesController {
   async sendPaymentLink(
     @Req() req: AuthenticatedRequest,
     @Param('phone') phone: string,
-    @Body() body: { visitId: string; visitStepId?: string },
+    @CheckedBody(SendPaymentLinkDto) body: SendPaymentLinkDto,
   ) {
     return this.messagesService.sendPaymentLink(
       await this.mine(req, phone),

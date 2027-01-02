@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { CAME_AFTER_ALL, closeVisit, reopenBooking } from './close-visit';
 import { assertTransition } from './visit-lifecycle';
 import {
   DomainEvents,
@@ -68,8 +69,10 @@ export class VisitLifecycleService {
           waitingStart: new Date(),
           checkInTime: new Date(),
           priority: 10,
+          ...CAME_AFTER_ALL,
         },
       });
+      await reopenBooking(tx, u.appointmentId);
 
       await tx.outboxEvent.create({
         data: {
@@ -141,6 +144,7 @@ export class VisitLifecycleService {
           // Handed over from the last stage: the visit started back then.
           serviceStart: visit.serviceStart ?? new Date(),
           operatorId: operatorId || undefined,
+          ...CAME_AFTER_ALL,
         },
       });
 
@@ -451,25 +455,6 @@ export class VisitLifecycleService {
 
     // 3. Complete the visit (and resolve any pending SEF steps)
     const result = await this.prisma.$transaction(async (tx) => {
-      if (visitPreCheck.visitSteps && visitPreCheck.visitSteps.length > 0) {
-        // Complete any active steps
-        await tx.visitStep.updateMany({
-          where: { visitId: id, status: 'ACTIVE' },
-          data: { status: 'DONE', completedAt: new Date() },
-        });
-        // Skip any remaining uncompleted steps
-        await tx.visitStep.updateMany({
-          where: {
-            visitId: id,
-            status: { in: ['PENDING', 'QUEUED', 'DEFERRED', 'LOCKED'] },
-          },
-          data: {
-            status: 'SKIPPED',
-            staffNotes: 'Visit completed early by staff',
-          },
-        });
-      }
-
       const visit = await tx.visit.findUnique({
         where: { id },
         include: {
@@ -538,22 +523,33 @@ export class VisitLifecycleService {
       const paying = awaitingPayment(visit.currentState, visit.metadata);
       const serviceEnd = paying ? new Date(paying.at) : new Date();
 
-      const updated = await tx.visit.update({
-        where: { id, currentState: visit.currentState },
-        data: {
-          currentState: nextState,
-          completedAt:
-            nextState === 'COMPLETED' ? new Date() : visit.completedAt,
-          serviceEnd,
-          // Whoever took the money did not give the service.
-          operatorId:
-            (paying && visit.operatorId) || operatorId || visit.operatorId,
-          serviceStart: resolvedServiceStart,
-          itinerary: nextItinerary as any,
-          queueId: nextQueueId,
-          currentStepId: nextState === 'COMPLETED' ? null : visit.currentStepId,
-        },
-      });
+      const done = {
+        serviceEnd,
+        // Whoever took the money did not give the service.
+        operatorId:
+          (paying && visit.operatorId) || operatorId || visit.operatorId,
+        serviceStart: resolvedServiceStart,
+        itinerary: nextItinerary as any,
+        queueId: nextQueueId,
+      };
+      if (nextState === 'COMPLETED') {
+        const closed = await closeVisit(tx, visit, 'COMPLETED', {
+          data: done,
+          payload: { queueId: nextQueueId },
+          stageNote: 'Visit completed early by staff',
+        });
+        if (!closed) {
+          throw new ConflictException(
+            'This visit has just changed. Please look again.',
+          );
+        }
+      } else {
+        await tx.visit.update({
+          where: { id, currentState: visit.currentState },
+          data: { ...done, currentState: nextState },
+        });
+      }
+      const updated = await tx.visit.findUniqueOrThrow({ where: { id } });
 
       if (nextState === 'COMPLETED') {
         const actualDurationMs =
@@ -579,16 +575,6 @@ export class VisitLifecycleService {
           });
         }
 
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_COMPLETED',
-            payload: {
-              visitId: updated.id,
-              queueId: updated.queueId,
-              tenantId: updated.tenantId,
-            },
-          },
-        });
         await tx.outboxEvent.create({
           data: {
             type: 'VISIT_UPDATED',
@@ -729,26 +715,12 @@ export class VisitLifecycleService {
       }
       assertTransition(visit.currentState, 'MISSED');
 
-      const updated = await tx.visit.update({
-        where: { id: visitId, currentState: visit.currentState },
-        data: {
-          currentState: 'MISSED',
-          completedAt: new Date(),
-        },
-      });
-
-      await tx.outboxEvent.create({
-        data: {
-          type: 'VISIT_MISSED',
-          payload: {
-            visitId: updated.id,
-            queueId: updated.queueId,
-            tenantId: updated.tenantId,
-          },
-        },
-      });
-
-      return updated;
+      if (!(await closeVisit(tx, visit, 'MISSED'))) {
+        throw new ConflictException(
+          'This visit has just changed. Please look again.',
+        );
+      }
+      return tx.visit.findUniqueOrThrow({ where: { id: visitId } });
     });
   }
 
@@ -798,11 +770,8 @@ export class VisitLifecycleService {
       const refundRequested =
         cancelledBy === 'CUSTOMER' && (await holdsMoneyFor(tx, visitId));
 
-      const updated = await tx.visit.update({
-        where: { id: visitId, currentState: visit.currentState },
+      const closed = await closeVisit(tx, visit, 'CANCELLED', {
         data: {
-          currentState: 'CANCELLED',
-          completedAt: new Date(),
           operatorId: operatorId || visit.operatorId,
           cancelledBy: cancelledBy || 'MANAGER',
           cancelReason: formattedReason,
@@ -819,36 +788,24 @@ export class VisitLifecycleService {
             },
           },
         },
-        include: { customer: true, queue: true, service: true, location: true },
-      });
-
-      if (visit.appointmentId) {
-        await tx.appointment
-          .updateMany({
-            where: { id: visit.appointmentId, status: { not: 'REJECTED' } },
-            data: { status: 'CANCELLED' },
-          })
-          .catch(() => null);
-      }
-
-      await tx.outboxEvent.create({
-        data: {
-          type: 'VISIT_CANCELLED',
-          payload: {
-            visitId: updated.id,
-            queueId: updated.queueId,
-            tenantId: updated.tenantId,
-            cancelledBy: updated.cancelledBy,
-            cancelReason: updated.cancelReason,
-            reasonCategory: options?.reasonCategory,
-            refundApplicable: !!options?.refundApplicable,
-            refundRequested,
-            customMessage: options?.customMessage || options?.notes,
-          },
+        payload: {
+          cancelledBy: cancelledBy || 'MANAGER',
+          cancelReason: formattedReason,
+          reasonCategory: options?.reasonCategory,
+          refundApplicable: !!options?.refundApplicable,
+          refundRequested,
+          customMessage: options?.customMessage || options?.notes,
         },
       });
-
-      return updated;
+      if (!closed) {
+        throw new ConflictException(
+          'This visit has just changed. Please look again.',
+        );
+      }
+      return tx.visit.findUniqueOrThrow({
+        where: { id: visitId },
+        include: { customer: true, queue: true, service: true, location: true },
+      });
     });
   }
 
@@ -878,11 +835,8 @@ export class VisitLifecycleService {
           ? (visit.metadata as Record<string, any>)
           : {};
 
-      const updated = await tx.visit.update({
-        where: { id: visitId, currentState: visit.currentState },
+      const closed = await closeVisit(tx, visit, 'NO_SHOW', {
         data: {
-          currentState: 'NO_SHOW',
-          completedAt: new Date(),
           operatorId: operatorId || visit.operatorId,
           cancelReason: noShowReason,
           metadata: {
@@ -894,32 +848,17 @@ export class VisitLifecycleService {
             },
           },
         },
+        payload: { reason: noShowReason },
+      });
+      if (!closed) {
+        throw new ConflictException(
+          'This visit has just changed. Please look again.',
+        );
+      }
+      return tx.visit.findUniqueOrThrow({
+        where: { id: visitId },
         include: { customer: true, queue: true, service: true, location: true },
       });
-      // The Schedule, the no-show fee and the waitlist go by the booking.
-      if (visit.appointmentId) {
-        await tx.appointment.updateMany({
-          where: {
-            id: visit.appointmentId,
-            status: { notIn: ['REJECTED', 'CANCELLED', 'COMPLETED'] },
-          },
-          data: { status: 'NO_SHOW' },
-        });
-      }
-
-      await tx.outboxEvent.create({
-        data: {
-          type: 'VISIT_MISSED',
-          payload: {
-            visitId: updated.id,
-            queueId: updated.queueId,
-            tenantId: updated.tenantId,
-            reason: noShowReason,
-          },
-        },
-      });
-
-      return updated;
     });
   }
 

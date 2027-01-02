@@ -890,6 +890,7 @@ export function CreateAppointmentModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
+              maxLength={500}
               placeholder={isBlockMode ? 'e.g. Lunch break, Maintenance' : 'Optional notes...'}
             />
           </Field>

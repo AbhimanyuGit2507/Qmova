@@ -67,6 +67,7 @@ describe('visit lifecycle domain events', () => {
           .fn()
           .mockResolvedValue({ id: 'v1', tenantId: 't1', queueId: 'q1' }),
       },
+      visitStep: { updateMany: jest.fn() },
       bookingPayment: { findMany: jest.fn().mockResolvedValue([]) },
       outboxEvent: { create: outbox },
     };
@@ -108,7 +109,8 @@ describe('visit lifecycle domain events', () => {
       visitStep: { updateMany: jest.fn() },
       visit: {
         findUnique: jest.fn().mockResolvedValue(visitRow),
-        update: jest.fn().mockResolvedValue({
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
           ...visitRow,
           completedAt: now,
           serviceEnd: now,

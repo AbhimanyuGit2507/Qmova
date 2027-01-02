@@ -27,6 +27,7 @@ Code: `src/crypto/` (`field-cipher.ts`, `key-provider.ts`, `field-crypto.ts`).
 | --- | --- |
 | `FIELD_ENCRYPTION_KEYS` | `id1:base64key,id2:base64key`. First = active. Each key is 32 bytes (base64, base64url or 64 hex chars). Key ids: `[A-Za-z0-9_-]{1,32}`. |
 | `FIELD_ENCRYPTION_KEY` | A single key (id `k1`). Used only when `FIELD_ENCRYPTION_KEYS` is empty. |
+| `FIELD_ENCRYPTION_WRITES=off` | Reads encrypted values, writes plain ones. `scripts/secure-server.sh` uses it while both copies of the app get the key. |
 | `REQUIRE_FIELD_ENCRYPTION=true` | In production, refuse to boot when no valid key is configured. |
 
 Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
@@ -142,6 +143,9 @@ It prints the target database (no password) and per-model counts only, never val
 refuses to write without `--yes`. It is idempotent and resumable. Take a backup first, and
 configure the key on the running app BEFORE backfilling (otherwise the app cannot read what
 the script wrote).
+
+In production `scripts/secure-server.sh` does all of this after a deploy: it makes the key,
+lets every copy read before one writes, encrypts what is stored and then requires the key.
 
 ## B. Tenant row-level security (backstop)
 

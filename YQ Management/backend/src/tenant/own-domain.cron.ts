@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { aFewAtOnce } from '../common/a-few-at-once';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,17 +41,10 @@ export class OwnDomainCron {
     private readonly emails: MultiTenantEmailService,
   ) {}
 
-  private async each(ids: string[], check: (id: string) => Promise<void>) {
-    const todo = ids.slice(0, PER_ROUND);
-    for (let i = 0; i < todo.length; i += AT_ONCE) {
-      await Promise.all(
-        todo.slice(i, i + AT_ONCE).map((id) =>
-          check(id).catch((err: Error) => {
-            this.logger.error(`Domain check for ${id} failed: ${err.message}`);
-          }),
-        ),
-      );
-    }
+  private each(ids: string[], check: (id: string) => Promise<void>) {
+    return aFewAtOnce(ids.slice(0, PER_ROUND), AT_ONCE, check, (id, err) =>
+      this.logger.error(`Domain check for ${id} failed: ${err.message}`),
+    );
   }
 
   @Cron('20 */2 * * * *')

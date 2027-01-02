@@ -215,7 +215,7 @@ export function ServiceCatalogManager({
         unitPrice: priceInCents,
         maxQty: editingItem.maxQty || 10,
         imageUrl: editingItem.imageUrl?.trim() || null,
-        taxRate: editingItem.taxRate || null,
+        taxRate: editingItem.taxRate ?? null,
         isAvailable: editingItem.isAvailable,
       },
     });

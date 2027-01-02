@@ -24,6 +24,7 @@ import { RealtimeBus } from '../events/realtime.bus';
 import { VisitSource } from '@prisma/client';
 import { BOOKING_TX } from '../common/tx-options';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { closeVisit, type CloseOptions, TO_CLOSE } from '../visit/close-visit';
 import { BookingVisitService, UPCOMING_VISIT } from './booking-visit.service';
 import {
   assertLocationAllowed,
@@ -548,62 +549,22 @@ export class AppointmentService {
         !!(updateAppointmentDto as any).refundApplicable,
       );
 
-      await this.prisma.visit
-        .updateMany({
-          where: {
-            appointmentId: id,
-            currentState: { notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW'] },
-          },
-          data: {
-            currentState: 'CANCELLED',
-            completedAt: new Date(),
-            cancelReason: reason,
-          },
-        })
-        .catch((e) => console.error('Failed to cascade cancel visit', e));
+      // The booking message above already tells the customer.
+      await this.closeVisitsOf(id, tenantId, 'CANCELLED', {
+        data: {
+          cancelReason: reason,
+          cancelledBy: isCustomerCancelled ? 'CUSTOMER' : 'MANAGER',
+        },
+        quiet: true,
+      });
     } else if (existing.status !== 'NO_SHOW' && updated.status === 'NO_SHOW') {
       const noShowReason =
         (updateAppointmentDto as any).cancelReason ||
         'Customer did not show up (No-Show)';
-      const activeVisits = await this.prisma.visit
-        .findMany({
-          where: {
-            appointmentId: id,
-            currentState: { notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW'] },
-          },
-          select: { id: true, queueId: true, tenantId: true },
-        })
-        .catch(() => []);
-
-      await this.prisma.visit
-        .updateMany({
-          where: {
-            appointmentId: id,
-            currentState: { notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW'] },
-          },
-          data: {
-            currentState: 'NO_SHOW',
-            completedAt: new Date(),
-            cancelReason: noShowReason,
-          },
-        })
-        .catch((e) => console.error('Failed to cascade no-show visit', e));
-
-      for (const v of activeVisits) {
-        await this.prisma.outboxEvent
-          .create({
-            data: {
-              type: 'VISIT_MISSED',
-              payload: {
-                visitId: v.id,
-                queueId: v.queueId,
-                tenantId: v.tenantId,
-                reason: noShowReason,
-              },
-            },
-          })
-          .catch(() => null);
-      }
+      await this.closeVisitsOf(id, tenantId, 'NO_SHOW', {
+        data: { cancelReason: noShowReason },
+        payload: { reason: noShowReason },
+      });
     }
 
     // Cancellation / no-show fee and waitlist offer are a listener
@@ -634,6 +595,30 @@ export class AppointmentService {
     );
 
     return updated;
+  }
+
+  /** The booking ended, so its visit does too. The booking itself is saved. */
+  private async closeVisitsOf(
+    appointmentId: string,
+    tenantId: string,
+    to: 'CANCELLED' | 'NO_SHOW',
+    opts: CloseOptions,
+  ) {
+    try {
+      const visits = await this.prisma.visit.findMany({
+        // They were told already that they were missed.
+        where: { appointmentId, tenantId, currentState: { not: 'NO_SHOW' } },
+        select: TO_CLOSE,
+      });
+      for (const visit of visits)
+        await this.prisma.$transaction((tx) =>
+          closeVisit(tx, visit, to, { ...opts, keepBooking: true }),
+        );
+    } catch (e) {
+      this.logger.error(
+        `Could not close the visit of booking ${appointmentId}: ${(e as Error).message}`,
+      );
+    }
   }
 
   /** Time the desk blocked on the calendar. A booking is refused. */

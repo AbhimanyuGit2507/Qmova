@@ -1,4 +1,5 @@
-import { chatOf, InOrder } from '../webhook-order';
+import { InOrder } from '../../common/in-order';
+import { chatOf } from '../webhook-order';
 
 describe('chatOf', () => {
   const evolution = (data: unknown) =>

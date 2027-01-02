@@ -4,10 +4,11 @@ import {
   Post,
   Patch,
   Delete,
-  Body,
   Param,
   UseGuards,
 } from '@nestjs/common';
+import { CheckedBody } from '../common/checked-body';
+import { CreateBlogDto, UpdateBlogDto } from './dto/blog.dto';
 import { BlogsService } from './blogs.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -47,14 +48,17 @@ export class BlogsController {
   @Post('super-admin/blogs')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN)
-  async createBlog(@Body() body: any) {
+  async createBlog(@CheckedBody(CreateBlogDto) body: CreateBlogDto) {
     return this.blogsService.create(body);
   }
 
   @Patch('super-admin/blogs/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN)
-  async updateBlog(@Param('id') id: string, @Body() body: any) {
+  async updateBlog(
+    @Param('id') id: string,
+    @CheckedBody(UpdateBlogDto) body: UpdateBlogDto,
+  ) {
     return this.blogsService.update(id, body);
   }
 

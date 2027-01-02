@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { validZone } from '../analytics/weekly-report.service';
+import { aFewAtOnce } from '../common/a-few-at-once';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -142,53 +143,61 @@ export class TeamAlertsCron {
       by: ['tenantId'],
       where: { createdAt: { gt: new Date(now.getTime() - 10 * MINUTE) } },
     });
-    for (const { tenantId } of rows) {
-      const [sub, branch] = await Promise.all([
-        this.prisma.subscription.findUnique({
-          where: { tenantId },
-          select: { metadata: true, plan: { select: { limits: true } } },
-        }),
-        this.prisma.location.findFirst({
-          where: { tenantId },
-          orderBy: { createdAt: 'asc' },
-          select: { timezone: true },
-        }),
-      ]);
-      const max = ticketsADay(sub);
-      if (!max) continue;
-      const zone = validZone(branch?.timezone);
-      const day = formatInTimeZone(now, zone, 'yyyy-MM-dd');
-      const from = fromZonedTime(`${day}T00:00:00`, zone);
-      const range = {
-        gte: from,
-        lt: new Date(from.getTime() + 24 * 60 * MINUTE),
-      };
-      const used = await this.prisma.visit.count({
-        where: {
-          tenantId,
-          OR: [
-            { scheduledTime: range },
-            { scheduledTime: null, createdAt: range },
-          ],
-        },
-      });
-      const level = used >= max ? 100 : used >= max * 0.8 ? 80 : 0;
-      if (!level) continue;
-      await this.alerts.raise({
+    await aFewAtOnce(
+      rows,
+      5,
+      ({ tenantId }) => this.ticketsOf(tenantId, now),
+      ({ tenantId }, e) =>
+        this.logger.error(`Counting tickets of ${tenantId}: ${e.message}`),
+    );
+  }
+
+  private async ticketsOf(tenantId: string, now: Date) {
+    const [sub, branch] = await Promise.all([
+      this.prisma.subscription.findUnique({
+        where: { tenantId },
+        select: { metadata: true, plan: { select: { limits: true } } },
+      }),
+      this.prisma.location.findFirst({
+        where: { tenantId },
+        orderBy: { createdAt: 'asc' },
+        select: { timezone: true },
+      }),
+    ]);
+    const max = ticketsADay(sub);
+    if (!max) return;
+    const zone = validZone(branch?.timezone);
+    const day = formatInTimeZone(now, zone, 'yyyy-MM-dd');
+    const from = fromZonedTime(`${day}T00:00:00`, zone);
+    const range = {
+      gte: from,
+      lt: new Date(from.getTime() + 24 * 60 * MINUTE),
+    };
+    const used = await this.prisma.visit.count({
+      where: {
         tenantId,
-        kind: 'ticketAllowance',
-        key: `${day}:${level}`,
-        title:
-          level === 100
-            ? 'Your tickets for today are used up'
-            : `${used} of ${max} tickets used today`,
-        body:
-          level === 100
-            ? `Your plan has ${max} tickets a day. New customers cannot join until tomorrow, unless you choose a bigger plan.`
-            : 'When they run out, new customers cannot join until tomorrow. A bigger plan has more.',
-        path: '/dashboard/settings/billing',
-      });
-    }
+        OR: [
+          { scheduledTime: range },
+          { scheduledTime: null, createdAt: range },
+        ],
+      },
+    });
+    const level = used >= max ? 100 : used >= max * 0.8 ? 80 : 0;
+    if (!level) return;
+    await this.alerts.raise({
+      tenantId,
+      kind: 'ticketAllowance',
+      key: `${day}:${level}`,
+      title:
+        level === 100
+          ? 'Your tickets for today are used up'
+          : `${used} of ${max} tickets used today`,
+      body:
+        level === 100
+          ? `Your plan has ${max} tickets a day. New customers cannot join until tomorrow, unless you choose a bigger plan.`
+          : 'When they run out, new customers cannot join until tomorrow. A bigger plan has more.',
+      path: '/dashboard/settings/billing',
+    });
   }
 }
 

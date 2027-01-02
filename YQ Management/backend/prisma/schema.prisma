@@ -60,6 +60,7 @@ model Tenant {
   blockOffs                       BlockOff[]
   blueprintFlows                  BlueprintFlow[]
   bookingPayments                 BookingPayment[]
+  paymentRequests                 PaymentRequest[]
   chatSessions                    ChatSession[]
   checkInOtps                     CheckInOtp[]
   communicationLogs               CommunicationLog[]
@@ -1146,6 +1147,7 @@ model Visit {
   lineItems          Json?
   balanceDue         Int?
   bookingPayments    BookingPayment[]
+  paymentRequests    PaymentRequest[]
   messages           Message[]
   reviewRequests     ReviewRequest[]
   appointment        Appointment?      @relation(fields: [appointmentId], references: [id])
@@ -1517,6 +1519,7 @@ model VisitStep {
   formData          Json?
   selectedItems     Json?
   bookingPayments   BookingPayment[]
+  paymentRequests   PaymentRequest[]
   templateStep      FlowStepTemplate @relation(fields: [templateStepId], references: [id], onDelete: Restrict)
   visit             Visit            @relation(fields: [visitId], references: [id], onDelete: Cascade)
   events            VisitStepEvent[]
@@ -1644,6 +1647,30 @@ model BookingPayment {
   @@index([paystackReference])
   @@index([tenantId, createdAt])
   @@index([status, createdAt])
+}
+
+/// Money a customer was asked for with a link or a code to scan. What they pay
+/// on that page is a BookingPayment of its own. Open until paid or withdrawn.
+model PaymentRequest {
+  id          String     @id @default(uuid())
+  tenantId    String
+  visitId     String
+  visitStepId String?
+  amount      Int
+  currency    String     @default("ZAR")
+  description String?
+  askedById   String?
+  paidAt      DateTime?
+  withdrawnAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visit       Visit      @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  visitStep   VisitStep? @relation(fields: [visitStepId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([visitId])
+  @@index([visitStepId])
 }
 
 /// Buyer details a workspace wants printed on the invoices Qmova sends it.

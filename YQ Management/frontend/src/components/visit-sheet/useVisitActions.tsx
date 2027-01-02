@@ -506,14 +506,13 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   );
 
   const stepAction = useMutation<unknown, AnyFixMe, { visitId: string; stepId: string; kind: 'skip' | 'revert' }>({
-    mutationFn: ({ visitId, stepId, kind }) =>
-      fetchApi(`/visit-steps/${stepId}/${kind}`, { method: 'POST', body: JSON.stringify({ visitId }) }),
+    mutationFn: ({ stepId, kind }) => fetchApi(`/visit-steps/${stepId}/${kind}`, { method: 'POST' }),
     onSuccess: (_d, { visitId, kind }) => {
       invalidateVisit(visitId);
       toast.success(kind === 'skip' ? 'Stage skipped' : 'Stage opened again');
     },
     onError: (err, { kind }) =>
-      toast.error(err?.response?.data?.message || err?.message || kind === 'skip' ? 'Could not skip this stage.' : 'Could not open this stage again.'),
+      toast.error(err?.message || (kind === 'skip' ? 'Could not skip this stage.' : 'Could not open this stage again.')),
   });
 
   // ── Cancel / no-show ───────────────────────────────────────────────────────
@@ -624,9 +623,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
 
   const tagsMutation = useMutation<unknown, AnyFixMe, { visit: AnyFixMe; tags: string[] }, Snapshot>({
     mutationFn: ({ visit, tags }) =>
-      isPureAppointment(visit)
-        ? fetchApi(`/appointments/${visit.id}`, { method: 'PATCH', body: JSON.stringify({ tags }) })
-        : fetchApi(`/visits/${visit.id}/tags`, { method: 'PATCH', body: JSON.stringify({ tags }) }),
+      fetchApi(`/visits/${visit.id}/tags`, { method: 'PATCH', body: JSON.stringify({ tags }) }),
     onMutate: ({ visit, tags }) => applyOptimistic(visit.id, (v) => ({ ...v, tags })),
     onSuccess: (_d, { visit }) => invalidateVisit(visit.id),
     onError: (err, _vars, snap) => {
@@ -637,8 +634,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
 
   const assignMutation = useMutation<unknown, AnyFixMe, { visit: AnyFixMe; resourceId: string }, Snapshot>({
     mutationFn: ({ visit, resourceId }) =>
-      fetchApi(`/visits/${visit.id}`, { method: 'PATCH', body: JSON.stringify({ resourceId }) }),
-    onMutate: ({ visit, resourceId }) => applyOptimistic(visit.id, (v) => ({ ...v, resourceId })),
+      fetchApi(`/visits/${visit.id}`, { method: 'PATCH', body: JSON.stringify({ assignedResourceId: resourceId || null }) }),
+    onMutate: ({ visit, resourceId }) => applyOptimistic(visit.id, (v) => ({ ...v, assignedResourceId: resourceId })),
     onSuccess: (_d, { visit }) => invalidateVisit(visit.id),
     onError: (err, _vars, snap) => {
       rollback(snap);

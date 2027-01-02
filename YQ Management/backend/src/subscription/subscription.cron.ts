@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,7 +21,8 @@ import { SubscriptionProviderGateway } from './subscription-provider.gateway';
 const DAY_MS = 86_400_000;
 
 @Injectable()
-export class SubscriptionCron implements OnModuleInit {
+export class SubscriptionCron implements OnModuleInit, OnModuleDestroy {
+  private startupCheck?: NodeJS.Timeout;
   private readonly logger = new Logger(SubscriptionCron.name);
 
   constructor(
@@ -28,12 +34,17 @@ export class SubscriptionCron implements OnModuleInit {
 
   onModuleInit() {
     // Run asynchronously after app.listen() so startup & /health/ready are never blocked.
-    setTimeout(() => {
+    this.startupCheck = setTimeout(() => {
       this.logger.log('Checking for expired trials after startup...');
       this.expireTrials().catch((e) =>
         this.logger.error('Startup trial expiration check failed', e),
       );
-    }, 5000).unref();
+    }, 5000);
+    this.startupCheck.unref?.();
+  }
+
+  onModuleDestroy() {
+    clearTimeout(this.startupCheck);
   }
 
   @Cron(CronExpression.EVERY_HOUR)

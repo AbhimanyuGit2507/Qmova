@@ -12,19 +12,15 @@ const files = (dir: string): string[] =>
 
 /**
  * A body described only by a TypeScript type reaches the service unchecked:
- * the type is gone once the server runs. New routes need a class with rules
- * (see customer/dto/customer.dto.ts). Lower this number when one is replaced.
+ * the type is gone once the server runs. Every route takes a class with rules
+ * (see customer/dto/customer.dto.ts), or a provider's signed message.
  */
-const UNCHECKED_BODIES = 109;
-
-it('no new route takes an unchecked body', () => {
+it('every route checks what it is sent', () => {
   const unchecked = files(join(__dirname, '../..')).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
-    return [
-      ...text.matchAll(
-        /@Body\([^)]*\)\s*\w+\??:\s*(any|unknown|Record<|Partial<|\{)/g,
-      ),
-    ].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}`);
+    return [...text.matchAll(/@Body\(\)\s*\w+\??:\s*([^,;=)]+)|@Body\(['"]/g)]
+      .filter((m) => !/^(\w+Dto|ProviderPayload)$/.test(m[1]?.trim() ?? ''))
+      .map((m) => `${file}:${text.slice(0, m.index).split('\n').length}`);
   });
-  expect(unchecked.length).toBeLessThanOrEqual(UNCHECKED_BODIES);
+  expect(unchecked).toEqual([]);
 });

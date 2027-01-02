@@ -380,6 +380,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
           <input
             type="text"
             aria-label="Team chat message"
+            maxLength={1500}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={

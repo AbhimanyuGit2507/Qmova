@@ -7,8 +7,10 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import type { AppointmentStatus, Prisma, VisitState } from '@prisma/client';
 import { AppModule } from '../src/app.module';
+import { AppointmentService } from '../src/appointment/appointment.service';
 import { BookingRulesHooksService } from '../src/booking-rules/booking-rules-hooks.service';
 import { WaitlistOfferService } from '../src/booking-rules/waitlist-offer.service';
+import { VisitNotificationService } from '../src/communication/visit-notification.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
 import { TasksService } from '../src/tasks/tasks.service';
@@ -16,6 +18,8 @@ import { BookingRefundService } from '../src/tenant-payments/booking-refund.serv
 import { PAYMENT_ABANDONED } from '../src/tenant-payments/confirm-paid-visit';
 import { LEFT_OPEN } from '../src/tenant-payments/pay-link';
 import { TenantPaymentsService } from '../src/tenant-payments/tenant-payments.service';
+import { CLOSED_AFTER_HOURS, closeVisit } from '../src/visit/close-visit';
+import { PublicVisitController } from '../src/visit/public-visit.controller';
 import { VisitCron } from '../src/visit/visit.cron';
 import { VisitLifecycleService } from '../src/visit/visit-lifecycle.service';
 import { VisitStepService } from '../src/visit-step/visit-step.service';
@@ -192,11 +196,20 @@ maybe('stages, places and money (real DB)', () => {
       appointmentId: left.id,
       cancelReason: PAYMENT_ABANDONED,
     });
+    // Came, and was still on the board when the branch had closed.
+    const notServed = await booking('CHECKED_IN', ago(300));
+    const here = await visit('WAITING', { appointmentId: notServed.id });
+    await prisma.$transaction((tx) =>
+      closeVisit(tx, here, 'NO_SHOW', {
+        data: { cancelReason: CLOSED_AFTER_HOURS },
+        keepBooking: true,
+      }),
+    );
     const late = await booking('CANCELLED');
     await visit('CANCELLED', { appointmentId: late.id });
     await app.get(BookingRulesHooksService).reconcileRecentlyClosed();
     const fees = await prisma.bookingCharge.findMany({
-      where: { appointmentId: { in: [left.id, late.id] } },
+      where: { appointmentId: { in: [left.id, notServed.id, late.id] } },
       select: { appointmentId: true },
     });
     expect(fees.map((f) => f.appointmentId)).toEqual([late.id]);
@@ -266,5 +279,205 @@ maybe('stages, places and money (real DB)', () => {
       .get(TenantPaymentsService)
       .getPublicPayment(open.id);
     expect(shown.isPayable).toBe(true);
+  });
+
+  describe('ending a visit', () => {
+    const end = (
+      v: Parameters<typeof closeVisit>[1],
+      to: Parameters<typeof closeVisit>[2],
+      opts?: Parameters<typeof closeVisit>[3],
+    ) => prisma.$transaction((tx) => closeVisit(tx, v, to, opts));
+    const events = (visitId: string) =>
+      prisma.outboxEvent.findMany({
+        where: {
+          payload: { path: ['visitId'], equals: visitId },
+          type: { in: ['VISIT_COMPLETED', 'VISIT_CANCELLED', 'VISIT_MISSED'] },
+        },
+      });
+
+    it.each([
+      ['COMPLETED', 'COMPLETED', false],
+      ['CANCELLED', 'CANCELLED', false],
+      ['NO_SHOW', 'NO_SHOW', true],
+      ['MISSED', 'MISSED', true],
+    ] as const)(
+      '%s leaves the booking %s and the stages in step',
+      async (to, bookingAfter, canComeBack) => {
+        const b = await booking('SCHEDULED');
+        const v = await withStages('WAITING', { appointmentId: b.id });
+        expect(await end(v, to)).toBe(true);
+        const after = await prisma.visit.findUniqueOrThrow({
+          where: { id: v.id },
+        });
+        expect(after.currentState).toBe(to);
+        expect(after.completedAt).not.toBeNull();
+        const open = (await stages(v.id)).filter(
+          (s) => !['DONE', 'SKIPPED'].includes(s.status),
+        );
+        expect(open.length > 0).toBe(canComeBack);
+        const booked = await prisma.appointment.findUniqueOrThrow({
+          where: { id: b.id },
+        });
+        expect(booked.status).toBe(bookingAfter);
+      },
+    );
+
+    it('one of two people who end it at the same moment wins, and says it once', async () => {
+      const b = await booking('SCHEDULED');
+      const v = await withStages('WAITING', { appointmentId: b.id });
+      const won = await Promise.all([
+        end(v, 'CANCELLED'),
+        end(v, 'NO_SHOW'),
+        end(v, 'COMPLETED'),
+        end(v, 'CANCELLED'),
+      ]);
+      expect(won.filter(Boolean)).toHaveLength(1);
+      expect(await events(v.id)).toHaveLength(1);
+      // It is over now, whoever asks next.
+      const now = await prisma.visit.findUniqueOrThrow({ where: { id: v.id } });
+      if (['CANCELLED', 'COMPLETED'].includes(now.currentState))
+        expect(await end(now, 'NO_SHOW')).toBe(false);
+    });
+
+    it('writes nothing for another business', async () => {
+      const v = await visit('WAITING');
+      expect(await end({ ...v, tenantId: 'someone-else' }, 'CANCELLED')).toBe(
+        false,
+      );
+      expect(
+        (await prisma.visit.findUniqueOrThrow({ where: { id: v.id } }))
+          .currentState,
+      ).toBe('WAITING');
+    });
+  });
+
+  describe('a payment asked for at a stage', () => {
+    const owner = () => ({ id: 'u1', tenantId: fx.tenantId, role: 'OWNER' });
+    const payments = () => app.get(TenantPaymentsService);
+    const price = (basePrice: number) =>
+      prisma.service.update({
+        where: { id: fx.flowServiceId },
+        data: { basePrice },
+      });
+    const askedFor = async (visitId: string) =>
+      (await payments().listRequests(owner())).filter(
+        (r) => r.visitId === visitId,
+      );
+    beforeAll(() => price(30_000));
+    afterAll(() => price(0));
+
+    const atStage = async () => {
+      const v = await withStages('IN_SERVICE');
+      const [stage] = await stages(v.id);
+      await payments().payLink(owner(), v.id, stage.id);
+      return v;
+    };
+
+    it('asks for what is still owed, and is settled once the whole visit is paid', async () => {
+      const v = await atStage();
+      expect(await askedFor(v.id)).toMatchObject([{ amount: 30_000 }]);
+      const pay = (amount: number) =>
+        payments().recordManualPayment(fx.tenantId, v.id, amount, 'CASH');
+      await pay(10_000);
+      expect(await askedFor(v.id)).toMatchObject([{ amount: 20_000 }]);
+      await pay(20_000);
+      expect(await askedFor(v.id)).toEqual([]);
+      const row = await prisma.paymentRequest.findFirstOrThrow({
+        where: { visitId: v.id },
+      });
+      expect(row.paidAt).not.toBeNull();
+    });
+
+    it('is settled by the money promised for the counter', async () => {
+      const v = await atStage();
+      await payment(v.id, { status: 'PENDING_COUNTER', amount: 30_000 });
+      await app
+        .get(VisitStepService)
+        .recordCounterPayment(fx.tenantId, v.id, 'u1', {});
+      const row = await prisma.paymentRequest.findFirstOrThrow({
+        where: { visitId: v.id },
+      });
+      expect(row.paidAt).not.toBeNull();
+    });
+
+    it('makes no link where nobody can pay online', async () => {
+      const v = await withStages('IN_SERVICE');
+      const [stage] = await stages(v.id);
+      await prisma.visitStep.update({
+        where: { id: stage.id },
+        data: { type: 'PAYMENT', status: 'ACTIVE' },
+      });
+      await app.get(VisitNotificationService).notify('STEP_ACTIVATED', {
+        visitId: v.id,
+        tenantId: fx.tenantId,
+        visitStepId: stage.id,
+      });
+      expect(
+        await prisma.paymentRequest.count({ where: { visitId: v.id } }),
+      ).toBe(0);
+    });
+  });
+
+  it('tells nobody twice that they were missed', async () => {
+    const b = await booking('CHECKED_IN', ago(300));
+    const v = await visit('NO_SHOW', {
+      appointmentId: b.id,
+      cancelReason: CLOSED_AFTER_HOURS,
+    });
+    await app
+      .get(AppointmentService)
+      .update(b.id, fx.tenantId, { status: 'NO_SHOW' } as never);
+    expect(
+      await prisma.visit.findUniqueOrThrow({ where: { id: v.id } }),
+    ).toMatchObject({
+      currentState: 'NO_SHOW',
+      cancelReason: CLOSED_AFTER_HOURS,
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: {
+          type: 'VISIT_MISSED',
+          payload: { path: ['visitId'], equals: v.id },
+        },
+      }),
+    ).toBe(0);
+  });
+
+  it('gives an unpaid booking its time back at the counter only while it is free', async () => {
+    const start = ahead(75);
+    const abandoned = async () => {
+      const b = await booking('CANCELLED', start);
+      return visit('CANCELLED', {
+        serviceId: fx.apptServiceId,
+        queueId: null,
+        appointmentId: b.id,
+        scheduledTime: start,
+        cancelReason: PAYMENT_ABANDONED,
+        metadata: { otpVerified: true },
+      });
+    };
+    const [first, second] = [await abandoned(), await abandoned()];
+    const atCounter = (v: { accessToken: string }) =>
+      app
+        .get(PublicVisitController)
+        .confirmCounterPayment({ tokens: [v.accessToken] });
+    expect((await atCounter(first)).count).toBe(1);
+    await expect(atCounter(second)).rejects.toThrow(/no longer available/);
+    const state = async (v: { id: string }) =>
+      prisma.visit.findUniqueOrThrow({
+        where: { id: v.id },
+        select: {
+          currentState: true,
+          appointment: { select: { status: true } },
+        },
+      });
+    expect(await state(first)).toEqual({
+      currentState: 'SCHEDULED',
+      appointment: { status: 'SCHEDULED' },
+    });
+    expect(await state(second)).toEqual({
+      currentState: 'CANCELLED',
+      appointment: { status: 'CANCELLED' },
+    });
   });
 });

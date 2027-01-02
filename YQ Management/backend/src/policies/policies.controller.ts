@@ -1,13 +1,14 @@
 import {
   Controller,
   Post,
-  Body,
   Req,
   UseGuards,
   Ip,
   Headers,
   Get,
 } from '@nestjs/common';
+import { CheckedBody } from '../common/checked-body';
+import { AcceptPolicyDto, CookiePreferencesDto } from './dto/policy.dto';
 import { PoliciesService } from './policies.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -27,7 +28,7 @@ export class PoliciesController {
   @Post('accept')
   async acceptPolicy(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { type: string; version: string },
+    @CheckedBody(AcceptPolicyDto) body: AcceptPolicyDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
   ) {
@@ -44,7 +45,7 @@ export class PoliciesController {
   @Post('cookie-preferences')
   async saveCookiePreferences(
     @Req() req: any,
-    @Body() body: { anonymousId?: string; preferences: any },
+    @CheckedBody(CookiePreferencesDto) body: CookiePreferencesDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
   ) {

@@ -43,7 +43,15 @@ export class FieldCipher {
   private readonly logger = new Logger('FieldCrypto');
   private warnedNoKey = false;
 
-  constructor(private readonly provider: KeyProvider) {}
+  /**
+   * @param readOnly has a key but still stores plaintext. The step between no
+   *   key and encrypting: with two replicas, both must be able to read an
+   *   encrypted value before either of them writes one.
+   */
+  constructor(
+    private readonly provider: KeyProvider,
+    private readonly readOnly = false,
+  ) {}
 
   /** True when new values will actually be encrypted. */
   get enabled(): boolean {
@@ -69,7 +77,7 @@ export class FieldCipher {
     context: string,
   ): string | null | undefined {
     if (value === null || value === undefined || value === '') return value;
-    if (isEncrypted(value)) return value;
+    if (isEncrypted(value) || this.readOnly) return value;
 
     const active = this.provider.getActiveKey();
     if (!active) {
@@ -175,7 +183,7 @@ export class FieldCipher {
   /** Encrypts any JSON value into one envelope string (stored as a JSON string). */
   encryptJson(value: unknown, context: string): unknown {
     if (value === null || value === undefined) return value;
-    if (isEncrypted(value)) return value;
+    if (isEncrypted(value) || this.readOnly) return value;
     if (!this.enabled) return value;
     return this.encrypt(JSON.stringify(value), context);
   }

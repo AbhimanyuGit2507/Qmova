@@ -1,4 +1,6 @@
 import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import type { Tenant } from '@prisma/client';
+import { aFewAtOnce } from '../common/a-few-at-once';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
@@ -97,107 +99,112 @@ export class WhatsappConnectionService {
       const connectedTenants = allTenants.filter(
         (t) => t.whatsappConnected && pickWhatsAppProvider(t) === 'EVOLUTION',
       );
-      for (const tenant of connectedTenants) {
-        if (!tenant.whatsappInstanceId) continue;
-        const instanceName = tenant.whatsappInstanceId;
-
-        if (!activeInstances.includes(instanceName)) {
-          // Instance not found in Evolution API.
-          // With DATABASE_SAVE_DATA_INSTANCE=true, Evolution API persists sessions to PostgreSQL.
-          // After a cold start / redeploy, Evolution loads them automatically — we must give it
-          // time before treating this as a genuine disconnect.
-          this.logger.warn(
-            `Tenant ${tenant.id} instance ${instanceName} not found in Evolution API. Will attempt soft recovery (create-without-QR).`,
-          );
-          await this.evo.logTenantEvent(tenant.id, 'AUTO_RECOVERY_STARTED', {
-            reason: 'Instance missing from Evolution API',
-          });
-
-          // Try to recreate the instance structure without triggering a QR
-          // (Evolution will restore session from PostgreSQL automatically on creation)
-          const createResult = await this.evo.fetchEvo(
-            '/instance/create',
-            'POST',
-            {
-              instanceName,
-              qrcode: false, // Do NOT request QR — the session should restore from DB
-              integration: 'WHATSAPP-BAILEYS',
-              syncFullHistory: false,
-              readMessages: false,
-            },
-          );
-
-          if (
-            !createResult.error ||
-            createResult.status === 409 ||
-            createResult.status === 400
-          ) {
-            // Instance was created or already existed — set webhook and let it reconnect on its own
-            await this.evo.setWebhook(instanceName).catch(() => {});
-            this.logger.log(
-              `Auto-recovery: Created instance ${instanceName} (session will restore from DB). Webhook set.`,
-            );
-            await this.evo.logTenantEvent(
-              tenant.id,
-              'AUTO_RECOVERY_INSTANCE_CREATED',
-              {
-                instanceName,
-              },
-            );
-          } else {
-            this.logger.error(
-              `Auto-recovery failed for ${instanceName}: ${createResult.error?.message}`,
-            );
-            await this.evo.logTenantEvent(tenant.id, 'AUTO_RECOVERY_FAILED', {
-              error: createResult.error?.message,
-            });
-          }
-        } else {
-          // Instance exists in Evolution API — check its state
-          const stateRes = await this.evo.fetchEvo(
-            `/instance/connectionState/${instanceName}`,
-            'GET',
-          );
-          const state = this.evo.extractState(stateRes.data);
-
-          if (state === 'open') {
-            if (!tenant.whatsappConnected) {
-              this.logger.warn(
-                `Zombie socket detected for ${instanceName}! DB says disconnected, but Evolution API says open. Attempting soft restart...`,
-              );
-              // Ping connect to see if Evolution API can force a socket refresh
-              await this.evo
-                .fetchEvo(`/instance/connect/${instanceName}`, 'GET')
-                .catch(() => {});
-            }
-            // Connected — just ensure webhook is configured
-            await this.evo.setWebhook(instanceName).catch(() => {});
-            this.logger.log(
-              `Instance ${instanceName} is open. Webhook refreshed.`,
-            );
-          } else if (state === 'connecting') {
-            // Reconnecting (likely loading from PostgreSQL after restart) — do nothing, let it complete
-            this.logger.debug(
-              `Instance ${instanceName} is reconnecting. Waiting for auto-reconnect from PostgreSQL...`,
-            );
-          } else {
-            // state === 'close' — instance is registered but not reconnecting
-            // This can happen if the session expired, phone is offline, or Evolution is waiting for backoff.
-            // Do NOT call /connect here! Calling /connect while Evolution is naturally backing off
-            // can corrupt the session or force a new QR code.
-            // Evolution API natively handles reconnection with its own exponential backoff.
-            // We just wait for the webhook to notify us of 'connection.update'.
-            this.logger.debug(
-              `Instance ${instanceName} is in 'close' state. Trusting Evolution API native auto-reconnect. No action taken.`,
-            );
-          }
-        }
-      }
+      await aFewAtOnce(
+        connectedTenants,
+        5,
+        (tenant) => this.syncInstance(tenant, activeInstances),
+        (tenant, e) =>
+          this.logger.error(`WhatsApp sync of ${tenant.id}: ${e.message}`),
+      );
     } catch (e) {
       this.logger.error(
         'Failed to sync WhatsApp instances during auto-recovery',
         e,
       );
+    }
+  }
+
+  private async syncInstance(
+    tenant: Pick<Tenant, 'id' | 'whatsappInstanceId' | 'whatsappConnected'>,
+    activeInstances: string[],
+  ) {
+    if (!tenant.whatsappInstanceId) return;
+    const instanceName = tenant.whatsappInstanceId;
+
+    if (!activeInstances.includes(instanceName)) {
+      // Instance not found in Evolution API.
+      // With DATABASE_SAVE_DATA_INSTANCE=true, Evolution API persists sessions to PostgreSQL.
+      // After a cold start / redeploy, Evolution loads them automatically — we must give it
+      // time before treating this as a genuine disconnect.
+      this.logger.warn(
+        `Tenant ${tenant.id} instance ${instanceName} not found in Evolution API. Will attempt soft recovery (create-without-QR).`,
+      );
+      await this.evo.logTenantEvent(tenant.id, 'AUTO_RECOVERY_STARTED', {
+        reason: 'Instance missing from Evolution API',
+      });
+
+      // Try to recreate the instance structure without triggering a QR
+      // (Evolution will restore session from PostgreSQL automatically on creation)
+      const createResult = await this.evo.fetchEvo('/instance/create', 'POST', {
+        instanceName,
+        qrcode: false, // Do NOT request QR — the session should restore from DB
+        integration: 'WHATSAPP-BAILEYS',
+        syncFullHistory: false,
+        readMessages: false,
+      });
+
+      if (
+        !createResult.error ||
+        createResult.status === 409 ||
+        createResult.status === 400
+      ) {
+        // Instance was created or already existed — set webhook and let it reconnect on its own
+        await this.evo.setWebhook(instanceName).catch(() => {});
+        this.logger.log(
+          `Auto-recovery: Created instance ${instanceName} (session will restore from DB). Webhook set.`,
+        );
+        await this.evo.logTenantEvent(
+          tenant.id,
+          'AUTO_RECOVERY_INSTANCE_CREATED',
+          {
+            instanceName,
+          },
+        );
+      } else {
+        this.logger.error(
+          `Auto-recovery failed for ${instanceName}: ${createResult.error?.message}`,
+        );
+        await this.evo.logTenantEvent(tenant.id, 'AUTO_RECOVERY_FAILED', {
+          error: createResult.error?.message,
+        });
+      }
+    } else {
+      // Instance exists in Evolution API — check its state
+      const stateRes = await this.evo.fetchEvo(
+        `/instance/connectionState/${instanceName}`,
+        'GET',
+      );
+      const state = this.evo.extractState(stateRes.data);
+
+      if (state === 'open') {
+        if (!tenant.whatsappConnected) {
+          this.logger.warn(
+            `Zombie socket detected for ${instanceName}! DB says disconnected, but Evolution API says open. Attempting soft restart...`,
+          );
+          // Ping connect to see if Evolution API can force a socket refresh
+          await this.evo
+            .fetchEvo(`/instance/connect/${instanceName}`, 'GET')
+            .catch(() => {});
+        }
+        // Connected — just ensure webhook is configured
+        await this.evo.setWebhook(instanceName).catch(() => {});
+        this.logger.log(`Instance ${instanceName} is open. Webhook refreshed.`);
+      } else if (state === 'connecting') {
+        // Reconnecting (likely loading from PostgreSQL after restart) — do nothing, let it complete
+        this.logger.debug(
+          `Instance ${instanceName} is reconnecting. Waiting for auto-reconnect from PostgreSQL...`,
+        );
+      } else {
+        // state === 'close' — instance is registered but not reconnecting
+        // This can happen if the session expired, phone is offline, or Evolution is waiting for backoff.
+        // Do NOT call /connect here! Calling /connect while Evolution is naturally backing off
+        // can corrupt the session or force a new QR code.
+        // Evolution API natively handles reconnection with its own exponential backoff.
+        // We just wait for the webhook to notify us of 'connection.update'.
+        this.logger.debug(
+          `Instance ${instanceName} is in 'close' state. Trusting Evolution API native auto-reconnect. No action taken.`,
+        );
+      }
     }
   }
 

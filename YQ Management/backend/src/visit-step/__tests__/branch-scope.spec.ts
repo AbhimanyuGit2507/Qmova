@@ -117,7 +117,7 @@ describe('VisitStepController branch scope', () => {
     ],
     [
       'POST :stepId/skip',
-      (u, id) => controller.skipStep(r(u), id),
+      (u, id) => controller.skipStep(r(u), id, {}),
       'step-A',
       'step-B',
     ],
@@ -158,6 +158,8 @@ describe('VisitStepController branch scope', () => {
   );
 
   it('unknown ids fall through to the handler (which 404s)', async () => {
-    await expect(controller.skipStep(r(manager), 'nope')).resolves.toBe('ok');
+    await expect(controller.skipStep(r(manager), 'nope', {})).resolves.toBe(
+      'ok',
+    );
   });
 });

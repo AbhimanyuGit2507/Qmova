@@ -76,6 +76,13 @@ pin() { # NAME image
 
 record() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$HISTORY_FILE"; }
 
+# The app runs as a user without root rights, and files of older versions belong
+# to root. Files already handed over are left alone, so this is quick.
+hand_over_uploads() { # image
+  MIGRATE_IMAGE="$1" compose run --rm --no-deps -T migrate \
+    find /app/uploads ! -user node -exec chown -h node:node {} + < /dev/null
+}
+
 wait_healthy() { # service
   local svc="$1" cid status waited=0
   cid="$(compose ps -q "$svc")"
@@ -158,6 +165,7 @@ cmd_deploy() {
     MIGRATE_IMAGE="$new" compose run --rm --no-deps -T migrate node dist/service-flow/seed-blueprints.js < /dev/null \
       || die "blueprint seed failed; the running version is untouched"
   fi
+  hand_over_uploads "$new" || die "the uploads volume could not be handed over; the running version is untouched"
 
   if roll_service backend-1 BACKEND_IMAGE_1 "$new" &&
     roll_service backend-2 BACKEND_IMAGE_2 "$new" &&
@@ -167,6 +175,8 @@ cmd_deploy() {
     if [ -n "$prev1" ] && [ -n "$prev2" ] && [ "$prev1" != "$new" ]; then
       mv "$PREVIOUS_FILE.candidate" "$PREVIOUS_FILE"
     fi
+    # What the old version stored while it was being replaced.
+    hand_over_uploads "$new" || log "WARNING: some uploads still belong to root"
     record "deploy-ok $new $new_front"
     log "deploy complete: $new $new_front"
     return 0

@@ -8,7 +8,8 @@ import {
   Get,
   Req,
 } from '@nestjs/common';
-import { GeneratePaymentLinkDto } from './dto/payment.dto';
+import { CheckedBody, type ProviderPayload } from '../common/checked-body';
+import { CancelPaymentDto, GeneratePaymentLinkDto } from './dto/payment.dto';
 import { PaystackVerifyDto } from '../tenant-payments/dto/public-payment.dto';
 import { PaymentsService } from './payments.service';
 import { AuthGuard } from '@nestjs/passport';
@@ -49,7 +50,7 @@ export class PaymentsController {
   @Post('cancel')
   async cancelPayment(
     @Req() req: any,
-    @Body() body: { transactionRef?: string; transactionId?: string },
+    @CheckedBody(CancelPaymentDto) body: CancelPaymentDto,
   ) {
     const tenantId = req.user.tenantId;
     return this.paymentsService.cancelTransaction(
@@ -72,7 +73,7 @@ export class PaymentsController {
 
   @Post('webhook')
   async handleWebhook(
-    @Body() body: any,
+    @Body() body: ProviderPayload,
     @Headers() headers: any,
     @Req() req: any,
   ) {
@@ -81,7 +82,7 @@ export class PaymentsController {
 
   @Post('razorpay/webhook')
   async handleRazorpayWebhook(
-    @Body() body: any,
+    @Body() body: ProviderPayload,
     @Headers('x-razorpay-signature') signature: string,
     @Headers('x-razorpay-event-id') eventId: string,
     @Req() req: any,
@@ -96,7 +97,7 @@ export class PaymentsController {
 
   @Post('stripe/webhook')
   async handleStripeWebhook(
-    @Body() body: any,
+    @Body() body: ProviderPayload,
     @Headers('stripe-signature') signature: string,
     @Req() req: any,
   ) {

@@ -16,6 +16,7 @@ import {
   isClosedState,
   isEffectivelyInService,
   isInServiceState,
+  isPureAppointment,
 } from './helpers';
 import { BookingAnswers } from './BookingAnswers';
 import { Fact, Section, selectClass, type VisitTabProps } from './parts';
@@ -151,7 +152,8 @@ export function OverviewTab({ visit, controller }: VisitTabProps) {
 
       {!visit.isToken && visit._type !== 'Appointment' && <SavedRecords visitId={visit.id} />}
       <NotesEditor visit={visit} controller={controller} placeholder={industry.notesPlaceholder} />
-      <TagsEditor visit={visit} controller={controller} />
+      {/* A booking gets tags once it is a visit. */}
+      {!isPureAppointment(visit) && <TagsEditor visit={visit} controller={controller} />}
       <Rating visit={visit} />
     </div>
   );
@@ -171,7 +173,7 @@ function RoomAssign({ visit, controller }: Pick<VisitTabProps, 'visit' | 'contro
     <Section title="Room or equipment">
       <select
         aria-label="Room or equipment"
-        value={visit.resourceId || ''}
+        value={visit.assignedResourceId || ''}
         onChange={(e) => controller.assignResource(visit, e.target.value)}
         className={selectClass}
       >

@@ -1,3 +1,4 @@
+import { CAME_AFTER_ALL, closeVisit } from '../visit/close-visit';
 import {
   BILL_INCLUDE,
   billOf,
@@ -32,6 +33,7 @@ import {
 } from '@prisma/client';
 import { toUserId } from './actor-id';
 import type { Db } from '../common/tx-options';
+import { settleRequests } from '../tenant-payments/payment-requests';
 import {
   assertLocationAllowed,
   BranchScopedUser,
@@ -540,6 +542,7 @@ export class VisitStepService {
         currentState: 'IN_SERVICE',
         currentStepId: step.id,
         serviceStart: parentVisit?.serviceStart || now,
+        ...CAME_AFTER_ALL,
         ...(actorUserRowId ? { operatorId: actorUserRowId } : {}),
       },
     });
@@ -709,7 +712,12 @@ export class VisitStepService {
     return updated;
   }
 
-  async skipStep(tenantId: string, visitStepId: string, staffId: string) {
+  async skipStep(
+    tenantId: string,
+    visitStepId: string,
+    staffId: string,
+    reason?: string,
+  ) {
     const step = await this.prisma.visitStep.findUnique({
       where: { id: visitStepId },
     });
@@ -725,7 +733,7 @@ export class VisitStepService {
       data: {
         status: 'SKIPPED',
         completedAt: new Date(),
-        staffNotes: 'Skipped manually by staff',
+        staffNotes: reason?.trim() || 'Skipped manually by staff',
       },
     });
 
@@ -1666,30 +1674,18 @@ export class VisitStepService {
             )?.lastRedeemedBy;
 
           const now = new Date();
-          await tx.visit.update({
+          const visit = await tx.visit.findUniqueOrThrow({
             where: { id: visitId },
+          });
+          await closeVisit(tx, visit, 'COMPLETED', {
+            at: now,
             data: {
-              currentState: 'COMPLETED',
               serviceStart: oldVisit?.serviceStart || earliestActivated || now,
               serviceEnd: now,
-              completedAt: now,
               operatorId: oldVisit?.operatorId || (stepOperator ?? undefined),
               balanceDue: balanceDue > 0 ? balanceDue : 0,
             },
           });
-          const visit = await tx.visit.findUnique({ where: { id: visitId } });
-          if (visit?.queueId) {
-            await tx.outboxEvent.create({
-              data: {
-                type: 'VISIT_COMPLETED',
-                payload: {
-                  visitId,
-                  tenantId: completedStep.tenantId,
-                  queueId: visit.queueId,
-                },
-              },
-            });
-          }
         }
       }
     }); // End of transaction
@@ -1905,6 +1901,13 @@ export class VisitStepService {
         },
       },
     });
+    // What was asked for by link is paid as well. The money is in already, so
+    // trouble here must not make the desk take it again.
+    await settleRequests(this.prisma, visitId, updated.visitStepId).catch((e) =>
+      this.logger.warn(
+        `Payment request of visit ${visitId} stays open: ${(e as Error).message}`,
+      ),
+    );
     await this.invoiceService?.refreshBill(visitId);
     await this.events?.emitAsync(
       DomainEvents.VisitPaid,

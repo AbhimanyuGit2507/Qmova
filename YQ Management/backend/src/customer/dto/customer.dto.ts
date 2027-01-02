@@ -55,3 +55,19 @@ export class UpdateCustomerDto {
   @IsBoolean()
   isBlocked?: boolean;
 }
+
+/** Body of POST /customers/:id/merge. The service asks for a missing one. */
+export class MergeCustomerDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  intoId!: string;
+}
+
+/** Body of POST /customers/:id/erase: the name or phone, typed to confirm. */
+export class EraseCustomerDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  confirm!: string;
+}

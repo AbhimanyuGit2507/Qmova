@@ -38,3 +38,16 @@ export class GeneratePaymentLinkDto {
   @IsIn(['order', 'subscription'])
   mode?: 'order' | 'subscription';
 }
+
+/** One of the two; without either, the newest open checkout is cancelled. */
+export class CancelPaymentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  transactionRef?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  transactionId?: string;
+}

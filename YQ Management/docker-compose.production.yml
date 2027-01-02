@@ -23,6 +23,8 @@ x-backend: &backend-base
     - DB_POOL_ACQUIRE_TIMEOUT_MS=${DB_POOL_ACQUIRE_TIMEOUT_MS:-10000}
     - REDIS_HOST=redis
     - REDIS_PORT=6379
+    # Made by scripts/secure-server.sh, which also gives it to Redis below.
+    - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     - JWT_SECRET=${JWT_SECRET}
     - FRONTEND_URL=https://${DOMAIN_BASE}
     - APP_URL=https://${DOMAIN_BASE}
@@ -131,6 +133,9 @@ x-backend: &backend-base
     - FIELD_ENCRYPTION_KEYS=${FIELD_ENCRYPTION_KEYS:-}
     - FIELD_ENCRYPTION_KEY=${FIELD_ENCRYPTION_KEY:-}
     - REQUIRE_FIELD_ENCRYPTION=${REQUIRE_FIELD_ENCRYPTION:-false}
+    # "off": read encrypted fields but still write plain text (one step of
+    # scripts/secure-server.sh).
+    - FIELD_ENCRYPTION_WRITES=${FIELD_ENCRYPTION_WRITES:-}
     # Customer PII and SMTP settings were encrypted with JWT_SECRET. Before
     # changing JWT_SECRET put the old value in LEGACY_ENCRYPTION_SECRETS.
     - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
@@ -152,6 +157,7 @@ x-backend: &backend-base
   # Without this a crash or a VPS reboot leaves the API down (502) until the
   # next deploy, while db, redis, frontend and caddy come back on their own.
   restart: always
+  security_opt: ["no-new-privileges:true"]
   stop_grace_period: 40s
   command: ["node", "dist/main"]
   depends_on:
@@ -277,9 +283,15 @@ services:
       - redisdata:/data
     networks:
       - yq-network
-    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    # An empty REDISCLI_AUTH means no password, as before.
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --maxmemory-policy noeviction $${REDISCLI_AUTH:+--requirepass "$$REDISCLI_AUTH"}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -307,8 +319,8 @@ services:
       - DATABASE_PROVIDER=postgresql
       - DATABASE_CONNECTION_URI=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=evolution
       - DATABASE_CONNECTION_CLIENT_NAME=evolution_api
-      - REDIS_URI=redis://redis:6379/1
-      - CACHE_REDIS_URI=redis://redis:6379/1
+      - REDIS_URI=redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/1
+      - CACHE_REDIS_URI=redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379/1
       - REDIS_PREFIX_KEY=evolution
       - CONFIG_SESSION_PHONE_VERSION=2.3.7
       - WEB_VERSION=2.3.7
@@ -329,9 +341,13 @@ services:
 
   # One-off tasks that need the table owner (migrations, blueprint seed).
   # Only ever started by scripts/rolling-deploy.sh with `compose run`.
+  # The app itself runs without root rights; this hands it the uploads volume.
   migrate:
     image: ${MIGRATE_IMAGE:-${BACKEND_IMAGE_1:-ghcr.io/yqglobal/yq-management-backend:latest}}
     profiles: ["tools"]
+    user: root
+    volumes:
+      - uploads:/app/uploads
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public

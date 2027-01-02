@@ -10,6 +10,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ServiceCatalogService } from './service-catalog.service';
+import { CheckedBody } from '../common/checked-body';
+import {
+  ImportCatalogItemsDto,
+  ReorderCatalogItemsDto,
+} from './dto/catalog-list.dto';
 import { CreateCatalogDto } from './dto/create-catalog.dto';
 import { UpdateCatalogDto } from './dto/update-catalog.dto';
 import { CreateCatalogItemDto } from './dto/create-catalog-item.dto';
@@ -151,7 +156,7 @@ export class ServiceCatalogController {
   reorderItems(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { itemIds: string[] },
+    @CheckedBody(ReorderCatalogItemsDto) body: ReorderCatalogItemsDto,
   ) {
     return this.catalogService.reorderCatalogItems(
       req.user.tenantId,
@@ -167,7 +172,7 @@ export class ServiceCatalogController {
   importItems(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { items: any[] },
+    @CheckedBody(ImportCatalogItemsDto) body: ImportCatalogItemsDto,
   ) {
     return this.catalogService.importItems(req.user.tenantId, id, body.items);
   }

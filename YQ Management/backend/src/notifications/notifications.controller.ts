@@ -13,6 +13,12 @@ import {
   UseGuards,
   Req,
 } from '@nestjs/common';
+import { CheckedBody, type ProviderPayload } from '../common/checked-body';
+import {
+  SubscribePushDto,
+  TicketPresenceDto,
+  UnsubscribePushDto,
+} from './dto/push.dto';
 import { verifySnsMessage, isTrustedSnsUrl } from './sns-verify.util';
 import { AuthGuard } from '@nestjs/passport';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -57,14 +63,7 @@ export class NotificationsController {
   /** Only someone who holds the ticket's own link gets its alerts. */
   @Post('push-subscription')
   async subscribe(
-    @Body()
-    body: {
-      accessToken?: string;
-      subscription: {
-        endpoint: string;
-        keys: { p256dh: string; auth: string };
-      };
-    },
+    @CheckedBody(SubscribePushDto) body: SubscribePushDto,
     @Headers('user-agent') userAgent?: string,
   ) {
     const visit = await this.visitOf(body.accessToken);
@@ -82,14 +81,16 @@ export class NotificationsController {
   }
 
   @Delete('push-subscription')
-  async unsubscribe(@Body() body: { endpoint: string }) {
+  async unsubscribe(@CheckedBody(UnsubscribePushDto) body: UnsubscribePushDto) {
     await this.webPushService.removeSubscription(body.endpoint);
     return { success: true };
   }
 
   @Post('presence')
   @HttpCode(HttpStatus.OK)
-  async updatePresence(@Body() body: { accessToken?: string }) {
+  async updatePresence(
+    @CheckedBody(TicketPresenceDto) body: TicketPresenceDto,
+  ) {
     const visit = await this.visitOf(body.accessToken);
     if (visit) await this.orchestrator.updateTicketPresence(visit.id);
     return { success: true };
@@ -117,7 +118,7 @@ export class NotificationsController {
    */
   @Post('webhooks/ses-sns')
   @HttpCode(HttpStatus.OK)
-  async handleSesSnsWebhook(@Body() rawPayload: any) {
+  async handleSesSnsWebhook(@Body() rawPayload: ProviderPayload) {
     let envelope: any = rawPayload;
     if (typeof rawPayload === 'string') {
       try {

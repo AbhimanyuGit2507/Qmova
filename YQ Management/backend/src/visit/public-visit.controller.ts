@@ -1,3 +1,5 @@
+import { giveUpOnPayment, TO_CLOSE, type OpenVisit } from './close-visit';
+import { takeTimeAgain } from '../tenant-payments/confirm-paid-visit';
 import { bookingCode } from '@yq/shared';
 import { randomInt } from 'node:crypto';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
@@ -7,7 +9,6 @@ import {
   Get,
   Param,
   Post,
-  Body,
   Query,
   HttpCode,
   HttpException,
@@ -42,6 +43,27 @@ import { randomBytes } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { codeMessage } from './code-message';
 import { mayPayAtCounter } from './online-payment-eligibility';
+import { CheckedBody } from '../common/checked-body';
+import {
+  SubmitFormDto,
+  SubmitOrderDto,
+} from '../visit-step/dto/step-input.dto';
+import {
+  CancelTicketDto,
+  ConfirmArrivalDto,
+  ConvertToBookingDto,
+  JoinMultipleDto,
+  JoinQueueDto,
+  LookupTicketsDto,
+  PendingPaymentDto,
+  PortalEventDto,
+  RateTicketDto,
+  RecoverTicketsDto,
+  RequestRecoveryOtpDto,
+  RescheduleTicketDto,
+  RunningLateDto,
+  TicketTokensDto,
+} from './dto/public-visit.dto';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -115,7 +137,7 @@ export class PublicVisitController {
   @HttpCode(200)
   @Throttle({ default: { limit: 600, ttl: 60000 } }) // a waiting room shares one address
   async statusMultiplePost(
-    @Body() body: { tokens?: string[]; token?: string },
+    @CheckedBody(TicketTokensDto) body: TicketTokensDto,
     @Req() req: Request,
   ) {
     const tokenArray = this.extractAuthorizedTokens(body, req);
@@ -146,7 +168,7 @@ export class PublicVisitController {
   @HttpCode(200)
   @Throttle({ default: { limit: 600, ttl: 60000 } })
   async createStreamKey(
-    @Body() body: { tokens?: string[]; token?: string },
+    @CheckedBody(TicketTokensDto) body: TicketTokensDto,
     @Req() req: Request,
   ) {
     const tokens = this.extractAuthorizedTokens(body, req).slice(0, 20);
@@ -283,7 +305,7 @@ export class PublicVisitController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('request-recovery-otp')
   async requestRecoveryOtp(
-    @Body() body: { phone?: string; email?: string; tenantId: string },
+    @CheckedBody(RequestRecoveryOtpDto) body: RequestRecoveryOtpDto,
   ) {
     const cleanPhone = body.phone?.trim();
     const cleanEmail = body.email?.trim().toLowerCase();
@@ -380,8 +402,7 @@ export class PublicVisitController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('recover')
   async recoverTickets(
-    @Body()
-    body: { phone?: string; email?: string; tenantId: string; otp: string },
+    @CheckedBody(RecoverTicketsDto) body: RecoverTicketsDto,
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
   ) {
@@ -500,7 +521,7 @@ export class PublicVisitController {
    * who has bookings where.
    */
   @Post('lookup')
-  async sendLookupLinks(@Body() body: { contact?: string }) {
+  async sendLookupLinks(@CheckedBody(LookupTicketsDto) body: LookupTicketsDto) {
     const contact = (body?.contact || '').trim();
     if (!contact || contact.length > 254) {
       throw new BadRequestException('Phone or email is required');
@@ -589,7 +610,7 @@ export class PublicVisitController {
   @Post(':accessToken/cancel')
   async cancelPublicVisit(
     @Param('accessToken') accessToken: string,
-    @Body() body?: { cancelReason?: string; reason?: string },
+    @CheckedBody(CancelTicketDto) body: CancelTicketDto,
   ) {
     return this.visitService.cancelPublicVisit(
       accessToken,
@@ -609,7 +630,7 @@ export class PublicVisitController {
   async submitFormPublic(
     @Param('accessToken') accessToken: string,
     @Param('stepId') stepId: string,
-    @Body() body: { formData: any },
+    @CheckedBody(SubmitFormDto) body: SubmitFormDto,
   ) {
     return this.visitStepService.submitFormPublic(
       accessToken,
@@ -622,7 +643,7 @@ export class PublicVisitController {
   async submitOrderPublic(
     @Param('accessToken') accessToken: string,
     @Param('stepId') stepId: string,
-    @Body() body: { selectedItems: any[] },
+    @CheckedBody(SubmitOrderDto) body: SubmitOrderDto,
   ) {
     return this.visitStepService.submitOrderPublic(
       accessToken,
@@ -634,12 +655,7 @@ export class PublicVisitController {
   @Post(':accessToken/rate')
   async ratePublicVisit(
     @Param('accessToken') accessToken: string,
-    @Body()
-    body: {
-      rating: number;
-      feedbackText?: string;
-      feedbackAnswers?: Record<string, unknown>;
-    },
+    @CheckedBody(RateTicketDto) body: RateTicketDto,
   ) {
     return this.visitService.rateVisit(
       accessToken,
@@ -652,7 +668,7 @@ export class PublicVisitController {
   @Post(':accessToken/confirm')
   confirmVisit(
     @Param('accessToken') accessToken: string,
-    @Body() body?: { latitude?: number; longitude?: number },
+    @CheckedBody(ConfirmArrivalDto) body: ConfirmArrivalDto,
   ) {
     return this.visitService.confirmPublicVisit(accessToken, body);
   }
@@ -663,7 +679,7 @@ export class PublicVisitController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   runningLate(
     @Param('accessToken') accessToken: string,
-    @Body() body?: { minutes?: number },
+    @CheckedBody(RunningLateDto) body: RunningLateDto,
   ) {
     return this.visitService.markRunningLatePublic(
       accessToken,
@@ -677,7 +693,7 @@ export class PublicVisitController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   convertToBooking(
     @Param('accessToken') accessToken: string,
-    @Body() body?: { scheduledFor?: string },
+    @CheckedBody(ConvertToBookingDto) body: ConvertToBookingDto,
   ) {
     return this.visitService.convertToBookingPublic(
       accessToken,
@@ -709,7 +725,7 @@ export class PublicVisitController {
   @Post(':accessToken/reschedule')
   rescheduleVisit(
     @Param('accessToken') accessToken: string,
-    @Body() body: { scheduledTime: string },
+    @CheckedBody(RescheduleTicketDto) body: RescheduleTicketDto,
   ) {
     return this.visitService.reschedulePublicVisit(
       accessToken,
@@ -718,38 +734,14 @@ export class PublicVisitController {
   }
 
   @Post('telemetry')
-  recordPortalEvent(
-    @Body()
-    body: {
-      tenantId: string;
-      locationId?: string;
-      serviceId?: string;
-      sessionId: string;
-      eventType: string;
-      path?: string;
-      source?: string;
-      deviceType?: string;
-      hasGeolocation?: boolean;
-      metadata?: Record<string, unknown>;
-    },
-  ) {
+  recordPortalEvent(@CheckedBody(PortalEventDto) body: PortalEventDto) {
     return this.visitService.recordPortalEvent(body);
   }
 
   @Post('queue/:queueId/join')
   async joinQueue(
     @Param('queueId') queueId: string,
-    @Body()
-    body: {
-      name: string;
-      phone?: string | null;
-      email?: string | null;
-      serviceId?: string;
-      accompanyingGuests?: number;
-      formResponses?: Record<string, unknown>;
-      /** Ignored: the x-kiosk-key header proves the kiosk. */
-      source?: string;
-    },
+    @CheckedBody(JoinQueueDto) body: JoinQueueDto,
     @Headers('x-kiosk-key') kioskKey?: string,
   ) {
     // Pick the fields: a public caller must not set visit metadata.
@@ -771,24 +763,7 @@ export class PublicVisitController {
 
   @Post('join-multiple')
   async joinMultiple(
-    @Body()
-    body: {
-      customerName: string;
-      phone?: string | null;
-      email?: string | null;
-      otp?: string;
-      language?: string;
-      payAtCounter?: boolean;
-      bookings: {
-        serviceId: string;
-        queueId?: string;
-        providerId?: string;
-        scheduledFor?: string;
-        formResponses?: any;
-        accompanyingGuests?: number;
-        selectedItems?: { id?: string; itemId?: string; qty?: number }[];
-      }[];
-    },
+    @CheckedBody(JoinMultipleDto) body: JoinMultipleDto,
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
   ) {
@@ -999,16 +974,7 @@ export class PublicVisitController {
 
   @Post('confirm-counter-payment')
   async confirmCounterPayment(
-    @Body()
-    body: {
-      visitIds?: string[];
-      token?: string;
-      tokens?: string[];
-      otp?: string;
-      phone?: string;
-      email?: string;
-      idempotencyKey?: string;
-    },
+    @CheckedBody(PendingPaymentDto) body: PendingPaymentDto,
     @Req() req?: Request,
   ) {
     const visitIds = Array.isArray(body.visitIds)
@@ -1147,24 +1113,35 @@ export class PublicVisitController {
           otpVerifiedViaFallbackBody = true;
         }
       }
+    }
 
-      let newState = 'WAITING';
-      if (v.scheduledTime) {
-        newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
+    // All of them or none: one whose time was given away stays cancelled.
+    await this.prisma.$transaction(async (tx) => {
+      for (const v of visitsToUpdate) {
+        if (v.currentState === 'CANCELLED') await takeTimeAgain(tx, v);
+        let newState = 'WAITING';
+        if (v.scheduledTime) {
+          newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
+        }
+        const meta = (v.metadata as Record<string, any> | null) || {};
+        await tx.visit.update({
+          where: { id: v.id },
+          data: {
+            currentState: newState as any,
+            cancelReason: null,
+            completedAt: null,
+            waitingStart:
+              newState === 'WAITING' ? v.waitingStart || new Date() : null,
+            ...(otpVerifiedViaFallbackBody
+              ? { metadata: { ...meta, otpVerified: true } }
+              : {}),
+          },
+        });
       }
-      await this.prisma.visit.update({
-        where: { id: v.id },
-        data: {
-          currentState: newState as any,
-          cancelReason: null,
-          completedAt: null,
-          waitingStart:
-            newState === 'WAITING' ? v.waitingStart || new Date() : null,
-          ...(otpVerifiedViaFallbackBody
-            ? { metadata: { ...meta, otpVerified: true } }
-            : {}),
-        },
-      });
+    });
+
+    for (const v of visitsToUpdate) {
+      const meta = (v.metadata as Record<string, any> | null) || {};
 
       // Find or create offline BookingPayment record marked pending at counter
       const existingPayment = await this.prisma.bookingPayment.findFirst({
@@ -1253,16 +1230,7 @@ export class PublicVisitController {
 
   @Post('abandon-pending-payment')
   async abandonPendingPayment(
-    @Body()
-    body: {
-      visitIds?: string[];
-      token?: string;
-      tokens?: string[];
-      otp?: string;
-      phone?: string;
-      email?: string;
-      idempotencyKey?: string;
-    },
+    @CheckedBody(PendingPaymentDto) body: PendingPaymentDto,
     @Req() req?: Request,
   ) {
     const visitIds = Array.isArray(body.visitIds)
@@ -1278,7 +1246,7 @@ export class PublicVisitController {
       );
     }
 
-    let visitsToAbandon: string[] = [];
+    let visitsToAbandon: OpenVisit[] = [];
 
     if (authorizedTokens.length > 0) {
       const visits = await this.prisma.visit.findMany({
@@ -1287,9 +1255,9 @@ export class PublicVisitController {
           ...(visitIds.length > 0 ? { id: { in: visitIds } } : {}),
           currentState: 'PENDING_PAYMENT',
         },
-        select: { id: true },
+        select: TO_CLOSE,
       });
-      visitsToAbandon = visits.map((v) => v.id);
+      visitsToAbandon = visits;
 
       if (visitIds.length > 0 && visitsToAbandon.length === 0) {
         const existingTarget = await this.prisma.visit.findFirst({
@@ -1337,9 +1305,7 @@ export class PublicVisitController {
           matched === 'phone' ? otpPhone : null,
           matched === 'email' ? otpEmail : null,
         );
-        visitsToAbandon = candidates
-          .filter((v) => v.tenantId === tenantId)
-          .map((v) => v.id);
+        visitsToAbandon = candidates.filter((v) => v.tenantId === tenantId);
       }
     }
 
@@ -1354,23 +1320,7 @@ export class PublicVisitController {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      // Mark pending booking payments as CANCELLED so they don't linger as false PENDING entries
-      await tx.bookingPayment.updateMany({
-        where: { visitId: { in: visitsToAbandon }, status: 'PENDING' },
-        data: {
-          status: 'CANCELLED',
-          refundReason: 'Checkout abandoned by customer',
-        },
-      });
-      // Mark provisional visits as CANCELLED with explicit cancelReason
-      await tx.visit.updateMany({
-        where: { id: { in: visitsToAbandon }, currentState: 'PENDING_PAYMENT' },
-        data: {
-          currentState: 'CANCELLED',
-          cancelReason: 'Payment abandoned by customer',
-          completedAt: new Date(),
-        },
-      });
+      for (const visit of visitsToAbandon) await giveUpOnPayment(tx, visit);
     });
 
     return { success: true, count: visitsToAbandon.length };
