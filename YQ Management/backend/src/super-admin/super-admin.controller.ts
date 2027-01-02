@@ -7,7 +7,6 @@ import {
   Delete,
   Patch,
   Param,
-  Body,
   UseGuards,
   UnauthorizedException,
   Req,
@@ -24,6 +23,40 @@ import {
   CommunicationChannel,
   CommunicationStatus,
 } from '../communication/logging/communication-log.service';
+import { CheckedBody } from '../common/checked-body';
+import {
+  AddBlueprintStepDto,
+  CreateBlueprintDto,
+  PushBlueprintDto,
+  UpdateBlueprintDto,
+  UpdateBlueprintStepDto,
+} from './dto/blueprint.dto';
+import {
+  AdminCreatePlanDto,
+  AdminUpdatePlanDto,
+  DuplicatePlanDto,
+  PlanPricesDto,
+  StatusDto,
+} from './dto/plan-admin.dto';
+import {
+  AdminTestEmailDto,
+  AdminTestWhatsappDto,
+  SystemToggleDto,
+  TestPaymentDto,
+} from './dto/system-admin.dto';
+import {
+  AdminUpdateTenantDto,
+  ApplyBlueprintDto,
+  AssignPlanDto,
+  CustomLimitsDto,
+  ExtendSubscriptionDto,
+} from './dto/tenant-admin.dto';
+import {
+  AdminCreateUserDto,
+  AdminResetPasswordDto,
+  AdminUpdateUserDto,
+  ToggleDemoDto,
+} from './dto/user-admin.dto';
 import { PaymentsService } from '../payments/payments.service';
 import {
   createBrandEmailLayout,
@@ -94,7 +127,7 @@ export class SuperAdminController {
   async updateTenant(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: any,
+    @CheckedBody(AdminUpdateTenantDto) body: AdminUpdateTenantDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateTenant(id, body);
@@ -120,17 +153,7 @@ export class SuperAdminController {
   @Post('users')
   async createUser(
     @Req() req: any,
-    @Body()
-    body: {
-      email: string;
-      password?: string;
-      name?: string;
-      phone?: string;
-      role: string;
-      tenantId: string;
-      isDemo?: boolean;
-      demoDays?: number;
-    },
+    @CheckedBody(AdminCreateUserDto) body: AdminCreateUserDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.createUser(body);
@@ -140,7 +163,7 @@ export class SuperAdminController {
   async updateUser(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: any,
+    @CheckedBody(AdminUpdateUserDto) body: AdminUpdateUserDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateUser(id, body);
@@ -150,7 +173,7 @@ export class SuperAdminController {
   async toggleDemo(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { isDemo: boolean; demoDays?: number },
+    @CheckedBody(ToggleDemoDto) body: ToggleDemoDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.toggleDemoUser(
@@ -164,7 +187,7 @@ export class SuperAdminController {
   async resetPassword(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { password: string },
+    @CheckedBody(AdminResetPasswordDto) body: AdminResetPasswordDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateUser(id, { password: body.password });
@@ -232,13 +255,20 @@ export class SuperAdminController {
   }
 
   @Post('plans')
-  async createPlan(@Req() req: any, @Body() dto: any) {
+  async createPlan(
+    @Req() req: any,
+    @CheckedBody(AdminCreatePlanDto) dto: AdminCreatePlanDto,
+  ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.createPlan(dto);
   }
 
   @Put('plans/:id')
-  async updatePlan(@Req() req: any, @Param('id') id: string, @Body() dto: any) {
+  async updatePlan(
+    @Req() req: any,
+    @Param('id') id: string,
+    @CheckedBody(AdminUpdatePlanDto) dto: AdminUpdatePlanDto,
+  ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updatePlan(id, dto);
   }
@@ -253,7 +283,7 @@ export class SuperAdminController {
   async setPlanPrices(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { prices: unknown },
+    @CheckedBody(PlanPricesDto) body: PlanPricesDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.setPlanPrices(id, body?.prices);
@@ -269,7 +299,7 @@ export class SuperAdminController {
   async changePlanStatus(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() dto: { status: string },
+    @CheckedBody(StatusDto) dto: StatusDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.changePlanStatus(id, dto.status);
@@ -279,15 +309,7 @@ export class SuperAdminController {
   async assignPlan(
     @Req() req: any,
     @Param('id') tenantId: string,
-    @Body()
-    body: {
-      planId: string;
-      durationMonths?: number;
-      billingInterval?: string;
-      isFree?: boolean;
-      isComplimentary?: boolean;
-      reason?: string;
-    },
+    @CheckedBody(AssignPlanDto) body: AssignPlanDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.assignPlanToTenant(tenantId, body.planId, {
@@ -309,7 +331,7 @@ export class SuperAdminController {
   async extendSubscription(
     @Req() req: any,
     @Param('id') tenantId: string,
-    @Body() body: { months?: number; days?: number },
+    @CheckedBody(ExtendSubscriptionDto) body: ExtendSubscriptionDto,
   ) {
     this.checkSuperAdmin(req);
     if (body?.months !== undefined) {
@@ -331,7 +353,7 @@ export class SuperAdminController {
   async duplicatePlan(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() dto: { name: string },
+    @CheckedBody(DuplicatePlanDto) dto: DuplicatePlanDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.duplicatePlan(id, dto.name);
@@ -403,7 +425,7 @@ export class SuperAdminController {
   @Post('communication/test-email')
   async testEmail(
     @Req() req: any,
-    @Body() body: { to: string; subject?: string; type?: 'standard' | 'otp' },
+    @CheckedBody(AdminTestEmailDto) body: AdminTestEmailDto,
   ) {
     this.checkSuperAdmin(req);
     const otpCode =
@@ -451,8 +473,7 @@ export class SuperAdminController {
   @Post('communication/test-whatsapp')
   async testWhatsApp(
     @Req() req: any,
-    @Body()
-    body: { phone: string; message?: string; type?: 'standard' | 'otp' },
+    @CheckedBody(AdminTestWhatsappDto) body: AdminTestWhatsappDto,
   ) {
     this.checkSuperAdmin(req);
     let content = body.message || 'Test message from Qmova system.';
@@ -531,7 +552,7 @@ export class SuperAdminController {
   @Post('system-toggles')
   updateSystemToggle(
     @Req() req: any,
-    @Body() body: { service: string; enabled: boolean },
+    @CheckedBody(SystemToggleDto) body: SystemToggleDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateSystemToggle(
@@ -543,7 +564,7 @@ export class SuperAdminController {
   @Post('payments/test-redirect')
   async testPaymentRedirect(
     @Req() req: any,
-    @Body() body: { amount?: number; isTestMode?: boolean },
+    @CheckedBody(TestPaymentDto) body: TestPaymentDto,
   ) {
     this.checkSuperAdmin(req);
     return this.paymentsService.generateTestPaymentLink(
@@ -562,7 +583,7 @@ export class SuperAdminController {
   async updateInquiryStatus(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { status: string },
+    @CheckedBody(StatusDto) body: StatusDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateEnterpriseInquiryStatus(
@@ -582,7 +603,10 @@ export class SuperAdminController {
 
   /** Create a new global OR tenant-specific blueprint */
   @Post('blueprints')
-  async createBlueprint(@Req() req: any, @Body() dto: any) {
+  async createBlueprint(
+    @Req() req: any,
+    @CheckedBody(CreateBlueprintDto) dto: CreateBlueprintDto,
+  ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.createBlueprint(dto);
   }
@@ -592,7 +616,7 @@ export class SuperAdminController {
   async updateBlueprint(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() dto: any,
+    @CheckedBody(UpdateBlueprintDto) dto: UpdateBlueprintDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateBlueprint(id, dto);
@@ -610,7 +634,7 @@ export class SuperAdminController {
   async addBlueprintStep(
     @Req() req: any,
     @Param('id') blueprintId: string,
-    @Body() dto: any,
+    @CheckedBody(AddBlueprintStepDto) dto: AddBlueprintStepDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.addBlueprintStep(blueprintId, dto);
@@ -621,7 +645,7 @@ export class SuperAdminController {
   async updateBlueprintStep(
     @Req() req: any,
     @Param('stepId') stepId: string,
-    @Body() dto: any,
+    @CheckedBody(UpdateBlueprintStepDto) dto: UpdateBlueprintStepDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updateBlueprintStep(stepId, dto);
@@ -642,7 +666,7 @@ export class SuperAdminController {
   async pushBlueprintToTenant(
     @Req() req: any,
     @Param('id') blueprintId: string,
-    @Body() dto: { tenantId: string; name?: string; description?: string },
+    @CheckedBody(PushBlueprintDto) dto: PushBlueprintDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.pushBlueprintToTenant(
@@ -661,7 +685,7 @@ export class SuperAdminController {
   async applyBlueprintToService(
     @Req() req: any,
     @Param('tenantId') tenantId: string,
-    @Body() dto: { blueprintId: string; serviceId: string },
+    @CheckedBody(ApplyBlueprintDto) dto: ApplyBlueprintDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.applyBlueprintToTenantService(
@@ -679,15 +703,7 @@ export class SuperAdminController {
   async setCustomLimits(
     @Req() req: any,
     @Param('tenantId') tenantId: string,
-    @Body()
-    dto: {
-      maxVisits?: number;
-      maxServices?: number;
-      maxLocations?: number;
-      maxStaff?: number;
-      customFeatures?: Record<string, boolean | string | number>;
-      note?: string;
-    },
+    @CheckedBody(CustomLimitsDto) dto: CustomLimitsDto,
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.setTenantCustomLimits(tenantId, dto);

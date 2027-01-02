@@ -14,7 +14,9 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ServiceFlowService } from './service-flow.service';
-import type { FlowSimulationInput } from './flow-simulator.helper';
+import { CheckedBody } from '../common/checked-body';
+import { ApplyTemplateDto } from './dto/apply-template.dto';
+import { SimulateFlowDto } from './dto/simulate-flow.dto';
 import { CreateFlowDto } from './dto/create-flow.dto';
 import { UpdateFlowDto } from './dto/update-flow.dto';
 import { CreateStepDto } from './dto/create-step.dto';
@@ -102,7 +104,7 @@ export class ServiceFlowController {
     @Req() req: any,
     @Param('templateKey') templateKey: string,
     @Query('serviceId') serviceId: string,
-    @Body() body?: { includedStepNames?: string[] },
+    @CheckedBody(ApplyTemplateDto) body?: ApplyTemplateDto,
   ) {
     await this.serviceFlowService.assertServiceInScope(
       req.user,
@@ -171,7 +173,7 @@ export class ServiceFlowController {
   async simulateFlow(
     @Req() req: any,
     @Param('flowId') flowId: string,
-    @Body() input: FlowSimulationInput,
+    @CheckedBody(SimulateFlowDto) input: SimulateFlowDto,
   ) {
     await this.serviceFlowService.assertFlowInScope(
       req.user,

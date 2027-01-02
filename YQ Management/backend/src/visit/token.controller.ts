@@ -3,7 +3,6 @@ import { randomInt } from 'node:crypto';
 import {
   Controller,
   Post,
-  Body,
   HttpException,
   HttpStatus,
   Logger,
@@ -16,6 +15,8 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { codeMessage } from './code-message';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
+import { CheckedBody } from '../common/checked-body';
+import { RequestBookingOtpDto } from './dto/public-visit.dto';
 
 @Controller('token')
 export class TokenController {
@@ -31,16 +32,7 @@ export class TokenController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('request-otp')
   async requestOtp(
-    @Body()
-    body: {
-      phone?: string;
-      email?: string;
-      serviceId: string;
-      payAtCounter?: boolean;
-      preferredChannel?: 'whatsapp' | 'email';
-      menuTotal?: number;
-      accompanyingGuests?: number;
-    },
+    @CheckedBody(RequestBookingOtpDto) body: RequestBookingOtpDto,
   ) {
     const cleanPhone = body.phone?.trim();
     const cleanEmail = body.email?.trim().toLowerCase();

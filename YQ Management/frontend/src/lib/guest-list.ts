@@ -42,7 +42,7 @@ const short = (text: string | undefined, most: number) => text?.replace(/\s+/g, 
 function withExtra(text: string): { name: string; extra?: number } {
   const m = /^(.*?)\s*\(?\s*(?:\+|plus)\s*(\d{1,2}|one)\s*\)?$/i.exec(text);
   if (!m?.[1]) return { name: text };
-  return { name: m[1].trim(), extra: m[2].toLowerCase() === 'one' ? 1 : Number(m[2]) };
+  return { name: m[1].trim(), extra: m[2].toLowerCase() === 'one' ? 1 : Math.min(50, Number(m[2])) };
 }
 
 const surname = (name: string) => {

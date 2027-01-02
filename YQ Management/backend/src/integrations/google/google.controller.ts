@@ -5,7 +5,6 @@ import {
   Post,
   Query,
   Patch,
-  Body,
   BadRequestException,
   Req,
   UseGuards,
@@ -13,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
+import { CheckedBody } from '../../common/checked-body';
+import { BookingButtonDto, GoogleSettingsDto } from './dto/google.dto';
 import { GoogleService } from './google.service';
 import { RolesGuard } from '../../auth/roles.guard';
 import { Roles } from '../../auth/roles.decorator';
@@ -39,8 +40,7 @@ export class GoogleController {
   @Patch('business-profile')
   async updateBusinessProfileSettings(
     @Req() req: any,
-    @Body()
-    data: { locations?: any[] },
+    @CheckedBody(GoogleSettingsDto) data: GoogleSettingsDto,
   ) {
     const tenantId = req.user?.tenantId;
     if (!tenantId) throw new BadRequestException('tenantId is required');
@@ -89,12 +89,7 @@ export class GoogleController {
   @Post('booking-button')
   async setBookingButton(
     @Req() req: any,
-    @Body()
-    body: {
-      integrationId: string;
-      gbpLocationName: string; // e.g. "accounts/123/locations/456"
-      bookingUrl: string;
-    },
+    @CheckedBody(BookingButtonDto) body: BookingButtonDto,
   ) {
     const tenantId = req.user?.tenantId;
     if (!tenantId) throw new BadRequestException('tenantId is required');

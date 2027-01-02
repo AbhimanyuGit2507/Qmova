@@ -4,6 +4,7 @@ import {
   PaystackBillingService,
 } from '../payments/paystack-billing.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
+import type { ProviderPayload } from '../common/checked-body';
 
 /**
  * Paystack sends every event of an account to one address, while that account
@@ -22,7 +23,7 @@ export class PaystackWebhookController {
   receive(
     @Headers('x-paystack-signature') signature: string | undefined,
     @Req() req: { rawBody?: Buffer },
-    @Body() body: { data?: { reference?: unknown } } | undefined,
+    @Body() body: ProviderPayload,
   ) {
     const raw = req.rawBody ?? Buffer.from(JSON.stringify(body ?? {}));
     return isPlatformReference(body?.data?.reference)

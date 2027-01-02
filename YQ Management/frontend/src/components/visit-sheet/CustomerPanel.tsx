@@ -168,7 +168,7 @@ export function CustomerPanel({
               <Button
                 size="sm"
                 loading={update.isPending}
-                onClick={() => update.mutate({ name: name.trim() || undefined, email: email.trim() || undefined })}
+                onClick={() => update.mutate({ name: name.trim() || undefined, email: email.trim() || null })}
               >
                 Save
               </Button>

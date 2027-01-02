@@ -38,6 +38,13 @@ import {
   encryptSmtpConfig,
   decryptSmtpConfig,
 } from '../email/email-crypto.util';
+import { CheckedBody } from '../common/checked-body';
+import {
+  CommunicationMatrixDto,
+  OwnDomainDto,
+  OwnEmailDto,
+  TestWhatsappDto,
+} from './dto/communication-body.dto';
 import {
   TestEmailDto,
   MailServerDto,
@@ -129,7 +136,7 @@ export class CommunicationController {
   @Post('test-whatsapp')
   async testWhatsApp(
     @Request() req: any,
-    @Body() body: { phone: string; message?: string },
+    @CheckedBody(TestWhatsappDto) body: TestWhatsappDto,
   ) {
     const message =
       body.message || 'This is a test message. WhatsApp is set up correctly.';
@@ -319,7 +326,7 @@ export class CommunicationController {
   @Post('email/domain/verify')
   async verifyCustomDomain(
     @Request() req: any,
-    @Body() body: { domain: string },
+    @CheckedBody(OwnDomainDto) body: OwnDomainDto,
   ) {
     const tenantId = req.user.tenantId;
     return this.multiTenantEmailService.configureCustomDomain(
@@ -341,7 +348,7 @@ export class CommunicationController {
   @Post('email/identity/verify')
   async verifyCustomEmail(
     @Request() req: any,
-    @Body() body: { email: string },
+    @CheckedBody(OwnEmailDto) body: OwnEmailDto,
   ) {
     const tenantId = req.user.tenantId;
     if (!body.email?.trim()) {
@@ -448,7 +455,10 @@ export class CommunicationController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @Post('matrix')
-  async saveCommunicationMatrix(@Request() req: any, @Body() body: any) {
+  async saveCommunicationMatrix(
+    @Request() req: any,
+    @CheckedBody(CommunicationMatrixDto) body: CommunicationMatrixDto,
+  ) {
     const tenantId = req.user.tenantId;
     const existing = await this.prisma.tenant.findUnique({
       where: { id: tenantId },

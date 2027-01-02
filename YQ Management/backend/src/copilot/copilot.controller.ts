@@ -12,6 +12,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { CheckedBody } from '../common/checked-body';
+import { TenantQuotaDto } from './dto/tenant-quota.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CopilotService, ChatMessageDto } from './copilot.service';
 import { DraftsService } from './drafts/drafts.service';
@@ -183,7 +185,7 @@ export class CopilotController {
   async updateTenantQuota(
     @Req() req: any,
     @Param('id') tenantId: string,
-    @Body() body: { monthlyTokenQuota?: number; monthlyRequestQuota?: number },
+    @CheckedBody(TenantQuotaDto) body: TenantQuotaDto,
   ) {
     this.checkSuperAdmin(req);
     return this.copilotService.updateTenantQuota(tenantId, body);
