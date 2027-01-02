@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { CalendarClock, Clock, MapPin, TriangleAlert, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/ui/badge';
+import { getLocale, msg, tr } from '@/lib/i18n';
 
 /** Everything the pass shows. Build it with `toTicketPassData`. */
 export interface TicketPassData {
@@ -28,6 +29,18 @@ export interface TicketPassData {
 
 const FINISHED = ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'MISSED', 'ABANDONED'];
 const YOUR_TURN = ['CALLED', 'IN_SERVICE'];
+
+/** In the customer's words and language; other states keep the usual label. */
+const STATE_WORDS: Record<string, string> = {
+  CREATED: msg('Scheduled'),
+  SCHEDULED: msg('Scheduled'),
+  CHECKED_IN: msg('Checked In · Waiting'),
+  WAITING: msg('Waiting'),
+  CALLED: msg('Being Called Now'),
+  IN_SERVICE: msg('Being Served Now'),
+  COMPLETED: msg('Completed'),
+  CANCELLED: msg('Cancelled'),
+};
 
 /** The parts of the `/public-visit/:token` response the pass reads. */
 interface PublicVisitResponse {
@@ -76,7 +89,7 @@ function formatPassDateTime(iso: string, isScheduled: boolean, timezone?: string
   if (Number.isNaN(d.getTime())) return '--';
   try {
     return d.toLocaleString(
-      [],
+      getLocale(),
       isScheduled
         ? {
             weekday: 'short',
@@ -93,7 +106,7 @@ function formatPassDateTime(iso: string, isScheduled: boolean, timezone?: string
           },
     );
   } catch {
-    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' });
   }
 }
 
@@ -128,7 +141,7 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
 
   return (
     <article
-      aria-label={`Ticket ${data.displayId}`}
+      aria-label={tr('Ticket {displayId}', { displayId: data.displayId })}
       className={cn('overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-lg', className)}
     >
       <header
@@ -138,15 +151,19 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
           color: 'var(--brand-fg, var(--primary-foreground))',
         }}
       >
-        <p className="text-label-caps uppercase opacity-80">{data.tenantName || 'Your ticket'}</p>
+        <p className="text-label-caps uppercase opacity-80">{data.tenantName || tr('Your ticket')}</p>
         {data.serviceName && <p className="mt-0.5 text-body-lg font-semibold">{data.serviceName}</p>}
       </header>
 
       <div className="px-6 pb-6 pt-5">
         <div className="flex flex-col items-center gap-3 text-center">
-          <p className="text-label-caps uppercase text-on-surface-variant">Ticket number</p>
+          <p className="text-label-caps uppercase text-on-surface-variant">{tr('Ticket number')}</p>
           <p className="font-mono text-5xl font-black leading-none tracking-wider text-on-surface">{data.displayId}</p>
-          <StatusBadge status={data.state} size="md" />
+          <StatusBadge
+            status={data.state}
+            size="md"
+            label={STATE_WORDS[data.state] && tr(STATE_WORDS[data.state])}
+          />
         </div>
 
         {isTurn && (
@@ -159,7 +176,7 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
                 : 'bg-success-soft text-success border-success/30',
             )}
           >
-            {data.state === 'CALLED' ? "You've been called. Please proceed to the desk." : "Now serving — it's your turn."}
+            {data.state === 'CALLED' ? tr('It is your turn. Please go to the desk.') : tr('You are being served now.')}
           </p>
         )}
 
@@ -167,25 +184,25 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
           <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-surface-container-low p-4 text-center">
             <div>
               <p className="text-headline-md font-bold text-on-surface">{data.position}</p>
-              <p className="text-body-sm text-on-surface-variant">{data.position === 1 ? 'You are next' : 'Your place in line'}</p>
+              <p className="text-body-sm text-on-surface-variant">{data.position === 1 ? tr('You are next') : tr('Your place in line')}</p>
             </div>
             <div>
               <p className="text-headline-md font-bold text-on-surface">
-                {data.estimatedWaitMins != null ? `~${Math.max(1, data.estimatedWaitMins)} min` : '--'}
+                {data.estimatedWaitMins != null ? tr('~{minutes} min', { minutes: Math.max(1, data.estimatedWaitMins) }) : '--'}
               </p>
-              <p className="text-body-sm text-on-surface-variant">Estimated wait</p>
+              <p className="text-body-sm text-on-surface-variant">{tr('Estimated wait')}</p>
             </div>
           </div>
         )}
 
         {!compact && (
           <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5">
-            <Fact icon={<User aria-hidden />} label="Name">
+            <Fact icon={<User aria-hidden />} label={tr('Name')}>
               {data.customerName || '--'}
             </Fact>
             <Fact
               icon={data.scheduledTime ? <CalendarClock aria-hidden /> : <Clock aria-hidden />}
-              label={data.scheduledTime ? 'Appointment' : 'Joined'}
+              label={data.scheduledTime ? tr('Appointment') : tr('Joined')}
             >
               {when ? formatPassDateTime(when, Boolean(data.scheduledTime), data.timezone) : '--'}
             </Fact>
@@ -207,15 +224,15 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
         {finished ? (
           <p className="flex items-center gap-2 text-body-sm text-on-surface-variant">
             <TriangleAlert className="size-4" aria-hidden />
-            This ticket is no longer active.
+            {tr('This ticket is no longer active.')}
           </p>
         ) : (
           <>
             {/* Always dark-on-white so scanners can read it, even in dark mode. */}
             <div className="rounded-2xl bg-white p-3 shadow-sm">
-              <QRCodeSVG value={data.qrValue} size={compact ? 140 : 160} level="H" title={`QR code for ticket ${data.displayId}`} />
+              <QRCodeSVG value={data.qrValue} size={compact ? 140 : 160} level="H" title={tr('QR code for ticket {displayId}', { displayId: data.displayId })} />
             </div>
-            <p className="text-body-sm text-on-surface-variant">Show this code at the desk or kiosk.</p>
+            <p className="text-body-sm text-on-surface-variant">{tr('Show this code at the desk or kiosk.')}</p>
           </>
         )}
       </footer>

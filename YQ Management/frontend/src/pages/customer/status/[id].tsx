@@ -52,6 +52,7 @@ import { takesOnlinePayments } from '@yq/shared';
 import { stageProgress } from '../../../lib/stage-progress';
 import { NewsJoinCard } from '@/components/news/NewsOptIn';
 import { CustomerFeedbackCard } from '@/components/customer/status/CustomerFeedbackCard';
+import { CouldNotLoad, isRefused } from '@/components/customer/CouldNotLoad';
 import { fetchVisitStatus, getStepFieldKey, type VisitStepItem } from '@/components/customer/status/status-types';
 
 export default function CustomerLiveStatus() {
@@ -194,7 +195,7 @@ export default function CustomerLiveStatus() {
     }
   };
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['visit-status', accessToken],
     queryFn: () => fetchVisitStatus(accessToken as string),
     enabled: !!accessToken && typeof accessToken === 'string',
@@ -307,6 +308,14 @@ export default function CustomerLiveStatus() {
           <Loader2 className="w-10 h-10 text-primary motion-safe:animate-spin" />
           <p className="mt-4 font-medium text-on-surface-variant">{tr('Loading...')}</p>
         </div>
+      </CustomerPortalShell>
+    );
+  }
+
+  if (error && !data && !isRefused(error)) {
+    return (
+      <CustomerPortalShell title={tr('We could not load this page')} lookupHref="/customer/lookup" mode="compact" maxWidth="sm">
+        <CouldNotLoad onRetry={() => void refetch()} busy={isFetching} />
       </CustomerPortalShell>
     );
   }
@@ -619,10 +628,10 @@ export default function CustomerLiveStatus() {
     .join(', ');
 
   const isPaidInFull = Boolean(bill && bill.paid > 0 && bill.balanceDue === 0);
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!bill) return;
     const invoice = data.token?.visitInvoice;
-    const ok = downloadInvoicePdf({
+    const ok = await downloadInvoicePdf({
       invoiceNumber: invoice?.invoiceNumber || displayId || '',
       status: 'PAID',
       createdAt: invoice?.paidAt || data.token?.createdAt || new Date().toISOString(),

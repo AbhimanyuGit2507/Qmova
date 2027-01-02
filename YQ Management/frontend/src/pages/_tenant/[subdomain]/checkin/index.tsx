@@ -27,12 +27,14 @@ import { LiveStageTracker } from '../../../../components/customer/LiveStageTrack
 import { useResilientVisitSync } from '../../../../hooks/useResilientVisitSync';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { Button, Notice } from '@/components/ui';
+import { CouldNotLoadPage } from '@/components/customer/CouldNotLoad';
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
   try {
     const res = await ssrFetch(context.req, `/tenant/public/${subdomain}`);
-    if (!res.ok) return { notFound: true };
+    if (res.status === 404) return { notFound: true };
+    if (!res.ok) return { props: { tenant: null } };
     const tenant = await res.json();
     if (!tenant.selfServeModeEnabled) {
       // The middleware says whether this visit came in under /t/<sub>.
@@ -47,7 +49,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     }
     return { props: { tenant } };
   } catch {
-    return { notFound: true };
+    return { props: { tenant: null } };
   }
 };
 
@@ -99,6 +101,10 @@ function PlaceInLine({ visit, now }: { visit: VisitSummary; now: number }) {
 }
 
 export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
+  return tenant ? <SelfServeCheckin tenant={tenant} /> : <CouldNotLoadPage />;
+}
+
+function SelfServeCheckin({ tenant }: { tenant: AnyFixMe }) {
   useLanguage();
   const router = useRouter();
   const now = useNow();
@@ -371,6 +377,8 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
         accessToken: data?.accessToken || visit.accessToken,
       };
       setSelectedVisit(updated);
+      // "Back" shows the list, which must not offer this check-in again.
+      setVisits((list) => list.map((v) => (v.id === updated.id ? updated : v)));
       setStep('confirmed');
       trackPortalEvent({
         tenantId: tenant?.id,
@@ -653,6 +661,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 counterName={selectedVisit.counterName}
                 staffName={selectedVisit.staffName}
                 scheduledTime={selectedVisit.scheduledTime}
+                timezone={selectedVisit.timezone ?? undefined}
                 connectionState={connectionState}
                 secondsAgo={secondsAgo}
                 isRefreshing={isRefreshing}

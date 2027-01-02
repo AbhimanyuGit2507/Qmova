@@ -53,6 +53,9 @@ interface IssuedTicket {
   issuedAt: number;
 }
 
+/** Untouched for this long, a half-filled form is cleared for the next person. */
+const IDLE_MS = 90_000;
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type KioskTenant = PortalTenantMeta & {
@@ -187,6 +190,27 @@ export default function Kiosk() {
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issuedTicket, countdownPaused]);
+
+  // Somebody who walked away leaves their name and number on the screen.
+  const inUse = Boolean(
+    chosenQueueId || chosenServiceId || customerName || phone || email || guests || language !== homeLanguage,
+  );
+  useEffect(() => {
+    if (!inUse || issuedTicket || isSubmitting) return;
+    let timer = window.setTimeout(resetForNextCustomer, IDLE_MS);
+    const again = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(resetForNextCustomer, IDLE_MS);
+    };
+    window.addEventListener('pointerdown', again);
+    window.addEventListener('keydown', again);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', again);
+      window.removeEventListener('keydown', again);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inUse, issuedTicket, isSubmitting]);
 
   // The place in line comes from the ticket itself. Printing does not wait long for it.
   const [position, setPosition] = useState<number | null>(null);

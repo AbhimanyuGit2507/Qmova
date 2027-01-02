@@ -17,6 +17,7 @@ import { fetchApi } from '@/lib/api';
 import { buildGoogleCalendarUrl, downloadIcsCalendar } from '@/lib/calendarExport';
 import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
 import { CustomerLiveAlertsBar } from '@/components/CustomerLiveAlertsBar';
+import { CouldNotLoad, isRefused } from '@/components/customer/CouldNotLoad';
 import { TicketPass, toTicketPassData } from '@/components/ticket/TicketPass';
 import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
 import { Button, buttonVariants, EmptyState, Skeleton } from '@/components/ui';
@@ -29,15 +30,10 @@ export default function DigitalTicket() {
   const token = typeof router.query.id === 'string' ? router.query.id : undefined;
   const [downloadingPng, setDownloadingPng] = useState(false);
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['public-visit', token],
     queryFn: () => fetchApi(`/public-visit/${token}`),
     enabled: !!token,
-    // A missing ticket will not appear on a retry; only retry network/server errors.
-    retry: (count, err) => {
-      const status = (err as { status?: number })?.status ?? 0;
-      return (status === 0 || status >= 500) && count < 2;
-    },
   });
 
   const visit = data?.token;
@@ -117,7 +113,11 @@ export default function DigitalTicket() {
           </div>
         )}
 
-        {!isLoading && !pass && (
+        {!isLoading && !pass && isError && !isRefused(error) && (
+          <CouldNotLoad onRetry={() => void refetch()} busy={isFetching} />
+        )}
+
+        {!isLoading && !pass && !(isError && !isRefused(error)) && (
           <div className="rounded-xl border border-border bg-card">
             <EmptyState
               icon={<TicketX />}

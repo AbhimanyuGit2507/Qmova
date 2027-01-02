@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
+import { isRefused } from '@/components/customer/CouldNotLoad';
 import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
 import { buttonVariants, EmptyState, Spinner } from '@/components/ui';
 import { MonitorOff } from 'lucide-react';
@@ -17,11 +18,13 @@ export default function LegacyQueueDisplayRedirect() {
   const router = useRouter();
   const { id } = router.query;
 
-  const { data: queue, isError } = useQuery({
+  const { data: queue, error } = useQuery({
     queryKey: ['queue', id],
     queryFn: () => fetchApi(`/queue/public/${id}`),
     enabled: typeof id === 'string' && id.length > 0,
     retry: false,
+    // Nobody stands at this screen to press a button, so it tries again by itself.
+    refetchInterval: (query) => (query.state.error && !isRefused(query.state.error) ? 10_000 : false),
   });
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export default function LegacyQueueDisplayRedirect() {
   return (
     <CustomerPortalShell title={tr('Waiting Room Display')} mode="tv" maxWidth="full">
       <div className="min-h-dvh flex items-center justify-center p-6">
-        {isError ? (
+        {isRefused(error) ? (
           <EmptyState
             icon={<MonitorOff />}
             title={tr('Display not found')}
