@@ -606,7 +606,8 @@ export class AppointmentService {
   ) {
     try {
       const visits = await this.prisma.visit.findMany({
-        where: { appointmentId, tenantId },
+        // They were told already that they were missed.
+        where: { appointmentId, tenantId, currentState: { not: 'NO_SHOW' } },
         select: TO_CLOSE,
       });
       for (const visit of visits)

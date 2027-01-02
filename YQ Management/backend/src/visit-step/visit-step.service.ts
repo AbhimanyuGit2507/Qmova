@@ -33,6 +33,7 @@ import {
 } from '@prisma/client';
 import { toUserId } from './actor-id';
 import type { Db } from '../common/tx-options';
+import { settleRequests } from '../tenant-payments/payment-requests';
 import {
   assertLocationAllowed,
   BranchScopedUser,
@@ -1900,6 +1901,13 @@ export class VisitStepService {
         },
       },
     });
+    // What was asked for by link is paid as well. The money is in already, so
+    // trouble here must not make the desk take it again.
+    await settleRequests(this.prisma, visitId, updated.visitStepId).catch((e) =>
+      this.logger.warn(
+        `Payment request of visit ${visitId} stays open: ${(e as Error).message}`,
+      ),
+    );
     await this.invoiceService?.refreshBill(visitId);
     await this.events?.emitAsync(
       DomainEvents.VisitPaid,

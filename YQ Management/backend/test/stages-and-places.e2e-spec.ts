@@ -7,8 +7,10 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import type { AppointmentStatus, Prisma, VisitState } from '@prisma/client';
 import { AppModule } from '../src/app.module';
+import { AppointmentService } from '../src/appointment/appointment.service';
 import { BookingRulesHooksService } from '../src/booking-rules/booking-rules-hooks.service';
 import { WaitlistOfferService } from '../src/booking-rules/waitlist-offer.service';
+import { VisitNotificationService } from '../src/communication/visit-notification.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/redis/redis.service';
 import { TasksService } from '../src/tasks/tasks.service';
@@ -17,6 +19,7 @@ import { PAYMENT_ABANDONED } from '../src/tenant-payments/confirm-paid-visit';
 import { LEFT_OPEN } from '../src/tenant-payments/pay-link';
 import { TenantPaymentsService } from '../src/tenant-payments/tenant-payments.service';
 import { CLOSED_AFTER_HOURS, closeVisit } from '../src/visit/close-visit';
+import { PublicVisitController } from '../src/visit/public-visit.controller';
 import { VisitCron } from '../src/visit/visit.cron';
 import { VisitLifecycleService } from '../src/visit/visit-lifecycle.service';
 import { VisitStepService } from '../src/visit-step/visit-step.service';
@@ -345,6 +348,136 @@ maybe('stages, places and money (real DB)', () => {
         (await prisma.visit.findUniqueOrThrow({ where: { id: v.id } }))
           .currentState,
       ).toBe('WAITING');
+    });
+  });
+
+  describe('a payment asked for at a stage', () => {
+    const owner = () => ({ id: 'u1', tenantId: fx.tenantId, role: 'OWNER' });
+    const payments = () => app.get(TenantPaymentsService);
+    const price = (basePrice: number) =>
+      prisma.service.update({
+        where: { id: fx.flowServiceId },
+        data: { basePrice },
+      });
+    const askedFor = async (visitId: string) =>
+      (await payments().listRequests(owner() as never)).filter(
+        (r) => r.visitId === visitId,
+      );
+    beforeAll(() => price(30_000));
+    afterAll(() => price(0));
+
+    const atStage = async () => {
+      const v = await withStages('IN_SERVICE');
+      const [stage] = await stages(v.id);
+      await payments().payLink(owner() as never, v.id, stage.id);
+      return v;
+    };
+
+    it('asks for what is still owed, and is settled once the whole visit is paid', async () => {
+      const v = await atStage();
+      expect(await askedFor(v.id)).toMatchObject([{ amount: 30_000 }]);
+      const pay = (amount: number) =>
+        payments().recordManualPayment(fx.tenantId, v.id, amount, 'CASH');
+      await pay(10_000);
+      expect(await askedFor(v.id)).toMatchObject([{ amount: 20_000 }]);
+      await pay(20_000);
+      expect(await askedFor(v.id)).toEqual([]);
+      const row = await prisma.paymentRequest.findFirstOrThrow({
+        where: { visitId: v.id },
+      });
+      expect(row.paidAt).not.toBeNull();
+    });
+
+    it('is settled by the money promised for the counter', async () => {
+      const v = await atStage();
+      await payment(v.id, { status: 'PENDING_COUNTER', amount: 30_000 });
+      await app
+        .get(VisitStepService)
+        .recordCounterPayment(fx.tenantId, v.id, 'u1', {});
+      const row = await prisma.paymentRequest.findFirstOrThrow({
+        where: { visitId: v.id },
+      });
+      expect(row.paidAt).not.toBeNull();
+    });
+
+    it('makes no link where nobody can pay online', async () => {
+      const v = await withStages('IN_SERVICE');
+      const [stage] = await stages(v.id);
+      await prisma.visitStep.update({
+        where: { id: stage.id },
+        data: { type: 'PAYMENT', status: 'ACTIVE' },
+      });
+      await app.get(VisitNotificationService).notify('STEP_ACTIVATED', {
+        visitId: v.id,
+        tenantId: fx.tenantId,
+        visitStepId: stage.id,
+      });
+      expect(
+        await prisma.paymentRequest.count({ where: { visitId: v.id } }),
+      ).toBe(0);
+    });
+  });
+
+  it('tells nobody twice that they were missed', async () => {
+    const b = await booking('CHECKED_IN', ago(300));
+    const v = await visit('NO_SHOW', {
+      appointmentId: b.id,
+      cancelReason: CLOSED_AFTER_HOURS,
+    });
+    await app
+      .get(AppointmentService)
+      .update(b.id, fx.tenantId, { status: 'NO_SHOW' } as never);
+    expect(
+      await prisma.visit.findUniqueOrThrow({ where: { id: v.id } }),
+    ).toMatchObject({
+      currentState: 'NO_SHOW',
+      cancelReason: CLOSED_AFTER_HOURS,
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: {
+          type: 'VISIT_MISSED',
+          payload: { path: ['visitId'], equals: v.id },
+        },
+      }),
+    ).toBe(0);
+  });
+
+  it('gives an unpaid booking its time back at the counter only while it is free', async () => {
+    const start = ahead(75);
+    const abandoned = async () => {
+      const b = await booking('CANCELLED', start);
+      return visit('CANCELLED', {
+        serviceId: fx.apptServiceId,
+        queueId: null,
+        appointmentId: b.id,
+        scheduledTime: start,
+        cancelReason: PAYMENT_ABANDONED,
+        metadata: { otpVerified: true },
+      });
+    };
+    const [first, second] = [await abandoned(), await abandoned()];
+    const atCounter = (v: { accessToken: string }) =>
+      app
+        .get(PublicVisitController)
+        .confirmCounterPayment({ tokens: [v.accessToken] } as never);
+    expect((await atCounter(first)).count).toBe(1);
+    await expect(atCounter(second)).rejects.toThrow(/no longer available/);
+    const state = async (v: { id: string }) =>
+      prisma.visit.findUniqueOrThrow({
+        where: { id: v.id },
+        select: {
+          currentState: true,
+          appointment: { select: { status: true } },
+        },
+      });
+    expect(await state(first)).toEqual({
+      currentState: 'SCHEDULED',
+      appointment: { status: 'SCHEDULED' },
+    });
+    expect(await state(second)).toEqual({
+      currentState: 'CANCELLED',
+      appointment: { status: 'CANCELLED' },
     });
   });
 });

@@ -7,6 +7,17 @@ const CALLED_OFF = ['CANCELLED', 'ABANDONED'] as const;
 /** Older ones are not chased from here. */
 const SHOWN_FOR_DAYS = 90;
 
+const STAGE = {
+  select: { status: true, templateStep: { select: { stepPrice: true } } },
+} as const;
+type Stage = {
+  status: string;
+  templateStep: { stepPrice: number | null } | null;
+} | null;
+
+/** A stage with a price of its own; any other asks for what the visit owes. */
+const ownPrice = (stage: Stage) => stage?.templateStep?.stepPrice ?? 0;
+
 /** Customers who were asked for money and have not paid it yet, newest first. */
 export async function openRequests(
   db: Prisma.TransactionClient,
@@ -26,7 +37,7 @@ export async function openRequests(
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: {
-      visitStep: { select: { status: true } },
+      visitStep: STAGE,
       visit: {
         include: {
           ...BILL_INCLUDE,
@@ -46,11 +57,9 @@ export async function openRequests(
   });
   return requests.flatMap(({ visit, visitStep, ...request }) => {
     // What is owed now, after any part that was paid another way.
-    const amount = request.visitStepId
-      ? visitStep?.status === 'DONE' || visitStep?.status === 'SKIPPED'
-        ? 0
-        : request.amount
-      : billOf(visit).balanceDue;
+    const over =
+      visitStep?.status === 'DONE' || visitStep?.status === 'SKIPPED';
+    const amount = over ? 0 : ownPrice(visitStep) || billOf(visit).balanceDue;
     if (amount <= 0) return [];
     return {
       id: request.id,
@@ -74,7 +83,7 @@ export async function settleRequests(
 ): Promise<void> {
   const open = await db.paymentRequest.findMany({
     where: { visitId, ...OPEN_REQUEST },
-    select: { id: true, visitStepId: true },
+    select: { id: true, visitStepId: true, visitStep: STAGE },
   });
   if (open.length === 0) return;
   const visit = await db.visit.findUnique({
@@ -82,8 +91,10 @@ export async function settleRequests(
     include: BILL_INCLUDE,
   });
   const nothingLeft = Boolean(visit && billOf(visit).balanceDue <= 0);
-  const paid = open.filter((r) =>
-    r.visitStepId ? r.visitStepId === visitStepId : nothingLeft,
+  const paid = open.filter(
+    (r) =>
+      (r.visitStepId && r.visitStepId === visitStepId) ||
+      (nothingLeft && !ownPrice(r.visitStep)),
   );
   if (paid.length === 0) return;
   await db.paymentRequest.updateMany({

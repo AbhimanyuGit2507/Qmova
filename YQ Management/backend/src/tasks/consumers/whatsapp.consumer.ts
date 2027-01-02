@@ -8,7 +8,11 @@ import {
 } from '../../communication/visit-notification.service';
 
 /** Many businesses at a time; the messages of one go out one by one, in order. */
-@Processor('queue_whatsapp', { concurrency: 20 })
+@Processor('queue_whatsapp', {
+  concurrency: 20,
+  // A restart can interrupt the same message more than once; do not drop it.
+  maxStalledCount: 3,
+})
 export class WhatsappConsumer extends WorkerHost {
   private readonly logger = new Logger(WhatsappConsumer.name);
   private readonly perBusiness = new InOrder();

@@ -16,18 +16,13 @@ export const paymentFor = (visit: {
   [visit.service?.name, visit.displayId].filter(Boolean).join(', ') ||
   'Your visit';
 
-/**
- * The page where a customer pays what is still owed on a visit, or the price
- * of one stage. The gateway is only asked once they open it, so a link that is
- * never opened costs nothing and one that is opened twice still works.
- */
-export async function payLink(
+/** What a customer has to pay now: what is left on the visit, or one stage. */
+export async function amountToAsk(
   db: Prisma.TransactionClient,
   tenantId: string,
   visitId: string,
   visitStepId?: string | null,
-  askedById?: string | null,
-): Promise<{ url: string; amount: number; currency: string }> {
+) {
   if (!visitId) throw new BadRequestException('Choose a visit.');
   const visit = await db.visit.findFirst({
     where: { id: visitId, tenantId },
@@ -59,6 +54,27 @@ export async function payLink(
     (stepPrice && step?.templateStep?.stepPriceCurrency) ||
     bill.currency
   ).toUpperCase();
+  return { visit, step, amount, currency };
+}
+
+/**
+ * The page where a customer pays what is still owed on a visit, or the price
+ * of one stage. The gateway is only asked once they open it, so a link that is
+ * never opened costs nothing and one that is opened twice still works.
+ */
+export async function payLink(
+  db: Prisma.TransactionClient,
+  tenantId: string,
+  visitId: string,
+  visitStepId?: string | null,
+  askedById?: string | null,
+): Promise<{ url: string; amount: number; currency: string }> {
+  const { visit, step, amount, currency } = await amountToAsk(
+    db,
+    tenantId,
+    visitId,
+    visitStepId,
+  );
   const target = { tenantId, visitId, visitStepId: visitStepId ?? null };
   const asked = await db.paymentRequest.findFirst({
     where: { ...target, ...OPEN_REQUEST },

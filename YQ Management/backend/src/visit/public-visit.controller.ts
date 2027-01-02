@@ -1,4 +1,5 @@
 import { giveUpOnPayment, TO_CLOSE, type OpenVisit } from './close-visit';
+import { takeTimeAgain } from '../tenant-payments/confirm-paid-visit';
 import { bookingCode } from '@yq/shared';
 import { randomInt } from 'node:crypto';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
@@ -1112,24 +1113,35 @@ export class PublicVisitController {
           otpVerifiedViaFallbackBody = true;
         }
       }
+    }
 
-      let newState = 'WAITING';
-      if (v.scheduledTime) {
-        newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
+    // All of them or none: one whose time was given away stays cancelled.
+    await this.prisma.$transaction(async (tx) => {
+      for (const v of visitsToUpdate) {
+        if (v.currentState === 'CANCELLED') await takeTimeAgain(tx, v);
+        let newState = 'WAITING';
+        if (v.scheduledTime) {
+          newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
+        }
+        const meta = (v.metadata as Record<string, any> | null) || {};
+        await tx.visit.update({
+          where: { id: v.id },
+          data: {
+            currentState: newState as any,
+            cancelReason: null,
+            completedAt: null,
+            waitingStart:
+              newState === 'WAITING' ? v.waitingStart || new Date() : null,
+            ...(otpVerifiedViaFallbackBody
+              ? { metadata: { ...meta, otpVerified: true } }
+              : {}),
+          },
+        });
       }
-      await this.prisma.visit.update({
-        where: { id: v.id },
-        data: {
-          currentState: newState as any,
-          cancelReason: null,
-          completedAt: null,
-          waitingStart:
-            newState === 'WAITING' ? v.waitingStart || new Date() : null,
-          ...(otpVerifiedViaFallbackBody
-            ? { metadata: { ...meta, otpVerified: true } }
-            : {}),
-        },
-      });
+    });
+
+    for (const v of visitsToUpdate) {
+      const meta = (v.metadata as Record<string, any> | null) || {};
 
       // Find or create offline BookingPayment record marked pending at counter
       const existingPayment = await this.prisma.bookingPayment.findFirst({
