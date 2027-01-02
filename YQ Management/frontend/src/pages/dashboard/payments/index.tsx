@@ -1,5 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { useListZone } from '@/hooks/useBranchZone';
+import { formatBranchDate, formatBranchTime, fromBranchWall } from '@/lib/branch-time';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -99,6 +101,12 @@ export default function PaymentsLedgerPage() {
   const [tab, setTab] = useState<PaymentsTab>('transactions');
   const [searchOverride, setSearchOverride] = useState<string | null>(null);
   const search = searchOverride ?? (typeof router.query.q === 'string' ? router.query.q : '');
+  // Ask the server once the typing stops, not for every letter.
+  const [searchFor, setSearchFor] = useState(search);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchFor(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const [timeRange, setTimeRange] = useState<TimeframeOption>('Month');
   const [dateRange, setDateRange] = useState<[Date | null, Date | null]>([null, null]);
   const [startDate, endDate] = dateRange;
@@ -124,6 +132,8 @@ export default function PaymentsLedgerPage() {
       setDateRange([past, now]);
     }
   };
+
+  const tz = useListZone(selectedLocationId);
 
   const { data: services = [] } = useQuery({
     queryKey: ['services', selectedLocationId],
@@ -164,7 +174,8 @@ export default function PaymentsLedgerPage() {
       selectedServiceId,
       paymentStatusFilter,
       paymentMethodFilter,
-      search,
+      searchFor,
+      tz,
     ],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -172,11 +183,12 @@ export default function PaymentsLedgerPage() {
       if (selectedServiceId && selectedServiceId !== 'all') params.append('serviceId', selectedServiceId);
       if (paymentStatusFilter !== 'all') params.append('status', paymentStatusFilter);
       if (paymentMethodFilter !== 'all') params.append('method', paymentMethodFilter);
-      if (search.trim()) params.append('search', search.trim());
+      if (searchFor.trim()) params.append('search', searchFor.trim());
+      params.append('tz', tz);
       params.append('timeframe', timeParam);
       if (timeRange === 'Custom' && startDate && effectiveEndDate) {
-        params.append('startDate', startDate.toISOString());
-        params.append('endDate', effectiveEndDate.toISOString());
+        params.append('startDate', fromBranchWall(startDate, tz).toISOString());
+        params.append('endDate', fromBranchWall(effectiveEndDate, tz).toISOString());
       }
       params.append('limit', '500');
 
@@ -217,6 +229,10 @@ export default function PaymentsLedgerPage() {
     serviceBreakdown: [],
     methodBreakdown: [],
   };
+
+  const zoneOf = (p: AnyFixMe): string => (p.visit?.location ?? p.appointment?.location)?.timezone ?? tz;
+  // Without an answer there are no totals: a row of zeros would be a false report.
+  const total = (minor: number) => (paymentsResponse ? formatMoney(minor, paymentsSummary.currency) : '–');
 
   const queryClient = useQueryClient();
   const keep = useMutation({
@@ -347,8 +363,8 @@ export default function PaymentsLedgerPage() {
                     tone="success"
                     label="Money in"
                     icon={<DollarSign className="size-3.5" />}
-                    value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.totalRevenue, paymentsSummary.currency)}</span>}
-                    sublabel={`${paymentsSummary.successfulCount} payment${paymentsSummary.successfulCount === 1 ? '' : 's'}`}
+                    value={<span className="font-mono tabular-nums">{total(paymentsSummary.totalRevenue)}</span>}
+                    sublabel={paymentsResponse && `${paymentsSummary.successfulCount} payment${paymentsSummary.successfulCount === 1 ? '' : 's'}`}
                   />
 
                   <MetricTile
@@ -356,8 +372,8 @@ export default function PaymentsLedgerPage() {
                     tone="primary"
                     label="Tax in it"
                     icon={<Receipt className="size-3.5" />}
-                    value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.totalTaxAmount, paymentsSummary.currency)}</span>}
-                    sublabel={`Without tax ${formatMoney(paymentsSummary.netRevenue, paymentsSummary.currency)}`}
+                    value={<span className="font-mono tabular-nums">{total(paymentsSummary.totalTaxAmount)}</span>}
+                    sublabel={paymentsResponse && `Without tax ${total(paymentsSummary.netRevenue)}`}
                   />
 
                   <MetricTile
@@ -366,15 +382,14 @@ export default function PaymentsLedgerPage() {
                     icon={<CheckCircle className="size-3.5" />}
                     value={
                       <span className="font-mono tabular-nums">
-                        {formatMoney(
+                        {total(
                           paymentsSummary.successfulCount > 0
                             ? Math.round(paymentsSummary.totalRevenue / paymentsSummary.successfulCount)
                             : 0,
-                          paymentsSummary.currency,
                         )}
                       </span>
                     }
-                    sublabel={paymentsSummary.successfulCount > 0 ? 'Per payment received' : 'No payments yet'}
+                    sublabel={paymentsResponse && (paymentsSummary.successfulCount > 0 ? 'Per payment received' : 'No payments yet')}
                   />
 
                   <MetricTile
@@ -382,8 +397,8 @@ export default function PaymentsLedgerPage() {
                     tone={paymentsSummary.refundedAmount > 0 ? 'warning' : 'default'}
                     label="Refunded"
                     icon={<RefreshCw className="size-3.5" />}
-                    value={<span className="font-mono tabular-nums">{formatMoney(paymentsSummary.refundedAmount, paymentsSummary.currency)}</span>}
-                    sublabel={`${paymentsSummary.pendingCount} not paid yet`}
+                    value={<span className="font-mono tabular-nums">{total(paymentsSummary.refundedAmount)}</span>}
+                    sublabel={paymentsResponse && `${paymentsSummary.pendingCount} not paid yet`}
                   />
                 </div>
 
@@ -677,14 +692,11 @@ export default function PaymentsLedgerPage() {
                               >
                                 <td className="whitespace-nowrap px-3.5 py-2.5 text-xs text-on-surface-variant">
                                   <div className="font-medium text-on-surface tabular-nums">
-                                    {new Date(payment.createdAt).toLocaleDateString()}
+                                    {formatBranchDate(payment.createdAt, zoneOf(payment), { day: 'numeric', month: 'short', year: 'numeric' })}
                                   </div>
                                   <div className="mt-0.5 flex items-center gap-1 font-mono tabular-nums">
                                     <Clock className="size-3" />
-                                    {new Date(payment.createdAt).toLocaleTimeString([], {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}
+                                    {formatBranchTime(payment.createdAt, zoneOf(payment))}
                                   </div>
                                 </td>
                                 <td className="px-3.5 py-2.5">
@@ -880,7 +892,8 @@ export default function PaymentsLedgerPage() {
                 <div className="flex justify-between py-2.5">
                   <dt className="text-on-surface-variant">Recorded</dt>
                   <dd className="font-mono tabular-nums text-on-surface">
-                    {new Date(selectedPaymentDetail.createdAt).toLocaleString()}
+                    {formatBranchDate(selectedPaymentDetail.createdAt, zoneOf(selectedPaymentDetail), { day: 'numeric', month: 'short', year: 'numeric' })},{' '}
+                    {formatBranchTime(selectedPaymentDetail.createdAt, zoneOf(selectedPaymentDetail))}
                   </dd>
                 </div>
               </dl>

@@ -310,6 +310,8 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
               </button>
             )}
             <button
+              type="button"
+              aria-label="Close"
               onClick={onClose}
               className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
             >

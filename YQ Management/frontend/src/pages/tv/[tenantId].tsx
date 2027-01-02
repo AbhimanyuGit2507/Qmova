@@ -530,7 +530,7 @@ export default function TVDisplay() {
           </div>
         </header>
 
-        <main className={css.main}>
+        <div className={css.main}>
           <div className={css.column}>
             <TvCallPanel calls={calls} showNames={showNames} />
             {tvDisplay.showRecentlyServed && <TvBeingHelped tickets={beingHelped} />}
@@ -552,7 +552,7 @@ export default function TVDisplay() {
               />
             )}
           </div>
-        </main>
+        </div>
 
         {(tvDisplay.tickerMessage || showsQmova) && (
           <footer className={css.footer}>

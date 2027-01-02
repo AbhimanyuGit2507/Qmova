@@ -54,7 +54,7 @@ export function MetricTile({
         )}
       </div>
 
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <div
           className={cn(
             'font-semibold tracking-tight tabular-nums text-on-surface',
@@ -64,7 +64,7 @@ export function MetricTile({
           {value}
         </div>
         {sublabel && (
-          <p className="truncate text-xs text-on-surface-variant">{sublabel}</p>
+          <p className="min-w-0 text-xs text-on-surface-variant">{sublabel}</p>
         )}
       </div>
     </div>

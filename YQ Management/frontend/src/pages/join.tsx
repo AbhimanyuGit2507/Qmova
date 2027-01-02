@@ -87,19 +87,19 @@ export default function JoinPage() {
 
   if (status === 'loading' || authLoading) {
     return (
-      <div className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-6 text-[var(--ink)]">
+      <main className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-6 text-[var(--ink)]">
         <div className="flex w-full max-w-[300px] flex-col items-center gap-4 rounded-3xl border border-[var(--moon-200)] bg-white px-7 py-7 text-center shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
           <QmovaWordmark tone="light" />
           <Loader2 className="size-6 animate-spin text-[var(--signal-600)]" />
           <p className="text-[13px] font-medium text-[var(--ink-soft)]">Checking invitation...</p>
         </div>
-      </div>
+      </main>
     );
   }
 
   if (status === 'success') {
     return (
-      <div className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-4 text-[var(--ink)]">
+      <main className="qmova-landing flex min-h-dvh items-center justify-center bg-[var(--moon-50)] p-4 text-[var(--ink)]">
         <div className="w-full max-w-md rounded-3xl border border-[var(--moon-200)] bg-white p-10 text-center shadow-[0_20px_50px_-24px_rgba(9,14,32,0.14)]">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF8DC] border border-[#FFC629]/35 text-[#14245C]">
             <Check className="h-8 w-8" />
@@ -111,13 +111,13 @@ export default function JoinPage() {
           </h1>
           <p className="text-[15px] text-[var(--ink-soft)]">Redirecting to your dashboard...</p>
         </div>
-      </div>
+      </main>
     );
   }
 
   if (!user) {
     return (
-      <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
+      <main className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
         <Head><title>Join Workspace | Qmova</title></Head>
 
         <div className="z-10 w-full max-w-[440px]">
@@ -175,12 +175,12 @@ export default function JoinPage() {
             <Link href="/contact" className="hover:text-[var(--ink)] transition-colors">Help</Link>
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
+    <main className="qmova-landing relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[var(--moon-50)] p-4 text-[var(--ink)] selection:bg-[#FFC629]/30 selection:text-[#090E20]">
       <Head><title>Join Workspace | Qmova</title></Head>
 
       <div className="z-10 w-full max-w-[440px]">
@@ -242,6 +242,6 @@ export default function JoinPage() {
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

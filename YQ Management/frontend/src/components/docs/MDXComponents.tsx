@@ -4,6 +4,9 @@ import ContactEmail, { SiteAddress } from './ContactEmail';
 import RelatedDocs from './RelatedDocs';
 
 export const MDXComponents = {
+  // These scroll sideways on a phone, so the keyboard must reach them too.
+  table: (props: React.TableHTMLAttributes<HTMLTableElement>) => <table tabIndex={0} {...props} />,
+  pre: (props: React.HTMLAttributes<HTMLPreElement>) => <pre tabIndex={0} {...props} />,
   Callout,
   RelatedDocs,
   ContactEmail,

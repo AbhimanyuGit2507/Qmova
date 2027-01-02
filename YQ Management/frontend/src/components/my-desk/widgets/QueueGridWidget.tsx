@@ -91,7 +91,7 @@ export const QueueGridWidget = () => {
     <div className={PANEL}>
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <h3 className="text-headline-sm font-bold">Live queue</h3>
+          <h2 className="text-headline-sm font-bold">Live queue</h2>
           <Badge tone="neutral">{activeVisits.length} active</Badge>
         </div>
 

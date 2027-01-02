@@ -1269,6 +1269,7 @@ export function CalendarV2({
           </div>
           <span
             tabIndex={0}
+            role="note"
             aria-label="Drag a card to reschedule. Drag across empty time to block it off, click to book. Keyboard: focus a card, Space to move, arrows to adjust, Enter to confirm."
             title="Drag a card to reschedule. Drag across empty time to block it off, click to book. Keyboard: focus a card, Space to move, arrows to adjust, Enter to confirm."
             className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-help"
@@ -1290,6 +1291,9 @@ export function CalendarV2({
       >
         <div
           ref={scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label="Schedule"
           className={cn(
             'overflow-auto custom-scrollbar',
             fillHeight ? 'min-h-0 flex-1' : 'max-h-[calc(100vh-18rem)] min-h-[420px]',

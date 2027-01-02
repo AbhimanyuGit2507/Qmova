@@ -109,13 +109,13 @@ function getDateSeparator(dateStr: string): string {
 
 function getAvatarColor(nameOrPhone: string): string {
   const colors = [
-    'bg-emerald-600',
-    'bg-teal-600',
-    'bg-cyan-600',
+    'bg-emerald-700',
+    'bg-teal-700',
+    'bg-cyan-700',
     'bg-blue-600',
     'bg-indigo-600',
     'bg-violet-600',
-    'bg-amber-600',
+    'bg-amber-700',
   ];
   let sum = 0;
   for (let i = 0; i < nameOrPhone.length; i++) {
@@ -877,7 +877,7 @@ export default function InboxPage() {
                         >
                           {lastMsg ? (
                             <>
-                              <span className="mr-1 opacity-70">
+                              <span className="mr-1">
                                 {isCustomerSender ? '' : isBotSender ? 'Bot: ' : 'You: '}
                               </span>
                               {lastMsg.body}
@@ -913,7 +913,7 @@ export default function InboxPage() {
         </div>
 
         {/* ── Column 2: Chat Conversation Window ─────────────────────────────── */}
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+        <div className={`h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas ${selectedPhone ? 'flex' : 'hidden md:flex'}`}>
           {selectedPhone ? (
             <>
               {/* Chat Top Header */}

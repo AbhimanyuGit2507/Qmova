@@ -225,7 +225,7 @@ export default function SuperAdminLayout({
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="space-y-1">
               {!collapsed && (
-                <p className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant/75">
+                <p className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
                   {group.label}
                 </p>
               )}

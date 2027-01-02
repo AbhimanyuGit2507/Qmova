@@ -1274,7 +1274,7 @@ export function ScannerInterface({
                       <ScanLine className="size-5 opacity-60" />
                     </div>
                     <div className="space-y-1">
-                      <h3 className="text-sm font-semibold text-on-surface">Nobody scanned yet</h3>
+                      <h2 className="text-sm font-semibold text-on-surface">Nobody scanned yet</h2>
                       <p className="mx-auto max-w-xs text-xs">
                         Scan a customer QR pass or look up a ticket ID or phone number to verify arrival details.
                       </p>
@@ -1297,7 +1297,7 @@ export function ScannerInterface({
                 {scannerStatus === "processing" && (
                   <div className="flex flex-1 flex-col items-center justify-center space-y-3 text-center text-primary">
                     <Loader2 className="size-8 animate-spin" />
-                    <h3 className="text-sm font-semibold">Verifying...</h3>
+                    <h2 className="text-sm font-semibold">Verifying...</h2>
                   </div>
                 )}
 
@@ -1325,9 +1325,9 @@ export function ScannerInterface({
                         )}
                       </div>
                       <div className="min-w-0 space-y-1">
-                        <h3 className="truncate text-lg font-semibold text-on-surface">
+                        <h2 className="truncate text-lg font-semibold text-on-surface">
                           {validationResult.customerName || "Unknown"}
-                        </h3>
+                        </h2>
                         <p className="flex items-center gap-2 font-mono text-xs tabular-nums text-on-surface-variant">
                           {validationResult.displayId && (
                             <span className="font-semibold text-primary">

@@ -12,7 +12,7 @@ export function DeskAnswers({ visitId }: { visitId: string }) {
   if (!data?.answers?.length) return null;
   return (
     <section aria-label="Their answers">
-      <h3 className="mb-1.5 text-body-sm font-semibold">Their answers</h3>
+      <h2 className="mb-1.5 text-body-sm font-semibold">Their answers</h2>
       <BookingAnswers answers={data.answers} />
     </section>
   );

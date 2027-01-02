@@ -46,6 +46,7 @@ export default function ServicesPage() {
         <title>Services | Qmova</title>
       </Head>
       <div className="w-full space-y-6">
+        <h1 className="sr-only">Services</h1>
         <ServicesSettings flowsByService={flowsByService} />
 
         {unattached.length > 0 && (

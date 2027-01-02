@@ -1,6 +1,8 @@
 import { compareWaiting } from '@yq/shared';
 import { getAwaitingPayment } from '../visit-sheet/helpers';
 import { useEffect, useMemo } from 'react';
+import { useBranchZone } from '@/hooks/useBranchZone';
+import { onWallDay, toBranchWall } from '@/lib/branch-time';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { overlayActions } from '@/lib/offline/action-queue';
 import { boardVisits } from '@/lib/offline/device-cache';
@@ -71,14 +73,14 @@ export function useDeskVisits(disconnectedPollMs = 12000) {
 /** Today's appointments, soonest first. */
 export function useDeskAppointments() {
   const { staffId, locationId } = useMyDesk();
+  const zone = useBranchZone(locationId);
   const query = useBoardQuery<DeskRow[]>({
-    queryKey: ['my-desk', 'appointments', locationId ?? null, staffId ?? null],
+    queryKey: ['my-desk', 'appointments', locationId ?? null, staffId ?? null, zone ?? null],
     queryFn: async () => {
       const params = deskParams(locationId, staffId);
       const list = asList(await fetchApi(`/appointments${params.length ? `?${params.join('&')}` : ''}`));
-      const today = new Date().toDateString();
       return list
-        .filter((a) => a.scheduledStart && new Date(a.scheduledStart).toDateString() === today)
+        .filter((a) => onWallDay(a.scheduledStart, toBranchWall(new Date(), zone), zone))
         .sort((a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime());
     },
     what: "today's bookings",

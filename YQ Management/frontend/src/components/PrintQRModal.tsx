@@ -241,7 +241,7 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
               <p className="text-sm text-gray-500 dark:text-zinc-400">Select queues to print B&W printable signage pages.</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-gray-200/50 dark:hover:bg-white/10 rounded-full transition-colors">
+          <button type="button" aria-label="Close" onClick={onClose} className="p-2 hover:bg-gray-200/50 dark:hover:bg-white/10 rounded-full transition-colors">
             <X className="w-5 h-5 text-gray-500 dark:text-zinc-400" />
           </button>
         </div>

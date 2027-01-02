@@ -266,7 +266,7 @@ export default function SuperAdminBusinessesDirectory() {
                 />
               </div>
               <div className="w-[140px]">
-                <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v || 'ALL')}>
+                <Select aria-label="Status" value={statusFilter} onValueChange={(v) => setStatusFilter(v || 'ALL')}>
                   <SelectItem value="ALL">All Statuses</SelectItem>
                   <SelectItem value="ACTIVE">Active</SelectItem>
                   <SelectItem value="TRIAL">Trial</SelectItem>
@@ -276,7 +276,7 @@ export default function SuperAdminBusinessesDirectory() {
                 </Select>
               </div>
               <div className="w-[180px]">
-                <Select value={industryFilter} onValueChange={(v) => setIndustryFilter(v || 'ALL')}>
+                <Select aria-label="Industry" value={industryFilter} onValueChange={(v) => setIndustryFilter(v || 'ALL')}>
                   <SelectItem value="ALL">All Industries</SelectItem>
                   {availableIndustries.map(([key, label]) => (
                     <SelectItem key={key} value={key}>{label}</SelectItem>
@@ -284,7 +284,7 @@ export default function SuperAdminBusinessesDirectory() {
                 </Select>
               </div>
               <div className="w-[150px]">
-                <Select value={countryFilter} onValueChange={(v) => setCountryFilter(v || 'ALL')}>
+                <Select aria-label="Country" value={countryFilter} onValueChange={(v) => setCountryFilter(v || 'ALL')}>
                   <SelectItem value="ALL">All Countries</SelectItem>
                   {availableCountries.map(([code, name]) => (
                     <SelectItem key={code} value={code}>{name}</SelectItem>
@@ -292,7 +292,7 @@ export default function SuperAdminBusinessesDirectory() {
                 </Select>
               </div>
               <div className="w-[140px]">
-                <Select value={sortBy} onValueChange={(v) => setSortBy((v as 'joined' | 'name' | 'visits' | 'spend') || 'joined')}>
+                <Select aria-label="Sort by" value={sortBy} onValueChange={(v) => setSortBy((v as 'joined' | 'name' | 'visits' | 'spend') || 'joined')}>
                   <SelectItem value="joined">Newest Joined</SelectItem>
                   <SelectItem value="visits">Most Visits</SelectItem>
                   <SelectItem value="spend">Highest Spend</SelectItem>
@@ -435,7 +435,7 @@ export default function SuperAdminBusinessesDirectory() {
                 />
               </div>
               <div className="w-[150px]">
-                <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v || 'ALL')}>
+                <Select aria-label="Role" value={roleFilter} onValueChange={(v) => setRoleFilter(v || 'ALL')}>
                   <SelectItem value="ALL">All Roles</SelectItem>
                   <SelectItem value="OWNER">Owner</SelectItem>
                   <SelectItem value="ADMIN">Admin</SelectItem>
@@ -444,7 +444,7 @@ export default function SuperAdminBusinessesDirectory() {
                 </Select>
               </div>
               <div className="w-[150px]">
-                <Select value={demoFilter} onValueChange={(v) => setDemoFilter((v as 'ALL' | 'true' | 'false') || 'ALL')}>
+                <Select aria-label="Kind of account" value={demoFilter} onValueChange={(v) => setDemoFilter((v as 'ALL' | 'true' | 'false') || 'ALL')}>
                   <SelectItem value="ALL">All Accounts</SelectItem>
                   <SelectItem value="true">Demo Bypass Only</SelectItem>
                   <SelectItem value="false">Standard Only</SelectItem>

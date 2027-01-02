@@ -5,11 +5,14 @@ import { cn } from '@/lib/utils';
 import { Spinner } from './spinner';
 
 /**
+ * On touch screens every button can be hit a little outside its edge (the
+ * `after` layer), so compact rows keep their look and are still easy to tap.
+ *
  * Sizes: `default` is 36px tall (clean desktop density aligned with inputs);
  * `lg` (44px) is for primary customer actions on phones and kiosks.
  */
 const buttonVariants = cva(
-  'group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer',
+  'group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer',
   {
     variants: {
       variant: {

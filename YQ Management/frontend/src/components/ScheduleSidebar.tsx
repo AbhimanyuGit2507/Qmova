@@ -256,6 +256,7 @@ export function ScheduleSidebar({
                         type="button"
                         size="xs"
                         variant="ghost"
+                        aria-label="Decline this offer"
                         loading={declineOfferMutation.isPending}
                         onClick={() => declineOfferMutation.mutate(offer.id)}
                       >

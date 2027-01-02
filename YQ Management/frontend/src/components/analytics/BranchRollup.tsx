@@ -168,7 +168,7 @@ export function BranchRollup({
           description="Add a branch, or ask an admin for access to one."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Branches">
           <table className="w-full min-w-[760px] text-left text-[0.8125rem]">
             <thead>
               <tr className="border-b border-border bg-muted/60 text-[0.6875rem] font-semibold uppercase tracking-wider text-on-surface-variant">

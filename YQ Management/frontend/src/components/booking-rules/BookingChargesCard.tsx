@@ -72,9 +72,9 @@ export function BookingChargesCard({
 
   const queryKey = ['booking-charges', visitId || null, appointmentId || null, customerId || null, statusFilter || 'all', kindFilter || 'all'];
 
-  const { data, isLoading } = useQuery<{ items: BookingChargeRecord[]; total: number }>({
+  const { data, isLoading, error, refetch } = useQuery<{ items: BookingChargeRecord[]; total: number }>({
     queryKey,
-    queryFn: () => fetchApi(`/booking-charges?${params.toString()}`).catch(() => ({ items: [], total: 0 })),
+    queryFn: async () => (await fetchApi(`/booking-charges?${params.toString()}`)) ?? { items: [], total: 0 },
   });
 
   const charges = data?.items || [];
@@ -106,6 +106,18 @@ export function BookingChargesCard({
     },
     onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Action failed'),
   });
+
+  // An empty list would say that nothing is owed.
+  if (error && !data && (error as { status?: number }).status !== 403) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-3 text-sm text-on-surface">
+        <span>Deposits and fees could not be loaded.</span>
+        <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
 
   if (compact && !isLoading && charges.length === 0) {
     return null;

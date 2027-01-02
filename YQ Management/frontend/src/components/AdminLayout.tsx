@@ -635,7 +635,7 @@ export default function AdminLayout({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="md:hidden size-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-sidebar-accent cursor-pointer"
+            className="md:hidden relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 size-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-sidebar-accent cursor-pointer"
           >
             <X className="size-4" />
           </button>
@@ -835,7 +835,7 @@ export default function AdminLayout({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden size-8 flex items-center justify-center rounded-lg border border-border text-on-surface-variant hover:bg-surface-container cursor-pointer shrink-0"
+              className="md:hidden relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 size-8 flex items-center justify-center rounded-lg border border-border text-on-surface-variant hover:bg-surface-container cursor-pointer shrink-0"
             >
               <Menu className="size-4" strokeWidth={1.75} />
             </button>
@@ -1090,7 +1090,8 @@ export default function AdminLayout({
                 onClick={() => setProfileOpen((p) => !p)}
                 aria-expanded={profileOpen}
                 title="Account & Preferences"
-                className="flex size-8 items-center justify-center rounded-full border border-border bg-surface-container text-xs font-semibold text-on-surface hover:border-outline transition-colors cursor-pointer"
+                aria-label="Your account"
+                className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 items-center justify-center rounded-full border border-border bg-surface-container text-xs font-semibold text-on-surface hover:border-outline transition-colors cursor-pointer"
               >
                 {initials}
               </button>

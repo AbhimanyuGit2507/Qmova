@@ -11,6 +11,8 @@ import { fetchApi } from '../../lib/api';
 import { downloadFile } from '../../lib/download';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { useLocation } from '../../components/LocationContext';
+import { fromBranchWall } from '@/lib/branch-time';
+import { useListZone } from '@/hooks/useBranchZone';
 import type { AnalyticsResponse } from '@yq/shared';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -57,7 +59,7 @@ function PeakHourHeatmap({ data }: { data: { matrix: number[][]; maxValue: numbe
   const hours = Array.from({ length: 24 }, (_, i) => i);
 
   return (
-    <div className="overflow-x-auto pb-2">
+    <div className="overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Chart">
       <div className="min-w-[780px]">
         <div className="mb-1.5 flex items-center">
           <div className="w-10 shrink-0 text-[11px] font-medium text-on-surface-variant">Day</div>
@@ -165,13 +167,13 @@ export default function Analytics() {
       : 'custom';
   const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
 
+  const tz = useListZone(activeLocationId);
   const effectiveEndDate = endDate || startDate;
   const customRangeParam =
     timeRange === 'Custom' && startDate && effectiveEndDate
-      ? `&startDate=${startDate.toISOString()}&endDate=${effectiveEndDate.toISOString()}`
+      ? `&startDate=${fromBranchWall(startDate, tz).toISOString()}&endDate=${fromBranchWall(effectiveEndDate, tz).toISOString()}`
       : '';
 
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const {
     data: analytics = null,
     isLoading: isAnalyticsLoading,
@@ -471,7 +473,7 @@ export default function Analytics() {
               />
               <SectionCardBody className="flex-1">
                 {staffPerformance && staffPerformance.length > 0 ? (
-                  <div className="max-h-[300px] space-y-2.5 overflow-y-auto pr-1">
+                  <div className="max-h-[300px] space-y-2.5 overflow-y-auto pr-1" tabIndex={0} role="region" aria-label="Services">
                     {staffPerformance.map((op: AnyFixMe, i: number) => (
                       <div
                         key={op.email || op.id || i}
@@ -649,9 +651,9 @@ export default function Analytics() {
                         }
                       />
                       <SectionCardBody>
-                        <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
                           Per line
-                        </h4>
+                        </h3>
                         {svc.queues.length === 0 ? (
                           <p className="text-sm text-on-surface-variant">No visits here yet.</p>
                         ) : (

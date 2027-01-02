@@ -20,7 +20,7 @@ export function DeskBill({ visit }: { visit: AnyFixMe }) {
   return (
     <section aria-label="Bill" className="rounded-lg border border-border p-3">
       <div className="mb-2 flex items-baseline justify-between">
-        <h3 className="text-body-sm font-semibold">Bill</h3>
+        <h2 className="text-body-sm font-semibold">Bill</h2>
         <span className="font-bold tabular-nums">{formatMinorCurrency(bill.total, bill.currency)}</span>
       </div>
       <BillEditor visitId={visit.id} bill={bill} canEdit />
