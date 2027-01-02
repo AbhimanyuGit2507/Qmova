@@ -1,4 +1,4 @@
-import { countryForZone } from './country-codes';
+import { countryForZone } from './zone-country';
 
 const PRESETS = {
   IN: { taxRegime: 'GST', defaultTaxRatePercent: '18', taxInclusive: false },

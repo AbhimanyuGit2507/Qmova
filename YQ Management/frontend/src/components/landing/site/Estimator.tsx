@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { detectCountryByTimezone } from "@/lib/country-codes";
+import { detectCountryByTimezone } from "@/lib/zone-country";
 import { mapCountryToCurrency } from "@/config/qmova-pricing";
 import { ESTIMATORS, formatCount, formatMoney, type Inputs } from "@/lib/estimators";
 import type { EstimatorSpec } from "@/content/industries/types";

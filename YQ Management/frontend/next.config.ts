@@ -58,6 +58,7 @@ const withPWA = withPWAInit({
 const nextConfig: NextConfig = {
   /* config options */
   reactStrictMode: true,
+  poweredByHeader: false,
   devIndicators: false,
   output: 'standalone',
   transpilePackages: ['@yq/shared'],
@@ -82,6 +83,22 @@ const nextConfig: NextConfig = {
     // Next leaves this off once a `webpack` function is set.
     webpackBuildWorker: true,
     optimizePackageImports: ['lucide-react', 'framer-motion'],
+  },
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          // Scanning, voice notes and finding the nearest branch; for our own pages only.
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self)' },
+        ],
+      },
+      {
+        source: '/media/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
+      },
+    ];
   },
   // Wave 3 moved these screens. Temporary (307) so the old URLs can be
   // reused later; the query string is passed through by Next.js.
@@ -146,8 +163,8 @@ export default withSentryConfig(
   withPWA(nextConfig),
   {
     silent: true,
-    org: "your-sentry-org",
-    project: "your-sentry-project",
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
     widenClientFileUpload: true,
     webpack: {
       treeshake: {

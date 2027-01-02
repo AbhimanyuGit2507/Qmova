@@ -78,7 +78,7 @@ export default function BlogListing({ blogs }: { blogs: Blog[] }) {
   );
 }
 
-export async function getServerSideProps() {
+export async function getStaticProps() {
   const own: Blog[] = BLOG_POSTS.map(({ slug, title, excerpt, coverImage, publishedAt }) => ({ slug, title, excerpt, coverImage, publishedAt }));
   let published: Blog[] = [];
   try {
@@ -89,5 +89,5 @@ export async function getServerSideProps() {
     // The guides that ship with the site are still listed.
   }
   const taken = new Set(own.map((b) => b.slug));
-  return { props: { blogs: [...published.filter((b) => !taken.has(b.slug)), ...own] } };
+  return { props: { blogs: [...published.filter((b) => !taken.has(b.slug)), ...own] }, revalidate: 300 };
 }
