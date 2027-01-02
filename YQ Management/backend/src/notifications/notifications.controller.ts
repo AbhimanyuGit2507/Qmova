@@ -144,7 +144,9 @@ export class NotificationsController {
 
     if (envelope.Type === 'SubscriptionConfirmation') {
       if (isTrustedSnsUrl(envelope.SubscribeURL)) {
-        await fetch(envelope.SubscribeURL).catch(() => undefined);
+        await fetch(envelope.SubscribeURL, {
+          signal: AbortSignal.timeout(20_000),
+        }).catch(() => undefined);
       }
       return { received: true, confirmed: true };
     }

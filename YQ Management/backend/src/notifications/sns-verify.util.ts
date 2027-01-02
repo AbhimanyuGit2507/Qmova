@@ -60,7 +60,7 @@ function stringToSign(msg: SnsEnvelope): string {
 async function getCert(url: string): Promise<string> {
   const cached = certCache.get(url);
   if (cached) return cached;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`SNS cert fetch failed: ${res.status}`);
   const pem = await res.text();
   if (!pem.includes('BEGIN CERTIFICATE')) throw new Error('Invalid SNS cert');

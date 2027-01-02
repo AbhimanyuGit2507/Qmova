@@ -23,6 +23,7 @@ export const PAYMENTS_HTTP_CLIENT = 'PAYMENTS_HTTP_CLIENT';
 export class FetchHttpClient implements HttpClient {
   async request(req: HttpRequest): Promise<HttpResponse> {
     const res = await fetch(req.url, {
+      signal: AbortSignal.timeout(20_000),
       method: req.method,
       headers: {
         'Content-Type': 'application/json',
