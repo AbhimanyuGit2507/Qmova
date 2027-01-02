@@ -19,6 +19,8 @@ import {
   isClinicalJob,
   type ClinicalCaller,
 } from '../auth/clinical-access.util';
+import type { CreateStaffDto } from './dto/create-staff.dto';
+import type { UpdateStaffDto } from './dto/update-staff.dto';
 import { RealtimeBus } from '../events/realtime.bus';
 import { SubscriptionService } from '../subscription/subscription.service';
 import {
@@ -35,33 +37,19 @@ type Viewer = ClinicalCaller & BranchScopedUser;
 const mayOpenDesk = (viewer: Viewer, desk: { locationId?: string | null }) =>
   coversBranches(viewer, desk.locationId ? [desk.locationId] : []);
 
-interface ExceptionDate {
-  date: string; // "2026-12-25"
-  reason?: string; // "Christmas"
-  allDay?: boolean;
-  startTime?: string;
-  endTime?: string;
-}
-
-interface CreateProviderDto {
-  name: string;
-  title?: string;
-  skills?: string[];
-  email?: string;
-  phone?: string;
-  bio?: string;
-  avatarUrl?: string;
-  color?: string;
-  locationId?: string;
-  userId?: string;
-  capacity?: number;
-  status?: string;
-  deskToken?: string;
-  /** Opening blocks per day, like a branch. Null follows the branch. */
-  weeklySchedule?: Partial<Week> | null;
-  exceptionDates?: ExceptionDate[];
-  serviceIds?: string[];
-}
+/** Only these columns can be set from a request. */
+const profileOf = (given: Partial<CreateStaffDto>) => ({
+  name: given.name,
+  title: given.title,
+  skills: given.skills,
+  email: given.email,
+  phone: given.phone,
+  bio: given.bio,
+  avatarUrl: given.avatarUrl,
+  color: given.color,
+  capacity: given.capacity,
+  status: given.status,
+});
 
 @Injectable()
 export class StaffService {
@@ -116,7 +104,7 @@ export class StaffService {
     }
   }
 
-  async create(tenantId: string, dto: CreateProviderDto, viewer: Viewer) {
+  async create(tenantId: string, dto: CreateStaffDto, viewer: Viewer) {
     this.assertMayGiveJob(viewer, dto);
     if (
       (await this.clinicalUserIds(tenantId, [dto.userId])).size &&
@@ -135,18 +123,24 @@ export class StaffService {
       currentStaffCount,
     );
 
-    const { serviceIds, weeklySchedule, exceptionDates, ...given } = dto;
-    given.locationId = branchToSave(viewer, given.locationId);
+    const { serviceIds, weeklySchedule, exceptionDates, userId } = dto;
+    const locationId = branchToSave(viewer, dto.locationId);
     checkHours(weeklySchedule);
-    await assertTenantOwns(this.prisma, tenantId, given);
+    await assertTenantOwns(this.prisma, tenantId, { locationId });
     await this.assertServiceIdsOwned(tenantId, serviceIds);
-    const { deskToken: _ignored, ...rest } = given;
-    void _ignored;
+    if (
+      userId &&
+      !(await this.prisma.user.count({ where: { id: userId, tenantId } }))
+    )
+      throw new NotFoundException('This person is not in your team.');
     const deskToken = randomBytes(24).toString('hex');
 
     const provider = await this.prisma.staff.create({
       data: {
-        ...rest,
+        ...profileOf(dto),
+        name: dto.name,
+        locationId,
+        userId,
         tenantId,
         deskToken,
         weeklySchedule: weeklySchedule ?? undefined,
@@ -292,7 +286,7 @@ export class StaffService {
   async update(
     id: string,
     tenantId: string,
-    dto: Partial<CreateProviderDto>,
+    dto: UpdateStaffDto,
     viewer: Viewer,
   ) {
     const current = await this.findOne(id, tenantId); // verify exists
@@ -305,35 +299,19 @@ export class StaffService {
         : []),
     );
 
-    const { serviceIds, weeklySchedule, exceptionDates, ...rawRest } = dto;
-    // Strip protected fields to prevent cross-tenant reassignment or token overwrite
-    const {
-      tenantId: _t,
-      id: _id,
-      userId: _u,
-      deskToken: _d,
-      user: _user,
-      tenant: _tenant,
-      ...rest
-    } = rawRest as Record<string, any>;
-    void _t;
-    void _id;
-    void _u;
-    void _d;
-    void _user;
-    void _tenant;
-
-    if (rest.locationId !== undefined && rest.locationId !== current.locationId)
-      rest.locationId = branchToSave(viewer, rest.locationId);
+    const { serviceIds, weeklySchedule, exceptionDates } = dto;
+    const locationId =
+      dto.locationId !== undefined && dto.locationId !== current.locationId
+        ? branchToSave(viewer, dto.locationId)
+        : undefined;
     checkHours(weeklySchedule);
-    await assertTenantOwns(this.prisma, tenantId, {
-      locationId: rest.locationId,
-    });
+    await assertTenantOwns(this.prisma, tenantId, { locationId });
     await this.assertServiceIdsOwned(tenantId, serviceIds);
     const saved = await this.prisma.staff.update({
       where: { id },
       data: {
-        ...rest,
+        ...profileOf(dto),
+        locationId,
         ...(weeklySchedule !== undefined
           ? { weeklySchedule: weeklySchedule ?? Prisma.DbNull }
           : {}),
@@ -402,7 +380,7 @@ export class StaffService {
     id: string,
     tenantId: string,
     weeklySchedule: Partial<Week> | null,
-    exceptionDates?: ExceptionDate[],
+    exceptionDates?: CreateStaffDto['exceptionDates'],
   ) {
     checkHours(weeklySchedule);
     await this.findOne(id, tenantId);

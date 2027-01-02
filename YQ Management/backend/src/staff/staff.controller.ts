@@ -10,7 +10,13 @@ import {
   Req,
   Query,
 } from '@nestjs/common';
+import {
+  CreateStaffDto,
+  StaffServicesDto,
+  StaffStatusDto,
+} from './dto/create-staff.dto';
 import { StaffHoursDto } from './dto/staff-hours.dto';
+import { UpdateStaffDto } from './dto/update-staff.dto';
 import { StaffService } from './staff.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
@@ -54,7 +60,7 @@ export class StaffController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  create(@Req() req: AuthenticatedRequest, @Body() body: any) {
+  create(@Req() req: AuthenticatedRequest, @Body() body: CreateStaffDto) {
     return this.staffService.create(req.user.tenantId, body, req.user);
   }
 
@@ -80,7 +86,7 @@ export class StaffController {
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF, Role.SUPER_ADMIN)
   updateMyStatus(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { availabilityStatus: string; stationLabel?: string | null },
+    @Body() body: StaffStatusDto,
   ) {
     return this.staffService.updateOwnStatus(
       req.user.tenantId,
@@ -101,7 +107,7 @@ export class StaffController {
   update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: UpdateStaffDto,
   ) {
     return this.staffService.update(id, req.user.tenantId, body, req.user);
   }
@@ -130,7 +136,7 @@ export class StaffController {
   updateServices(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { serviceIds: string[] },
+    @Body() body: StaffServicesDto,
   ) {
     return this.staffService.updateServices(
       id,

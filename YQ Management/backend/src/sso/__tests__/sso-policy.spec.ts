@@ -159,6 +159,16 @@ describe('JIT mapping', () => {
     });
   });
 
+  it('never opens an account of the platform itself', () => {
+    expect(
+      decideJit(conn, 'a@acme.com', {
+        id: 'u1',
+        tenantId: 't1',
+        role: 'SUPER_ADMIN',
+      }),
+    ).toMatchObject({ action: 'deny' });
+  });
+
   it('denies accounts that belong to another tenant', () => {
     expect(
       decideJit(conn, 'a@acme.com', {

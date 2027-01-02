@@ -2,10 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { fetchApi } from '../lib/api';
 
 export interface UseTicketTrackerOptions {
-  ticketId: string;
-  tenantId: string;
-  customerPhone?: string;
-  initialStageName?: string;
+  /** The secret of the ticket link: it proves this phone may follow the ticket. */
+  accessToken: string;
   isCompleted?: boolean;
   pushEnabled?: boolean;
 }
@@ -42,9 +40,7 @@ async function getReadyServiceWorker(timeoutMs = 2500): Promise<ServiceWorkerReg
 }
 
 export function useTicketTracker({
-  ticketId,
-  tenantId,
-  customerPhone,
+  accessToken,
   isCompleted,
   pushEnabled = true,
 }: UseTicketTrackerOptions) {
@@ -99,19 +95,17 @@ export function useTicketTracker({
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    if (hasPush && Notification.permission === 'granted' && ticketId && tenantId && !isCompleted) {
+    if (hasPush && Notification.permission === 'granted' && accessToken && !isCompleted) {
       getReadyServiceWorker().then(async (reg) => {
         if (!reg || cancelled) return;
         const sub = await reg.pushManager.getSubscription();
         if (!sub || cancelled) return;
         try {
-          // Bind the existing device push subscription to THIS specific ticketId
+          // Bind the existing device push subscription to THIS ticket
           await fetchApi('/notifications/push-subscription', {
             method: 'POST',
             body: JSON.stringify({
-              tenantId,
-              ticketId,
-              customerPhone,
+              accessToken,
               subscription: sub.toJSON(),
             }),
           });
@@ -126,17 +120,17 @@ export function useTicketTracker({
       cancelled = true;
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
     };
-  }, [ticketId, tenantId, customerPhone, isCompleted, pushEnabled]);
+  }, [accessToken, isCompleted, pushEnabled]);
 
   // 2. Active Presence Heartbeat ONLY while tab is visible (so pocketed/hidden phones still receive WhatsApp alerts)
   useEffect(() => {
-    if (!ticketId || isCompleted || typeof document === 'undefined') return;
+    if (!accessToken || isCompleted || typeof document === 'undefined') return;
 
     const sendHeartbeat = () => {
       if (document.visibilityState !== 'visible') return;
       fetchApi('/notifications/presence', {
         method: 'POST',
-        body: JSON.stringify({ ticketId }),
+        body: JSON.stringify({ accessToken }),
       }).catch(() => {});
     };
 
@@ -150,7 +144,7 @@ export function useTicketTracker({
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [ticketId, isCompleted]);
+  }, [accessToken, isCompleted]);
 
   // 3. Screen Wake Lock API (keeps mobile screen awake in queue)
   useEffect(() => {
@@ -285,9 +279,7 @@ export function useTicketTracker({
       await fetchApi('/notifications/push-subscription', {
         method: 'POST',
         body: JSON.stringify({
-          tenantId,
-          ticketId,
-          customerPhone,
+          accessToken,
           subscription: sub.toJSON(),
         }),
       });

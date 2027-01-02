@@ -1,4 +1,9 @@
-import { getPhoneVariants, isSamePhoneNumber } from '../phone.util';
+import {
+  contactKey,
+  getPhoneVariants,
+  isSamePhoneNumber,
+  provesPhone,
+} from '../phone.util';
 
 describe('getPhoneVariants', () => {
   it('should return empty variants if phone is empty', () => {
@@ -47,4 +52,34 @@ describe('isSamePhoneNumber', () => {
     expect(isSamePhoneNumber('820000001', '820000001')).toBe(false);
     expect(isSamePhoneNumber('', '+27820000001')).toBe(false);
   });
+});
+
+describe('provesPhone', () => {
+  it.each([
+    ['+27821234567', '0821234567'],
+    ['+27821234567', '27 82 123 4567'],
+    ['+919876543210', '9876543210'],
+    ['+919876543210', '09876543210'],
+    ['0821234567', '+27821234567'],
+  ])('%s opens what is saved as %s', (proved, saved) => {
+    expect(provesPhone(proved, saved)).toBe(true);
+  });
+
+  it.each([
+    ['+19876543210', '+919876543210'],
+    ['+919876543210', '19876543210'],
+    ['+27821234567', '+27821234568'],
+    ['+27821234567', '4567'],
+    ['+27821234567', null],
+    ['', ''],
+  ])('%s does not open what is saved as %s', (proved, saved) => {
+    expect(provesPhone(proved, saved)).toBe(false);
+  });
+});
+
+it('contactKey is one for every way to write a contact', () => {
+  const keys = ['+27 82 123 4567', '0821234567', '27821234567', '082-123-4567'];
+  expect(new Set(keys.map(contactKey)).size).toBe(1);
+  expect(contactKey(' Rita@X.co ')).toBe('rita@x.co');
+  expect(contactKey('12345')).toBe('12345');
 });

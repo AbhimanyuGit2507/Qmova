@@ -9,6 +9,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Throttle } from '@nestjs/throttler';
+import { contactKey } from '../common/phone.util';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
@@ -26,6 +28,7 @@ export class TokenController {
     private readonly emailService: MultiTenantEmailService,
   ) {}
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('request-otp')
   async requestOtp(
     @Body()
@@ -114,7 +117,7 @@ export class TokenController {
     // Generate 6-digit OTP and scope key to tenant
     const otpCode = randomInt(100000, 1000000).toString();
     const targetIdentifier = useEmail ? cleanEmail! : cleanPhone!;
-    const rlKey = `otp:rl:${tenant.id}:${targetIdentifier}`;
+    const rlKey = `otp:rl:${tenant.id}:${contactKey(targetIdentifier)}`;
     try {
       const reqCount = await this.redisService.client.incr(rlKey);
       if (reqCount === 1) await this.redisService.client.expire(rlKey, 600);

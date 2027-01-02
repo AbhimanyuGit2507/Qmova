@@ -9,6 +9,13 @@ import {
   Delete,
   Param,
 } from '@nestjs/common';
+import {
+  ChangeRoleDto,
+  CreateTeamMemberDto,
+  SendInviteDto,
+  UpdateAccessDto,
+  UpdateMeDto,
+} from './dto/user.dto';
 import { UsersService } from './users.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -33,7 +40,10 @@ export class UsersController {
 
   @Post()
   @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
-  createUser(@Req() req: AuthenticatedRequest, @Body() body: any) {
+  createUser(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CreateTeamMemberDto,
+  ) {
     return this.usersService.createUser(req.user.tenantId, body, req.user.role);
   }
 
@@ -42,7 +52,7 @@ export class UsersController {
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 requests per minute
   sendInviteEmail(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { email: string; code: string; role: string },
+    @Body() body: SendInviteDto,
   ) {
     return this.usersService.sendInviteEmail(req.user.tenantId, body);
   }
@@ -58,17 +68,7 @@ export class UsersController {
   async updatePermissions(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      role: Role;
-      allowedLocationIds?: string[];
-      allowedServiceIds?: string[];
-      allowedPages?: string[];
-      name?: string;
-      phone?: string;
-      description?: string;
-      title?: string;
-    },
+    @Body() body: UpdateAccessDto,
   ) {
     return this.usersService.updatePermissions(
       req.user.tenantId,
@@ -85,7 +85,7 @@ export class UsersController {
   async updateRole(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { role: Role },
+    @Body() body: ChangeRoleDto,
   ) {
     return this.usersService.updateRole(
       req.user.tenantId,
@@ -102,16 +102,7 @@ export class UsersController {
   }
 
   @Put('me')
-  async updateMe(
-    @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      name?: string;
-      phone?: string;
-      description?: string;
-      password?: string;
-    },
-  ) {
+  async updateMe(@Req() req: AuthenticatedRequest, @Body() body: UpdateMeDto) {
     return this.usersService.updateMe(req.user.userId, body);
   }
 

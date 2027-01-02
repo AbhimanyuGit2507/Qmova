@@ -61,6 +61,15 @@ describe('a customer cancels a visit they paid for', () => {
     });
   });
 
+  it('answers with the visit alone, nothing of the business', async () => {
+    const res = await publicService(database([])).cancelPublicVisit('tok');
+    expect(Object.keys(res.visit).sort()).toEqual([
+      'cancelReason',
+      'currentState',
+      'id',
+    ]);
+  });
+
   it.each([
     ['nothing was paid', []],
     ['it was free', [{ ...paid, amount: 0 }]],

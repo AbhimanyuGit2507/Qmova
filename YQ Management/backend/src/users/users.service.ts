@@ -354,6 +354,10 @@ export class UsersService {
     ) {
       throw new BadRequestException('Only an owner can assign the OWNER role.');
     }
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      locationIds: data.allowedLocationIds,
+      serviceIds: data.allowedServiceIds,
+    });
     // If isKioskOnly, create a Staff record with dedicated deskToken directly
     if (data.isKioskOnly) {
       const currentStaffCount = await this.prisma.staff.count({
@@ -1143,10 +1147,12 @@ export class UsersService {
       this.prisma.tenant.update({
         where: { id: tenant.id },
         data: { ownerId: targetUser.id },
+        select: { id: true, name: true, ownerId: true },
       }),
       this.prisma.user.update({
         where: { id: targetUser.id },
         data: { role: 'OWNER' },
+        select: { id: true, name: true, email: true, role: true },
       }),
     ]);
 

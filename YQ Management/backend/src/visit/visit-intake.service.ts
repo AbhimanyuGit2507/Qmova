@@ -33,6 +33,7 @@ import { claimPlaces, whyLinesClosed } from '../queue/line-open';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
+import { contactKey } from '../common/phone.util';
 import { assertNotBlocked, findOrCreatePerson } from '../customer/same-person';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
@@ -530,7 +531,7 @@ export class VisitIntakeService {
             Boolean(storedEmailOtp));
 
         if (requireOtp) {
-          const failsKey = `otp:booking:fails:${tenantId}:${emailNorm || data.phone}`;
+          const failsKey = `otp:booking:fails:${tenantId}:${contactKey(emailNorm || data.phone || '')}`;
           const failsCount = Number(
             (await this.redisService.client.get(failsKey)) || 0,
           );
@@ -600,10 +601,18 @@ export class VisitIntakeService {
           include: { queues: true, location: true },
         });
 
-        if (!service)
+        // One booking is with one business, at one branch.
+        if (
+          !service ||
+          service.tenantId !== tenantId ||
+          (service.locationId && service.locationId !== locationId)
+        )
           throw new BadRequestException(
             `Service ${booking.serviceId} not found`,
           );
+        await assertTenantOwns(this.prisma, tenantId, {
+          staffId: booking.providerId,
+        });
 
         const now = !(booking.scheduledFor && service.allowAppointments);
         const queueId = await this.lineFor(service, booking.queueId, now);

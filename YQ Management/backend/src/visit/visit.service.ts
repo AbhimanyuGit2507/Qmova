@@ -179,12 +179,6 @@ export class VisitService {
     return this.queryService.validateToken(...args);
   }
 
-  findVisitsByPhone(
-    ...args: Parameters<VisitPublicService['findVisitsByPhone']>
-  ) {
-    return this.publicService.findVisitsByPhone(...args);
-  }
-
   findVisitsByContact(
     ...args: Parameters<VisitPublicService['findVisitsByContact']>
   ) {

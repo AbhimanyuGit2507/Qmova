@@ -280,7 +280,8 @@ export default function CustomerLiveStatus() {
   const isTerminalState = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentVisitState);
 
   const fetchVisitSnapshot = useCallback(async () => {
-    await refetchRef.current();
+    // Without this a failed refresh would look like a fresh one.
+    await refetchRef.current({ throwOnError: true });
   }, []);
 
   const { connectionState, secondsAgo, isRefreshing, manualRefresh } = useResilientVisitSync({
@@ -1205,11 +1206,9 @@ export default function CustomerLiveStatus() {
 
           {!isDone && !data.token?.payAtDesk && !(isServing && stageProgress(visitSteps).total <= 1) && (
             <CustomerLiveAlertsBar
-              ticketId={visitId}
-              tenantId={tenant?.id}
+              accessToken={typeof accessToken === 'string' ? accessToken : undefined}
               customerPhone={customer?.phone}
               hasEmail={Boolean(customer?.email)}
-              stageName={activeStep?.name}
               isServing={isServing || isCalled}
               isCompleted={isDone}
               whatsappConnected={(tenant as AnyFixMe)?.whatsappConnected}

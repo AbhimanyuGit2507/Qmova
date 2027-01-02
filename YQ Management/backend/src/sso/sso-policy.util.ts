@@ -141,6 +141,10 @@ export function decideJit(
     if (existing.tenantId !== conn.tenantId) {
       return { action: 'deny', reason: 'ACCOUNT_IN_OTHER_TENANT' };
     }
+    // The platform's own accounts are never opened by a company's sign-in.
+    if (existing.role === 'SUPER_ADMIN') {
+      return { action: 'deny', reason: 'NOT_PROVISIONED' };
+    }
     return { action: 'login', userId: existing.id };
   }
   if (!conn.jitProvisioning)

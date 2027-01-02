@@ -877,8 +877,7 @@ export default function StatusPage() {
               const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
               return (
                 <CustomerLiveAlertsBar
-                  ticketId={firstActive.id}
-                  tenantId={tenant.id}
+                  accessToken={firstActive.accessToken}
                   customerPhone={firstActive.customer?.phone}
                   hasEmail={Boolean(firstActive.customer?.email)}
                   isServing={isTicketCalled(firstActive, nowMs) || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}

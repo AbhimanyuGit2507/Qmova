@@ -661,8 +661,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
 
               {selectedVisit.id && tenant?.id && (
                 <CustomerLiveAlertsBar
-                  ticketId={selectedVisit.id}
-                  tenantId={tenant.id}
+                  accessToken={selectedVisit.accessToken}
                   customerPhone={phone || undefined}
                   hasEmail={Boolean(email.trim())}
                   isServing={

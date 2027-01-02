@@ -21,6 +21,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
 import { restrictedLocationIds } from './customer.service';
+import { CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -33,10 +34,7 @@ export class CustomerController {
 
   @RequirePagePermission('people', 'service-desk', 'check-in', 'appointments')
   @Post()
-  create(
-    @Req() req: AuthenticatedRequest,
-    @Body() body: { name: string; phone?: string; email?: string },
-  ) {
+  create(@Req() req: AuthenticatedRequest, @Body() body: CreateCustomerDto) {
     return this.customerService.create(
       req.user.tenantId,
       body,
@@ -246,15 +244,7 @@ export class CustomerController {
   async update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      isVip?: boolean;
-      isBlocked?: boolean;
-      notes?: string;
-      name?: string;
-      phone?: string;
-      email?: string;
-    },
+    @Body() body: UpdateCustomerDto,
   ) {
     await this.customerService.assertCustomerInScope(
       req.user,
