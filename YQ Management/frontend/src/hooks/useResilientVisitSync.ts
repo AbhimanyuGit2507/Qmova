@@ -135,17 +135,14 @@ export function useResilientVisitSync({
       if (socketJoin.tenantId) socket.emit('joinTenantRoom', socketJoin.tenantId);
     };
 
+    // Fires on every connection, also after a break: what was called meanwhile is fetched then.
+    let connectedBefore = false;
     socket.on('connect', () => {
       isOfflineRef.current = false;
-      setConnectionState('live');
       joinRooms();
-    });
-
-    socket.on('reconnect', () => {
-      isOfflineRef.current = false;
-      setConnectionState('live');
-      joinRooms();
-      runSnapshot();
+      if (connectedBefore) void runSnapshot();
+      else setConnectionState('live');
+      connectedBefore = true;
     });
 
     socket.on('disconnect', () => {

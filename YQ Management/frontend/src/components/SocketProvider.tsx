@@ -27,10 +27,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!user) return;
 
     let socketInstance: Socket | null = null;
+    let left = false;
+    let connectedBefore = false;
+    let catchUp: ReturnType<typeof setTimeout> | undefined;
 
     const initSocket = async () => {
       const { io } = await import('socket.io-client');
-      
+      // Signed out while the code was loading: no connection may stay open.
+      if (left) return;
+
       const baseUrl = typeof window !== 'undefined'
         ? (process.env.NEXT_PUBLIC_API_URL || getBackendUrl())
         : getBackendUrl();
@@ -63,6 +68,13 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (user.tenantId) {
           socketInstance?.emit('joinTenantRoom', user.tenantId);
         }
+        // Calls and arrivals during the break were never announced here. Screens
+        // ask again at slightly different moments, so a restart is not followed by a rush.
+        if (connectedBefore) {
+          clearTimeout(catchUp);
+          catchUp = setTimeout(() => void queryClient.invalidateQueries(), Math.random() * 3000);
+        }
+        connectedBefore = true;
       });
 
       // The server closes the connection right after; on the way back in, the
@@ -87,6 +99,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     initSocket();
 
     return () => {
+      left = true;
+      clearTimeout(catchUp);
       if (socketInstance) {
         socketInstance.disconnect();
       }

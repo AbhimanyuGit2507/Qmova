@@ -167,12 +167,19 @@ export default function InboxPage() {
       return () => clearTimeout(timer);
     }
   }, [router.query.phone]);
-  const [input, setInput] = useState('');
+  // What is typed or attached belongs to one chat: opening another never carries it along.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const input = drafts[selectedPhone ?? ''] ?? '';
+  const setDraft = (phone: string, next: string | ((was: string) => string)) =>
+    setDrafts((all) => ({ ...all, [phone]: typeof next === 'function' ? next(all[phone] ?? '') : next }));
+  const setInput = (next: string | ((was: string) => string)) => setDraft(selectedPhone ?? '', next);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [media, setMedia] = useState<string | null>(null);
-  const [mediaType, setMediaType] = useState<string | null>(null);
-  const [mediaName, setMediaName] = useState<string | null>(null);
-  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [attachment, setAttachment] = useState<{ phone: string; data: string; type: string; name: string } | null>(null);
+  const attached = attachment && attachment.phone === selectedPhone ? attachment : null;
+  const media = attached?.data ?? null;
+  const mediaType = attached?.type ?? null;
+  const mediaName = attached?.name ?? null;
+  const mediaPreview = attached?.type.startsWith('image/') ? attached.data : null;
   const [previewImageModal, setPreviewImageModal] = useState<string | null>(null);
 
   // ── Filter & Search Toolbar State (WhatsApp Web Style) ───────────────────────
@@ -462,20 +469,22 @@ export default function InboxPage() {
 
   // ── Send Message Mutation ──────────────────────────────────────────────────
   const sendMutation = useMutation({
-    mutationFn: (payload: {
+    mutationFn: ({ phone, ...payload }: {
+      phone: string;
       text?: string;
       media?: string;
       mediaType?: string;
       fileName?: string;
     }) =>
-      fetchApi(`/messages/inbox/${selectedPhone}`, {
+      fetchApi(`/messages/inbox/${phone}`, {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      setInput('');
-      removeMedia();
-      queryClient.invalidateQueries({ queryKey: ['inbox-messages', selectedPhone] });
+    onSuccess: (_sent, { phone }) => {
+      setDraft(phone, '');
+      setAttachment((now) => (now?.phone === phone ? null : now));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      queryClient.invalidateQueries({ queryKey: ['inbox-messages', phone] });
       queryClient.invalidateQueries({ queryKey: ['inbox-conversations'] });
     },
     onError: (err: AnyFixMe) => toast.error(err.message || 'Failed to send message'),
@@ -486,6 +495,7 @@ export default function InboxPage() {
     if (!input.trim() && !media) return;
     if (sendMutation.isPending || !selectedPhone) return;
     sendMutation.mutate({
+      phone: selectedPhone,
       text: input.trim() || undefined,
       media: media || undefined,
       mediaType: mediaType || undefined,
@@ -502,7 +512,8 @@ export default function InboxPage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    const phone = selectedPhone;
+    if (!file || !phone) return;
 
     if (file.size > 5 * 1024 * 1024) {
       toast.error('File exceeds 5MB limit');
@@ -511,24 +522,13 @@ export default function InboxPage() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      const base64 = reader.result as string;
-      setMedia(base64);
-      setMediaType(file.type);
-      setMediaName(file.name);
-      if (file.type.startsWith('image/')) {
-        setMediaPreview(base64);
-      } else {
-        setMediaPreview(null);
-      }
+      setAttachment({ phone, data: reader.result as string, type: file.type, name: file.name });
     };
     reader.readAsDataURL(file);
   };
 
   const removeMedia = () => {
-    setMedia(null);
-    setMediaType(null);
-    setMediaName(null);
-    setMediaPreview(null);
+    setAttachment(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -1389,7 +1389,7 @@ export default function InboxPage() {
               setSelectedPhone(phone);
 
               if (initialMsg) {
-                sendMutation.mutate({ text: initialMsg });
+                sendMutation.mutate({ phone, text: initialMsg });
               }
             }}
             className="space-y-4"

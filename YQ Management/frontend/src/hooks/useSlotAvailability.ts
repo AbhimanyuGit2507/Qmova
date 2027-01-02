@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 
 export interface SlotAvailabilityInput {
@@ -56,15 +56,29 @@ export function useSlotAvailability({
     if (!service?.allowProviderSelection || !serviceId || !tenantId) return;
     const dateParam =
       joinMode === 'appointment' && selectedDate ? `&date=${encodeURIComponent(selectedDate)}` : '';
+    let current = true;
     fetch(`${baseUrl}/staff/available?tenantId=${tenantId}&serviceId=${serviceId}${dateParam}`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setProviders((prev) => ({ ...prev, [serviceId]: data })))
+      .then((res) => {
+        // A failed load keeps the people already listed; it does not mean nobody is there.
+        if (!res.ok) throw new Error('Could not load the team');
+        return res.json();
+      })
+      .then((data) => current && setProviders((prev) => ({ ...prev, [serviceId]: Array.isArray(data) ? data : [] })))
       .catch(console.error);
+    return () => {
+      current = false;
+    };
   }, [service?.allowProviderSelection, serviceId, tenantId, joinMode, selectedDate, baseUrl]);
+
+  // The latest question per service. An answer to an older one is for another day or person.
+  const asked = useRef<Record<string, number>>({});
 
   const fetchSlotsForSelection = useCallback(
     async (sid: string, dateStr: string, pid?: string): Promise<AnyFixMe[]> => {
       if (!sid || !dateStr) return [];
+      const turn = (asked.current[sid] ?? 0) + 1;
+      asked.current[sid] = turn;
+      const current = () => asked.current[sid] === turn;
       setLoadingSlots((p) => ({ ...p, [sid]: true }));
       setSlotsError((p) => ({ ...p, [sid]: false }));
       try {
@@ -74,14 +88,15 @@ export function useSlotAvailability({
         if (!res.ok) throw new Error('Slots fetch failed');
         const data = await res.json();
         const safe = Array.isArray(data) ? data : [];
-        setSlots((p) => ({ ...p, [sid]: safe }));
+        if (current()) setSlots((p) => ({ ...p, [sid]: safe }));
         return safe;
       } catch {
+        if (!current()) return [];
         setSlotsError((p) => ({ ...p, [sid]: true }));
         setSlots((p) => ({ ...p, [sid]: [] }));
         return [];
       } finally {
-        setLoadingSlots((p) => ({ ...p, [sid]: false }));
+        if (current()) setLoadingSlots((p) => ({ ...p, [sid]: false }));
       }
     },
     [baseUrl],
