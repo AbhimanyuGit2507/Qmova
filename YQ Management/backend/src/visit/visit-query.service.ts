@@ -2,6 +2,7 @@ import { BILL_INCLUDE, billOf } from '../invoice/visit-bill';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { dayRange } from '../common/day-range';
 import {
   scopeWhere,
   getBranchScope,
@@ -200,51 +201,10 @@ export class VisitQueryService {
         ];
       }
 
-      const tz = tzParam || 'UTC';
-      let start: Date | undefined;
-      let end: Date | undefined;
-
-      if (startDate && endDate) {
-        const startParsed = new Date(startDate);
-        const endParsed = new Date(endDate);
-        const zonedStart = toZonedTime(startParsed, tz);
-        zonedStart.setHours(0, 0, 0, 0);
-        start = fromZonedTime(zonedStart, tz);
-
-        const zonedEnd = toZonedTime(endParsed, tz);
-        zonedEnd.setHours(23, 59, 59, 999);
-        end = fromZonedTime(zonedEnd, tz);
-      } else if (startDate) {
-        const startParsed = new Date(startDate);
-        const zonedStart = toZonedTime(startParsed, tz);
-        zonedStart.setHours(0, 0, 0, 0);
-        start = fromZonedTime(zonedStart, tz);
-
-        const zonedEnd = toZonedTime(startParsed, tz);
-        zonedEnd.setHours(23, 59, 59, 999);
-        end = fromZonedTime(zonedEnd, tz);
-      } else if (timeframe) {
-        const zonedNow = toZonedTime(new Date(), tz);
-        zonedNow.setHours(0, 0, 0, 0);
-
-        if (timeframe === 'today') {
-          start = fromZonedTime(zonedNow, tz);
-          const zonedEnd = toZonedTime(new Date(), tz);
-          zonedEnd.setHours(23, 59, 59, 999);
-          end = fromZonedTime(zonedEnd, tz);
-        } else if (timeframe === '7d' || timeframe === 'week') {
-          zonedNow.setDate(zonedNow.getDate() - 6);
-          start = fromZonedTime(zonedNow, tz);
-        } else if (timeframe === '30d' || timeframe === 'month') {
-          zonedNow.setDate(zonedNow.getDate() - 29);
-          start = fromZonedTime(zonedNow, tz);
-        } else if (timeframe === 'year' || timeframe === '1y') {
-          const zonedStartOfYear = toZonedTime(new Date(), tz);
-          zonedStartOfYear.setMonth(zonedStartOfYear.getMonth() - 11, 1);
-          zonedStartOfYear.setHours(0, 0, 0, 0);
-          start = fromZonedTime(zonedStartOfYear, tz);
-        }
-      }
+      const { start, end } = dayRange(
+        { timeframe, startDate, endDate },
+        tzParam,
+      );
 
       if (start && end) {
         where.OR = [

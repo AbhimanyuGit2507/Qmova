@@ -54,6 +54,7 @@ export class TenantPaymentsController {
     @Query('search') search?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
+    @Query('tz') tz?: string,
   ) {
     if (
       req.user.role === Role.STAFF &&
@@ -74,6 +75,7 @@ export class TenantPaymentsController {
       search,
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
+      tz,
     });
   }
 

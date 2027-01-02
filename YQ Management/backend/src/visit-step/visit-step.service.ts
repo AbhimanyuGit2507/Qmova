@@ -301,7 +301,11 @@ export class VisitStepService {
               templateStepId,
               status: { in: ['PENDING', 'DEFERRED'] },
             },
-            data: { deferredUntil, expiresAt },
+            data: {
+              deferredUntil,
+              expiresAt,
+              ...(deferredUntil && { status: 'DEFERRED' }),
+            },
           });
       return;
     }
@@ -786,11 +790,19 @@ export class VisitStepService {
         },
       });
 
-      // Lock any steps that were unlocked downstream
-      if (subsequentSteps.length > 0) {
+      // The stages after it wait for their turn again.
+      const opened = subsequentSteps.filter((s) => s.status !== 'DEFERRED');
+      if (opened.length > 0) {
         await tx.visitStep.updateMany({
-          where: { id: { in: subsequentSteps.map((s) => s.id) } },
-          data: { status: 'LOCKED' },
+          where: { id: { in: opened.map((s) => s.id) } },
+          data: { status: 'PENDING', activatedAt: null, queuedAt: null },
+        });
+      }
+      // Skipping may have sent the customer on to another line.
+      if (step.queueId && step.queueId !== step.visit.queueId) {
+        await tx.visit.update({
+          where: { id: step.visitId },
+          data: { queueId: step.queueId },
         });
       }
     });
@@ -1340,7 +1352,8 @@ export class VisitStepService {
         where: {
           visitId,
           id: { not: completedVisitStepId },
-          status: { in: ['PENDING', 'QUEUED'] },
+          // LOCKED was used by an earlier version when a skip was undone.
+          status: { in: ['PENDING', 'QUEUED', 'LOCKED'] },
         },
         orderBy: { stepOrder: 'asc' },
       });

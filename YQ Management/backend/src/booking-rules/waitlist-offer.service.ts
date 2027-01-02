@@ -149,8 +149,35 @@ export class WaitlistOfferService {
       tried.add(best.id);
 
       let offer: OfferView | null = null;
+      let taken = false;
       try {
         offer = await this.prisma.$transaction(async (tx) => {
+          // A cancellation and the regular check can both see the free time:
+          // one place is offered to one person at a time.
+          const place =
+            slot.sourceAppointmentId ??
+            `${slot.serviceId}:${slot.staffId ?? ''}:${slot.start.toISOString()}`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`waitlist:${place}`}))`;
+          const open = await tx.waitlistOffer.count({
+            where: {
+              tenantId: slot.tenantId,
+              ...(slot.sourceAppointmentId
+                ? {
+                    status: { in: ['PENDING', 'ACCEPTED'] },
+                    sourceAppointmentId: slot.sourceAppointmentId,
+                  }
+                : {
+                    status: 'PENDING',
+                    serviceId: slot.serviceId,
+                    staffId: slot.staffId ?? null,
+                    slotStart: slot.start,
+                  }),
+            },
+          });
+          if (open > 0) {
+            taken = true;
+            return null;
+          }
           const claimed = await tx.waitlistEntry.updateMany({
             where: { id: best.id, tenantId: slot.tenantId, status: 'WAITING' },
             data: { status: 'OFFERED' },
@@ -176,6 +203,7 @@ export class WaitlistOfferService {
         if ((e as { code?: string })?.code === 'P2002') continue;
         throw e;
       }
+      if (taken) return null;
       if (!offer) continue;
 
       const customer = byId.get(best.customerId)!;

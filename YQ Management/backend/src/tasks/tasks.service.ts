@@ -10,6 +10,8 @@ import { RedisService } from '../redis/redis.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
 import { PaystackService } from '../tenant-payments/paystack.service';
 import { PAYMENT_ABANDONED } from '../tenant-payments/confirm-paid-visit';
+import { LEFT_OPEN } from '../tenant-payments/pay-link';
+import { UNDER_WAY } from '../visit/visit-lifecycle';
 
 @Injectable()
 export class TasksService {
@@ -427,7 +429,7 @@ export class TasksService {
                 where: { visitId: visit.id, status: 'PENDING' },
                 data: {
                   status: 'CANCELLED',
-                  refundReason: 'Checkout abandoned by customer',
+                  refundReason: LEFT_OPEN,
                 },
               });
               await tx.visit.updateMany({
@@ -556,6 +558,7 @@ export class TasksService {
           where: {
             status: { in: ['PENDING', 'ACTIVE', 'DEFERRED'] },
             expiresAt: { lt: now },
+            visit: UNDER_WAY,
           },
         });
 
@@ -617,20 +620,12 @@ export class TasksService {
             status: 'ACTIVE',
             type: 'WAITING_PERIOD',
             deferredUntil: { lte: now },
+            visit: UNDER_WAY,
           },
-          include: { visit: true },
           take: 50,
         });
 
         for (const step of expiredSteps) {
-          if (
-            !step.visit ||
-            step.visit.currentState === 'COMPLETED' ||
-            step.visit.currentState === 'CANCELLED' ||
-            step.visit.currentState === 'NO_SHOW'
-          ) {
-            continue;
-          }
           try {
             await this.visitStepService.advanceStep(
               step.tenantId,

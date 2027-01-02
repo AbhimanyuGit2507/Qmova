@@ -58,6 +58,7 @@ function build() {
     waitlistOffer: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
@@ -71,6 +72,7 @@ function build() {
       }),
     },
   };
+  prisma.$executeRaw = jest.fn();
   prisma.$transaction = jest.fn((fn: any) => fn(prisma));
   const orchestrator: any = { dispatch: jest.fn().mockResolvedValue({}) };
   const service = new WaitlistOfferService(prisma, orchestrator);

@@ -5,6 +5,8 @@ import { portalUrl } from '../utils/portal-url';
 
 /** Written on an unpaid attempt when a newer one took its place. */
 export const REPLACED = 'Superseded by new payment intent';
+/** Nobody paid within a few minutes. The link still works for what is owed. */
+export const LEFT_OPEN = 'Checkout abandoned by customer';
 
 /** "General Consultation, Q021": what the customer sees they are paying for. */
 export const paymentFor = (visit: {
