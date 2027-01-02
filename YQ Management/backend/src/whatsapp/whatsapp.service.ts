@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  OnModuleDestroy,
   OnModuleInit,
   Inject,
   forwardRef,
@@ -111,7 +112,8 @@ function hasChatbot(tenant: any): boolean {
 }
 
 @Injectable()
-export class WhatsappService implements OnModuleInit {
+export class WhatsappService implements OnModuleInit, OnModuleDestroy {
+  private startupSync?: NodeJS.Timeout;
   private readonly logger = new Logger(WhatsappService.name);
 
   constructor(
@@ -142,7 +144,14 @@ export class WhatsappService implements OnModuleInit {
       'WhatsappService initialized. Starting sync of WhatsApp instances...',
     );
     // We wait briefly to ensure Prisma and Redis are fully connected
-    setTimeout(() => this.connection.syncAllInstances(), 5000);
+    this.startupSync = setTimeout(
+      () => void this.connection.syncAllInstances(),
+      5000,
+    );
+  }
+
+  onModuleDestroy() {
+    clearTimeout(this.startupSync);
   }
 
   @Cron('0 */5 * * * *')

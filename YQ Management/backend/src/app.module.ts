@@ -150,7 +150,9 @@ import { TeamAlertsModule } from './team-alerts/team-alerts.module';
       ...redisConnection(),
       ttl: 60, // Default 60 seconds
     }),
-    ScheduleModule.forRoot(),
+    // Tests call the jobs they are about. One that starts by the clock would
+    // still be running when a test closes the app.
+    ScheduleModule.forRoot({ cronJobs: process.env.NODE_ENV !== 'test' }),
     EventEmitterModule.forRoot(),
     EventsModule,
     TenantModule,
