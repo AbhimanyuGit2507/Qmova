@@ -73,8 +73,8 @@ them from history. Treat both as public.
 
 1. In `.env`, check that `DOMAIN_BASE`, `JWT_SECRET` and `EVOLUTION_API_KEY` are
    set. Compare with `.env.production.example`. **Do not add encryption keys
-   yet**: during a rolling deploy the old copy could not read what the new one
-   writes. The app starts without them, as it does today. If the file already has
+   yourself**: during a rolling deploy the old copy could not read what the new one
+   writes. The deploy adds them in the right order. If the file already has
    `REQUIRE_FIELD_ENCRYPTION=true` without a key, remove it: the setting was ignored
    until now and would stop the start.
 2. Test on staging first if you have one ("Staging" in `docs/production.md`).
@@ -173,7 +173,32 @@ line and run `scripts/rolling-deploy.sh restart`. If a value was unreadable
 **Undo**: put the previous `JWT_SECRET` back **and keep** `ENCRYPTION_KEY`,
 `EMAIL_ENCRYPTION_KEY` and `LEGACY_ENCRYPTION_SECRETS`.
 
+## Server protections switch themselves on
+
+Since this version every deploy ends with `scripts/secure-server.sh`. It does what
+sections 5 and 8 describe by hand, once, and adds a Redis password:
+
+| Protection | When |
+| --- | --- |
+| Restricted database user | the first deploy with this version |
+| Encryption of provider keys, clinical notes and prescriptions | the first deploy |
+| Redis password | the second deploy, so that a rollback always works |
+
+Each step restarts one copy of the app at a time and checks it. One that fails puts
+the old `.env` back and the deploy ends red with the site running. Passwords and keys
+are made on the server and never printed.
+
+**Copy `/var/backups/yq/encryption-key.txt` to the password manager, today.** Without
+that key the encrypted data cannot be read, also not from a backup.
+
+To do it by hand instead, put `AUTO_SECURE=0` in `.env` before deploying.
+
+The app in the containers also runs without root rights. Uploaded files are handed over
+to it during the deploy.
+
 ## 5. Turn on encryption
+
+Only needed with `AUTO_SECURE=0`.
 
 Encrypts stored provider tokens, Google and SSO secrets, clinical notes and
 prescriptions. Section 3 must be finished first: both backends run the new version.
@@ -266,7 +291,9 @@ On GitHub: Settings > Secrets and variables > Actions > Variables, set `SITE_URL
 and `API_URL`. Watch the repository (Watch > Custom > Issues), because an outage
 opens an issue. Run the "Uptime" workflow once by hand to test it.
 
-## 8. Restricted database user (optional, after a few calm days)
+## 8. Restricted database user
+
+Only needed with `AUTO_SECURE=0`.
 
 The app connects as the database owner, who skips the rules that keep businesses
 apart. This gives it a user without those powers. All tested flows behaved the

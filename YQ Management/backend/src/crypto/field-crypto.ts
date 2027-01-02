@@ -17,7 +17,7 @@ let provider: KeyProvider | undefined;
 /** Replaces the key source (e.g. a KMS-backed provider). Call before serving. */
 export function configureFieldCrypto(next: KeyProvider): FieldCipher {
   provider = next;
-  cipher = new FieldCipher(next);
+  cipher = new FieldCipher(next, process.env.FIELD_ENCRYPTION_WRITES === 'off');
   return cipher;
 }
 

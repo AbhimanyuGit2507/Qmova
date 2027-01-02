@@ -30,6 +30,7 @@ import { UsersModule } from './users/users.module';
 import { InvitationModule } from './invitation/invitation.module';
 import { AuthModule } from './auth/auth.module';
 import { QueueModule } from './queue/queue.module';
+import { redisConnection } from './redis/redis-connection';
 import { RedisModule } from './redis/redis.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
@@ -139,16 +140,14 @@ import { TeamAlertsModule } from './team-alerts/team-alerts.module';
     }),
     BullModule.forRoot({
       connection: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: Number(process.env.REDIS_PORT) || 6379,
+        ...redisConnection(),
         maxRetriesPerRequest: null,
       },
     }),
     CacheModule.register({
       isGlobal: true,
       store: redisStore,
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
+      ...redisConnection(),
       ttl: 60, // Default 60 seconds
     }),
     ScheduleModule.forRoot(),

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Subject } from 'rxjs';
+import { redisConnection } from './redis-connection';
 import { registerCronLockClient } from '../common/cron/single-instance.decorator';
 
 export interface PublicVisitUpdateEvent {
@@ -25,8 +26,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   constructor() {
     const redisOptions = {
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT) || 6379,
+      ...redisConnection(),
       // Keep retries limited to avoid noisy infinite retry logs
       maxRetriesPerRequest: 5,
       // Reconnect strategy: exponential backoff up to ~30s

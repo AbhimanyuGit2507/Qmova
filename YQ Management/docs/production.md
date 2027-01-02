@@ -55,6 +55,7 @@ A push to `main` runs CI. When it passes, `.github/workflows/deploy.yml` runs
 | undo the last deploy | `scripts/rolling-deploy.sh rollback` |
 | apply a change in `.env` | `scripts/rolling-deploy.sh restart` |
 | what runs now | `scripts/rolling-deploy.sh status` |
+| switch on the server protections again | `scripts/secure-server.sh` (every deploy runs it) |
 | logs | `scripts/compose.sh logs -f backend-1` |
 | database prompt | `docker exec -it yq-postgres psql -U postgres -d yq_queue` |
 

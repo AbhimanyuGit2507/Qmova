@@ -134,6 +134,17 @@ describe('FieldCipher', () => {
   });
 });
 
+describe('a cipher that may only read', () => {
+  it('reads what another copy encrypted, and stores text as it is', () => {
+    const keys = new StaticKeyProvider([{ id: 'k1', key: key() }]);
+    const reader = new FieldCipher(keys, true);
+    const stored = new FieldCipher(keys).encrypt('secret', 'X.y');
+    expect(reader.decrypt(stored, 'X.y')).toBe('secret');
+    expect(reader.encrypt('secret', 'X.y')).toBe('secret');
+    expect(reader.encryptJson({ a: 1 }, 'X.y')).toEqual({ a: 1 });
+  });
+});
+
 describe('key ring parsing', () => {
   it('parses FIELD_ENCRYPTION_KEYS with the first key active', () => {
     const k1 = key();
