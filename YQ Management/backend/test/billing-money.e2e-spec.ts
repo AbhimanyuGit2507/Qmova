@@ -15,7 +15,8 @@ import { TenantPaymentsService } from '../src/tenant-payments/tenant-payments.se
 import { PAYMENT_ABANDONED } from '../src/tenant-payments/confirm-paid-visit';
 import { SubscriptionService } from '../src/subscription/subscription.service';
 
-const url = process.env.BILLING_DATABASE_URL;
+const url =
+  process.env.BILLING_DATABASE_URL || process.env.CONCURRENCY_DATABASE_URL;
 const maybe = url ? describe : describe.skip;
 
 maybe('billing on a real database', () => {
