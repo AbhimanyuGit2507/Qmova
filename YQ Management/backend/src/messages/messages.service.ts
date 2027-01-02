@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { decryptMany } from '../crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { payLink, paymentFor } from '../tenant-payments/pay-link';
 import { formatMoney } from '../utils/money';
@@ -388,7 +389,11 @@ export class MessagesService {
         take: -200,
       }),
     ]);
-    return mergeAutomatic(messages, sent, older);
+    return mergeAutomatic(
+      messages,
+      decryptMany('OutboundMessage', sent),
+      older,
+    );
   }
 
   async sendMessageFromOperator(
@@ -543,9 +548,6 @@ export class MessagesService {
       where: {
         tenantId,
         phone: { in: phoneVariants },
-      },
-      include: {
-        medicalProfile: true,
       },
       orderBy: { updatedAt: 'desc' },
     });
