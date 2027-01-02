@@ -639,13 +639,36 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
           keepalive: true,
         }).catch(() => {});
       }
+      // That booking is given up. Whoever comes back finds their choices at the
+      // last step, not a payment for a cancelled booking.
+      try {
+        const key = `booking_state_${tenant?.id}`;
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+        if (saved) {
+          sessionStorage.setItem(
+            key,
+            JSON.stringify({ ...saved, step: 4, createdVisits: [], idempotencyKey: generateIdempotencyKey() }),
+          );
+        }
+      } catch {
+        // Without storage there is nothing to come back to.
+      }
+    };
+    // The browser can also bring the page back exactly as it was left.
+    const handleReturn = (e: PageTransitionEvent) => {
+      if (!e.persisted || isNavigatingToStatusRef.current || isRedirectingToGatewayRef.current) return;
+      resetIdempotencyKey();
+      setCreatedVisits([]);
+      setStep(4);
     };
 
+    window.addEventListener('pageshow', handleReturn);
     window.addEventListener('pagehide', handleUnload);
     return () => {
+      window.removeEventListener('pageshow', handleReturn);
       window.removeEventListener('pagehide', handleUnload);
     };
-  }, [step, createdVisits, baseUrl, idempotencyKey]);
+  }, [step, createdVisits, baseUrl, idempotencyKey, tenant?.id, generateIdempotencyKey, resetIdempotencyKey]);
 
   const toggleService = (id: string) => {
     setSelectedServiceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
