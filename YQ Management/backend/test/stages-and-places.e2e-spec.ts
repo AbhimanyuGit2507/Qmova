@@ -360,7 +360,7 @@ maybe('stages, places and money (real DB)', () => {
         data: { basePrice },
       });
     const askedFor = async (visitId: string) =>
-      (await payments().listRequests(owner() as never)).filter(
+      (await payments().listRequests(owner())).filter(
         (r) => r.visitId === visitId,
       );
     beforeAll(() => price(30_000));
@@ -369,7 +369,7 @@ maybe('stages, places and money (real DB)', () => {
     const atStage = async () => {
       const v = await withStages('IN_SERVICE');
       const [stage] = await stages(v.id);
-      await payments().payLink(owner() as never, v.id, stage.id);
+      await payments().payLink(owner(), v.id, stage.id);
       return v;
     };
 
@@ -460,7 +460,7 @@ maybe('stages, places and money (real DB)', () => {
     const atCounter = (v: { accessToken: string }) =>
       app
         .get(PublicVisitController)
-        .confirmCounterPayment({ tokens: [v.accessToken] } as never);
+        .confirmCounterPayment({ tokens: [v.accessToken] });
     expect((await atCounter(first)).count).toBe(1);
     await expect(atCounter(second)).rejects.toThrow(/no longer available/);
     const state = async (v: { id: string }) =>
