@@ -1,7 +1,6 @@
 import {
   BILL_INCLUDE,
   billOf,
-  taxWithin,
   type BillableVisit,
   type TaxSettings,
 } from '../invoice/visit-bill';
@@ -38,7 +37,20 @@ import { ticketUrl } from '../utils/portal-url';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
 import { dayRange } from '../common/day-range';
-import { LEFT_OPEN, payLink, paymentFor, REPLACED } from './pay-link';
+import {
+  LEFT_OPEN,
+  OPEN_REQUEST,
+  payLink,
+  paymentFor,
+  REPLACED,
+} from './pay-link';
+import {
+  ONLINE,
+  paymentIds,
+  paymentTotals,
+  type PaymentFilter,
+} from './payment-records';
+import { openRequests, settleRequests } from './payment-requests';
 import { BranchScopedUser, scopeWhere } from '../membership/branch-scope.util';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
@@ -93,14 +105,6 @@ function followStripe(account: TenantPaymentAccount, status: string) {
     ? {}
     : { accountStatus: status };
 }
-
-/** Paid on a page: a card payment through Paystack has no method of its own. */
-const ONLINE = 'ONLINE';
-const ONLINE_METHODS: PaymentMethod[] = [
-  'STRIPE_ONLINE',
-  'STRIPE_QR',
-  'STRIPE_LINK',
-];
 
 @Injectable()
 export class TenantPaymentsService {
@@ -803,12 +807,70 @@ export class TenantPaymentsService {
   }
 
   async payLink(
-    user: BranchScopedUser & { tenantId: string },
+    user: BranchScopedUser & { tenantId: string; id?: string },
     visitId: string,
     visitStepId?: string,
   ) {
     await this.invoiceService.assertVisitInScope(user, user.tenantId, visitId);
-    return payLink(this.prisma, user.tenantId, visitId, visitStepId);
+    return payLink(this.prisma, user.tenantId, visitId, visitStepId, user.id);
+  }
+
+  /** Who was asked to pay and has not done so yet. */
+  listRequests(
+    user: BranchScopedUser & { tenantId: string },
+    locationId?: string,
+  ) {
+    const { locationId: at } = scopeWhere(
+      user,
+      locationId && locationId !== 'all' ? { locationId } : {},
+    ) as { locationId?: string | { in: string[] } };
+    return openRequests(this.prisma, user.tenantId, at);
+  }
+
+  /** Stops asking: the link no longer takes a payment. */
+  async withdrawRequest(tenantId: string, id: string) {
+    const { count } = await this.prisma.paymentRequest.updateMany({
+      where: { id, tenantId, ...OPEN_REQUEST },
+      data: { withdrawnAt: new Date() },
+    });
+    if (count === 0) {
+      throw new NotFoundException(
+        'This was already paid or is no longer asked for.',
+      );
+    }
+    return { success: true };
+  }
+
+  /** What was asked for, in the form of the payment it will become. */
+  private async askedPayment(id: string) {
+    const request = await this.prisma.paymentRequest.findUnique({
+      where: { id },
+      include: {
+        visit: { include: { customer: true, ...BILL_INCLUDE } },
+        visitStep: { select: { status: true } },
+      },
+    });
+    if (!request) return null;
+    const { paidAt, withdrawnAt, ...asked } = request;
+    return {
+      ...asked,
+      status: paidAt ? 'SUCCEEDED' : withdrawnAt ? 'CANCELLED' : 'PENDING',
+      refundReason: null,
+      metadata: null,
+      appointment: null,
+      paymentAccount: null,
+    };
+  }
+
+  /** Never fails the payment: the money is in either way. */
+  private async settleRequests(visitId: string, visitStepId?: string | null) {
+    try {
+      await settleRequests(this.prisma, visitId, visitStepId);
+    } catch (e: any) {
+      this.logger.error(
+        `Payment requests of visit ${visitId} could not be settled: ${e?.message}`,
+      );
+    }
   }
 
   /**
@@ -816,8 +878,9 @@ export class TenantPaymentsService {
    * Returns only what the checkout page needs — never bank details of the
    * tenant's payout account or unrelated customer data.
    */
-  async getPublicPayment(paymentId: string) {
-    const payment = await this.getPayment(paymentId);
+  async getPublicPayment(id: string) {
+    const payment =
+      (await this.askedPayment(id)) ?? (await this.getPayment(id));
     const customer = payment.visit?.customer || payment.appointment?.customer;
     const supersededBy = (payment.metadata as any)?.supersededByPaymentId;
     const { visit } = payment;
@@ -880,7 +943,7 @@ export class TenantPaymentsService {
     const payment = await this.prisma.bookingPayment.findUnique({
       where: { id: paymentId },
     });
-    if (!payment) throw new BadRequestException('Payment not found');
+    if (!payment) return this.completeRequest(paymentId, opts);
     if (payment.status === 'SUCCEEDED')
       return { id: payment.id, status: payment.status };
 
@@ -942,6 +1005,37 @@ export class TenantPaymentsService {
     throw new UnauthorizedException(
       'This payment must be confirmed by staff at the counter',
     );
+  }
+
+  /** The customer paid on the page of a request. */
+  private async completeRequest(
+    id: string,
+    { settledByPaymentId }: { settledByPaymentId?: string },
+  ) {
+    const request = await this.prisma.paymentRequest.findUnique({
+      where: { id },
+    });
+    if (!request) throw new BadRequestException('Payment not found');
+    const paid =
+      settledByPaymentId &&
+      (await this.prisma.bookingPayment.findFirst({
+        where: {
+          id: settledByPaymentId,
+          tenantId: request.tenantId,
+          visitId: request.visitId,
+          visitStepId: request.visitStepId,
+          status: 'SUCCEEDED',
+        },
+        select: { id: true },
+      }));
+    if (!paid && !request.paidAt) {
+      throw new BadRequestException(
+        'Settling payment is not verified for this payment',
+      );
+    }
+    if (!request.paidAt)
+      await this.settleRequests(request.visitId, request.visitStepId);
+    return { id, status: 'SUCCEEDED', supersededBy: settledByPaymentId };
   }
 
   /**
@@ -1066,6 +1160,8 @@ export class TenantPaymentsService {
       where: { id: paymentId },
     });
     if (!settled) return updated;
+    if (updated.visitId)
+      await this.settleRequests(updated.visitId, updated.visitStepId);
 
     if (updated.visitStepId) {
       // If this was an in-service payment, complete the step using advanceStep to trigger transitions
@@ -1384,10 +1480,16 @@ export class TenantPaymentsService {
       if (visit.scheduledTime) {
         newState = visit.service.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
       }
-      await this.prisma.visit.update({
-        where: { id: visit.id },
+      await this.prisma.visit.updateMany({
+        where: { id: visit.id, currentState: 'PENDING_PAYMENT' },
         data: { currentState: newState as any },
       });
+      if (visit.appointmentId) {
+        await this.prisma.appointment.updateMany({
+          where: { id: visit.appointmentId, status: 'PENDING_VERIFICATION' },
+          data: { status: 'SCHEDULED' },
+        });
+      }
       await this.prisma.outboxEvent.create({
         data: {
           type: 'VISIT_UPDATED',
@@ -1397,6 +1499,7 @@ export class TenantPaymentsService {
       });
     }
 
+    await this.settleRequests(visit.id, payment.visitStepId);
     await this.realtime.visitPaid(visit.id, tenantId, extra.staffId);
 
     // Broadcast real-time WebSocket events for instant UI reactivity
@@ -1627,114 +1730,50 @@ export class TenantPaymentsService {
     },
   ) {
     const { tenantId } = user;
-    const where: any = { tenantId };
-
-    if (query.status === 'TO_DECIDE') {
-      where.AND = [REFUND_TO_DECIDE];
-    } else if (query.status && query.status !== 'all') {
-      where.status = query.status;
-    } else {
-      // By default, exclude CANCELLED (abandoned checkouts) so tenant only sees real transactions & active receivables
-      where.status = { notIn: ['CANCELLED'] };
-    }
-
-    if (query.method === ONLINE) {
-      where.AND = [
-        ...(where.AND ?? []),
-        { OR: [{ method: null }, { method: { in: ONLINE_METHODS } }] },
-      ];
-    } else if (query.method && query.method !== 'all') {
-      where.method = query.method;
-    }
-
-    // Location filter
-    const { locationId: here } = scopeWhere(
+    const { locationId: at } = scopeWhere(
       user,
       query.locationId && query.locationId !== 'all'
         ? { locationId: query.locationId }
         : {},
-    );
-    if (here) {
-      where.OR = [
-        { visit: { locationId: here } },
-        { appointment: { locationId: here } },
-      ];
-    }
-
-    // Service filter
-    if (query.serviceId && query.serviceId !== 'all') {
-      const serviceCondition = [
-        { visit: { serviceId: query.serviceId } },
-        { appointment: { serviceId: query.serviceId } },
-      ];
-      if (where.OR) {
-        where.AND = [
-          ...(where.AND ?? []),
-          { OR: where.OR },
-          { OR: serviceCondition },
-        ];
-        delete where.OR;
-      } else {
-        where.OR = serviceCondition;
-      }
-    }
-
-    // Date range filter
-    const { start, end } = dayRange(query, query.tz);
-    if (start) where.createdAt = { gte: start, ...(end && { lte: end }) };
-
-    // Search filter across customer name, phone, email, description, stripe intent, receipt
-    if (query.search && query.search.trim()) {
-      const s = query.search.trim();
-      const searchConditions = [
-        { description: { contains: s, mode: 'insensitive' } },
-        { stripePaymentIntentId: { contains: s, mode: 'insensitive' } },
-        { visit: { customer: { name: { contains: s, mode: 'insensitive' } } } },
-        {
-          visit: { customer: { phone: { contains: s, mode: 'insensitive' } } },
-        },
-        {
-          visit: { customer: { email: { contains: s, mode: 'insensitive' } } },
-        },
-        { visit: { displayId: { contains: s, mode: 'insensitive' } } },
-        {
-          visit: {
-            visitInvoice: {
-              invoiceNumber: { contains: s, mode: 'insensitive' },
-            },
-          },
-        },
-        {
-          appointment: {
-            customer: { name: { contains: s, mode: 'insensitive' } },
-          },
-        },
-        {
-          appointment: {
-            customer: { phone: { contains: s, mode: 'insensitive' } },
-          },
-        },
-      ];
-
-      if (where.AND) {
-        where.AND.push({ OR: searchConditions });
-      } else if (where.OR) {
-        where.AND = [{ OR: where.OR }, { OR: searchConditions }];
-        delete where.OR;
-      } else {
-        where.OR = searchConditions;
-      }
-    }
-
+    ) as { locationId?: string | { in: string[] } };
+    const { start: from, end: to } = dayRange(query, query.tz);
+    const filter: PaymentFilter = {
+      tenantId,
+      at,
+      serviceId: query.serviceId,
+      status: query.status,
+      method: query.method,
+      from,
+      to,
+      search: query.search,
+    };
     const limit = Math.min(Number(query.limit) || 100, 500);
     const offset = Number(query.offset) || 0;
 
-    const [payments, totalCount, tenant, toDecide] = await Promise.all([
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { taxConfig: true },
+    });
+    const taxRate =
+      Number((tenant?.taxConfig as TaxSettings)?.defaultTaxRatePercent) || 0;
+    const [ids, totals, toDecide] = await Promise.all([
+      paymentIds(this.prisma, filter, { limit, offset }),
+      paymentTotals(this.prisma, filter, taxRate),
+      // Whatever the filters show: nobody should miss a customer who is waiting.
+      this.prisma.bookingPayment.count({
+        where: {
+          tenantId,
+          AND: [
+            REFUND_TO_DECIDE,
+            ...(at ? [{ visit: { locationId: at } }] : []),
+          ],
+        },
+      }),
+    ]);
+    const [payments, locations, services] = await Promise.all([
       this.prisma.bookingPayment.findMany({
-        where,
-        take: limit,
-        skip: offset,
-        orderBy: { createdAt: 'desc' },
+        where: { tenantId, id: { in: ids } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         include: {
           visit: {
             include: {
@@ -1753,155 +1792,23 @@ export class TenantPaymentsService {
           },
         },
       }),
-      this.prisma.bookingPayment.count({ where }),
-      this.prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true, name: true, taxConfig: true },
+      this.prisma.location.findMany({
+        where: { tenantId, id: { in: totals.byLocation.map((l) => l.id) } },
+        select: { id: true, name: true },
       }),
-      // Whatever the filters show: nobody should miss a customer who is waiting.
-      this.prisma.bookingPayment.count({
-        where: {
-          tenantId,
-          AND: [
-            REFUND_TO_DECIDE,
-            ...(here ? [{ visit: { locationId: here } }] : []),
-          ],
-        },
+      this.prisma.service.findMany({
+        where: { tenantId, id: { in: totals.byService.map((s) => s.id) } },
+        select: { id: true, name: true },
       }),
     ]);
-
-    // Compute robust metrics and breakdowns
-    const allMatchingForMetrics = await this.prisma.bookingPayment.findMany({
-      where,
-      select: {
-        id: true,
-        amount: true,
-        currency: true,
-        status: true,
-        refundedAmount: true,
-        method: true,
-        source: true,
-        createdAt: true,
-        visit: {
-          select: {
-            serviceId: true,
-            locationId: true,
-            service: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true } },
-            visitInvoice: { select: { totalTax: true, subtotal: true } },
-          },
-        },
-        appointment: {
-          select: {
-            serviceId: true,
-            locationId: true,
-            service: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true } },
-          },
-        },
-      },
-    });
-
-    let totalRevenue = 0;
-    let totalTaxAmount = 0;
-    const taxRate =
-      Number((tenant?.taxConfig as TaxSettings)?.defaultTaxRatePercent) || 0;
-    let successfulCount = 0;
-    let refundedCount = 0;
-    let refundedAmount = 0;
-    let pendingCount = 0;
-
-    const locationBreakdownMap = new Map<
-      string,
-      { id: string; name: string; revenue: number; count: number }
-    >();
-    const serviceBreakdownMap = new Map<
-      string,
-      { id: string; name: string; revenue: number; count: number }
-    >();
-    const methodBreakdownMap = new Map<
-      string,
-      { method: string; revenue: number; count: number }
-    >();
-
-    for (const p of allMatchingForMetrics) {
-      // Refunds made before amounts were tracked have REFUNDED with 0 recorded.
-      const refunded =
-        p.status === 'REFUNDED' && p.refundedAmount === 0
-          ? p.amount
-          : p.refundedAmount;
-      if (refunded > 0) {
-        refundedCount++;
-        refundedAmount += refunded;
-      }
-      const kept = p.amount - refunded;
-      const isSucceeded =
-        p.status === 'SUCCEEDED' || p.status === 'PARTIALLY_REFUNDED';
-      if (isSucceeded && (kept > 0 || refunded === 0)) {
-        totalRevenue += kept;
-        successfulCount++;
-
-        // Location revenue aggregation
-        const loc = p.visit?.location || p.appointment?.location;
-        const locId = loc?.id || 'unknown';
-        const locName = loc?.name || 'Unassigned Location';
-        if (!locationBreakdownMap.has(locId)) {
-          locationBreakdownMap.set(locId, {
-            id: locId,
-            name: locName,
-            revenue: 0,
-            count: 0,
-          });
-        }
-        const locItem = locationBreakdownMap.get(locId)!;
-        locItem.revenue += kept;
-        locItem.count += 1;
-
-        // Service revenue aggregation
-        const svc = p.visit?.service || p.appointment?.service;
-        const svcId = svc?.id || 'unknown';
-        const svcName = svc?.name || 'General Service';
-        if (!serviceBreakdownMap.has(svcId)) {
-          serviceBreakdownMap.set(svcId, {
-            id: svcId,
-            name: svcName,
-            revenue: 0,
-            count: 0,
-          });
-        }
-        const svcItem = serviceBreakdownMap.get(svcId)!;
-        svcItem.revenue += kept;
-        svcItem.count += 1;
-
-        // Payment method breakdown
-        const methodKey =
-          !p.method || ONLINE_METHODS.includes(p.method) ? ONLINE : p.method;
-        if (!methodBreakdownMap.has(methodKey)) {
-          methodBreakdownMap.set(methodKey, {
-            method: methodKey,
-            revenue: 0,
-            count: 0,
-          });
-        }
-        const mItem = methodBreakdownMap.get(methodKey)!;
-        mItem.revenue += kept;
-        mItem.count += 1;
-
-        totalTaxAmount += taxWithin(kept, p.visit?.visitInvoice, taxRate);
-      } else if (p.status === 'PENDING') {
-        pendingCount++;
-      }
-    }
-
-    const locationBreakdown = Array.from(locationBreakdownMap.values()).sort(
-      (a, b) => b.revenue - a.revenue,
-    );
-    const serviceBreakdown = Array.from(serviceBreakdownMap.values()).sort(
-      (a, b) => b.revenue - a.revenue,
-    );
-    const methodBreakdown = Array.from(methodBreakdownMap.values()).sort(
-      (a, b) => b.revenue - a.revenue,
-    );
+    const named = <T extends { id: string }>(
+      parts: T[],
+      names: { id: string; name: string }[],
+      without: string,
+    ) => {
+      const byId = new Map(names.map((n) => [n.id, n.name]));
+      return parts.map((p) => ({ ...p, name: byId.get(p.id) ?? without }));
+    };
 
     return {
       payments: payments.map((p) => {
@@ -1964,24 +1871,28 @@ export class TenantPaymentsService {
         };
       }),
       pagination: {
-        total: totalCount,
+        total: totals.total,
         limit,
         offset,
-        hasMore: offset + payments.length < totalCount,
+        hasMore: offset + payments.length < totals.total,
       },
       summary: {
-        totalRevenue,
-        totalTaxAmount,
-        netRevenue: Math.max(0, totalRevenue - totalTaxAmount),
-        successfulCount,
-        refundedCount,
-        refundedAmount,
-        pendingCount,
+        totalRevenue: totals.totalRevenue,
+        totalTaxAmount: totals.totalTaxAmount,
+        netRevenue: Math.max(0, totals.totalRevenue - totals.totalTaxAmount),
+        successfulCount: totals.successfulCount,
+        refundedCount: totals.refundedCount,
+        refundedAmount: totals.refundedAmount,
+        pendingCount: totals.pendingCount,
         toDecide,
         currency: payments[0]?.currency || 'ZAR',
-        locationBreakdown,
-        serviceBreakdown,
-        methodBreakdown,
+        locationBreakdown: named(
+          totals.byLocation,
+          locations,
+          'Unassigned Location',
+        ),
+        serviceBreakdown: named(totals.byService, services, 'General Service'),
+        methodBreakdown: totals.byMethod,
       },
     };
   }

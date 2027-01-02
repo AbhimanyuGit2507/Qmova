@@ -9,11 +9,12 @@ const bill = {
 };
 
 describe('a link to pay', () => {
-  const db = (visit: object, open: object | null = null) => ({
+  const db = (visit: object, asked: object | null = null) => ({
     visit: { findFirst: () => Promise.resolve(visit) },
-    bookingPayment: {
-      findFirst: () => Promise.resolve(open),
-      create: jest.fn(() => Promise.resolve({ id: 'new' })),
+    paymentRequest: {
+      findFirst: () => Promise.resolve(asked),
+      create: jest.fn(() => Promise.resolve({ id: 'new', amount: 25000 })),
+      update: jest.fn(),
     },
   });
 
@@ -27,17 +28,21 @@ describe('a link to pay', () => {
     const link = await payLink(d as never, 't1', 'v1');
     expect(link.amount).toBe(25000);
     expect(link.url).toMatch(/^https:\/\/clinic\..*\/pay\/new$/);
-    expect(d.bookingPayment.create.mock.calls[0]).toEqual([
+    expect(d.paymentRequest.create.mock.calls[0]).toEqual([
       expect.objectContaining({
         data: expect.objectContaining({ description: 'Consultation, Q1' }),
       }),
     ]);
   });
 
-  it('gives the same link again', async () => {
-    const d = db({ ...bill, visitSteps: [] }, { id: 'open' });
+  it('gives the same link again, for what is owed by then', async () => {
+    const d = db({ ...bill, visitSteps: [] }, { id: 'open', amount: 10000 });
     expect((await payLink(d as never, 't1', 'v1')).url).toMatch(/\/pay\/open$/);
-    expect(d.bookingPayment.create).not.toHaveBeenCalled();
+    expect(d.paymentRequest.create).not.toHaveBeenCalled();
+    expect(d.paymentRequest.update).toHaveBeenCalledWith({
+      where: { id: 'open' },
+      data: { amount: 45000 },
+    });
   });
 
   it('is refused when nothing is owed', async () => {
@@ -64,6 +69,8 @@ describe('opening a pay link', () => {
       ...payment,
     };
     const prisma = {
+      // A link from before requests had a record of their own.
+      paymentRequest: { findUnique: () => Promise.resolve(null) },
       bookingPayment: { findUnique: () => Promise.resolve(row) },
     };
     const service = Object.create(

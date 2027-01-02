@@ -10,6 +10,7 @@ import { type BookingRefund, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { DomainEvents, PaymentRefundedEvent } from '../events/domain-events';
+import { closeVisit, REFUNDED_IN_FULL } from '../visit/close-visit';
 import { holdsMoneyFor } from '../visit/customer-cancel';
 import { PrismaService } from '../prisma/prisma.service';
 import type { RefundPaymentDto } from './dto/refund.dto';
@@ -372,22 +373,21 @@ export class BookingRefundService {
     this.logger.warn(`Refund ${row.id} failed: ${message}`);
   }
 
-  /** A visit whose payment was returned in full does not go ahead. */
   /** Once all the money went back and nobody is being served, the booking ends. */
   private async cancelVisit(visitId: string | null) {
     if (!visitId || (await holdsMoneyFor(this.prisma, visitId))) return;
-    const { count } = await this.prisma.visit.updateMany({
-      where: {
-        id: visitId,
-        currentState: {
-          notIn: ['CANCELLED', 'COMPLETED', 'NO_SHOW', 'MISSED', 'IN_SERVICE'],
-        },
-      },
-      data: { currentState: 'CANCELLED', completedAt: new Date() },
-    });
-    if (count === 0) return;
-    await this.prisma.outboxEvent.create({
-      data: { type: 'VISIT_UPDATED', payload: { visitId }, status: 'PENDING' },
+    await this.prisma.$transaction(async (tx) => {
+      const visit = await tx.visit.findUnique({ where: { id: visitId } });
+      if (
+        !visit ||
+        ['NO_SHOW', 'MISSED', 'IN_SERVICE'].includes(visit.currentState)
+      )
+        return;
+      // The refund message already tells the customer.
+      await closeVisit(tx, visit, 'CANCELLED', {
+        data: { cancelReason: visit.cancelReason ?? REFUNDED_IN_FULL },
+        quiet: true,
+      });
     });
   }
 

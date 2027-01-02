@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatDistanceToNow } from 'date-fns';
 import { FileText, MessageSquare, QrCode, Undo2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast } from 'sonner';
@@ -25,6 +26,7 @@ const PAID_BY: Record<string, string> = {
 
 export function BillingTab({ visit, controller }: VisitTabProps) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const takesPayments = canTakePayments(user);
   const canRefund = REFUND_ROLES.includes(user?.role ?? '');
   const phone = getVisitPhone(visit);
@@ -54,7 +56,10 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
         method: 'POST',
         body: JSON.stringify({ visitId: visit.id }),
       }),
-    onSuccess: () => toast.success('Payment link sent on WhatsApp'),
+    onSuccess: () => {
+      toast.success('Payment link sent on WhatsApp');
+      void queryClient.invalidateQueries({ queryKey: ['visit-bill', visit.id] });
+    },
     onError: (err: AnyFixMe) => toast.error(err?.message || 'Could not send the payment link'),
   });
 
@@ -67,7 +72,10 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
       });
       return res!.url;
     },
-    onSuccess: setPayLink,
+    onSuccess: (url) => {
+      setPayLink(url);
+      void queryClient.invalidateQueries({ queryKey: ['visit-bill', visit.id] });
+    },
     onError: (err: AnyFixMe) => toast.error(err?.message || 'Could not make a payment link'),
   });
 
@@ -131,6 +139,11 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
           </p>
         )}
 
+        {owes && bill.askedToPayAt && (
+          <p className="text-sm text-on-surface-variant">
+            Payment link made {formatDistanceToNow(new Date(bill.askedToPayAt), { addSuffix: true })}, not paid yet.
+          </p>
+        )}
         {owes && paysOnline && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" className="flex-1" loading={makeLink.isPending} onClick={() => makeLink.mutate()}>

@@ -17,6 +17,13 @@ import {
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
 import { RefundPaymentDto } from './dto/refund.dto';
+import { CompletePaymentDto, ManualPaymentDto } from './dto/desk-payment.dto';
+import {
+  PayLinkDto,
+  PaymentIntentDto,
+  PublicPaymentIntentDto,
+} from './dto/payment-intent.dto';
+import { CheckedBody } from '../common/checked-body';
 import {
   ChooseProviderDto,
   ConnectBankDto,
@@ -158,18 +165,7 @@ export class TenantPaymentsController {
   @Post('intent')
   createPaymentIntent(
     @Req() req: any,
-    @Body()
-    dto: {
-      amount: number;
-      visitId?: string;
-      visitStepId?: string;
-      appointmentId?: string;
-      description?: string;
-      customerEmail?: string;
-      customerName?: string;
-      customerPhone?: string;
-      returnOrigin?: string;
-    },
+    @CheckedBody(PaymentIntentDto) dto: PaymentIntentDto,
   ) {
     return this.tenantPaymentsService.createPaymentIntent(
       req.user.tenantId,
@@ -191,10 +187,7 @@ export class TenantPaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Post('pay-link')
-  createPayLink(
-    @Req() req: any,
-    @Body() dto: { visitId: string; visitStepId?: string },
-  ) {
+  createPayLink(@Req() req: any, @CheckedBody(PayLinkDto) dto: PayLinkDto) {
     return this.tenantPaymentsService.payLink(
       req.user,
       dto.visitId,
@@ -202,21 +195,27 @@ export class TenantPaymentsController {
     );
   }
 
+  /** Customers who were sent a link and have not paid yet. */
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
+  @Get('requests')
+  listRequests(@Req() req: any, @Query('locationId') locationId?: string) {
+    return this.tenantPaymentsService.listRequests(req.user, locationId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
+  @BranchRecord('paymentRequest')
+  @Post('requests/:id/withdraw')
+  withdrawRequest(@Req() req: any, @Param('id') id: string) {
+    return this.tenantPaymentsService.withdrawRequest(req.user.tenantId, id);
+  }
+
   @Post('public/intent')
   createPublicPaymentIntent(
-    @Body()
-    dto: {
-      tenantId: string;
-      amount: number;
-      visitId?: string;
-      visitStepId?: string;
-      appointmentId?: string;
-      description?: string;
-      customerEmail?: string;
-      customerName?: string;
-      customerPhone?: string;
-      returnOrigin?: string;
-    },
+    @CheckedBody(PublicPaymentIntentDto) dto: PublicPaymentIntentDto,
   ) {
     // For public bookings, they pass the tenantId in the body
     return this.tenantPaymentsService.createPaymentIntent(
@@ -247,7 +246,9 @@ export class TenantPaymentsController {
   @Post('public/payment/:id/complete')
   completePaymentPublic(
     @Param('id') id: string,
-    @Body() body: CompletePublicPaymentDto,
+    // The card form also sends how it was paid. Refusing that would tell a
+    // customer who was just charged that it failed.
+    @CheckedBody(CompletePublicPaymentDto) body: CompletePublicPaymentDto,
   ) {
     return this.tenantPaymentsService.completePaymentPublic(id, {
       settledByPaymentId: body?.settledByPaymentId,
@@ -262,13 +263,7 @@ export class TenantPaymentsController {
   completePaymentAsStaff(
     @Req() req: any,
     @Param('id') id: string,
-    @Body()
-    body: {
-      method?: string;
-      proofUrl?: string;
-      description?: string;
-      sendReceipt?: boolean;
-    },
+    @CheckedBody(CompletePaymentDto) body: CompletePaymentDto,
   ) {
     return this.tenantPaymentsService.completePaymentAsStaff(
       req.user.tenantId,
@@ -328,16 +323,7 @@ export class TenantPaymentsController {
   @Post('manual')
   recordManualPayment(
     @Req() req: any,
-    @Body()
-    body: {
-      visitId: string;
-      amount: number;
-      method: string;
-      description?: string;
-      source?: 'CHECKIN' | 'CHECKOUT';
-      proofUrl?: string;
-      sendReceipt?: boolean;
-    },
+    @CheckedBody(ManualPaymentDto) body: ManualPaymentDto,
   ) {
     return this.tenantPaymentsService.recordManualPayment(
       req.user.tenantId,

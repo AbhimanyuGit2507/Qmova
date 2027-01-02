@@ -70,6 +70,13 @@ const FIND_ONE = {
         },
       })
     ).map((p) => p.visit?.locationId ?? p.appointment?.locationId),
+  paymentRequest: async (db, where) =>
+    (
+      await db.paymentRequest.findMany({
+        where,
+        select: { visit: { select: own } },
+      })
+    ).map((r) => r.visit.locationId),
 } satisfies Record<string, Find>;
 
 /** A charge says which booking or visit it is for, without a link to follow. */

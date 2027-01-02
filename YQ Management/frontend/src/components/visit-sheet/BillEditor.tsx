@@ -24,6 +24,8 @@ export interface VisitBill {
   balanceDue: number;
   /** "Cash", "Card, Online". */
   paidWith?: string;
+  /** The customer has a pay link and has not paid with it yet. */
+  askedToPayAt?: string | null;
 }
 
 interface Row {
@@ -55,7 +57,7 @@ export function BillEditor({ visitId, bill, canEdit }: { visitId: string; bill: 
       fetchApi(`/invoice/visit/${visitId}`, {
         method: 'POST',
         body: JSON.stringify({
-          lineItems: items.map((r) => ({ name: r.name.trim(), qty: parseFloat(r.quantity) || 0, unitPrice: cents(r) })),
+          lineItems: items.map((r) => ({ name: r.name.trim(), qty: Math.round((parseFloat(r.quantity) || 0) * 100) / 100, unitPrice: cents(r) })),
         }),
       }),
     onSuccess: async (next: AnyFixMe) => {
