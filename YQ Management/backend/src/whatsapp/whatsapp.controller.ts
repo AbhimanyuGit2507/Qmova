@@ -293,7 +293,8 @@ export class WhatsappController {
   }
 
   @Post('webhook/:instanceName')
-  @Throttle({ default: { limit: 200, ttl: 60000 } })
+  // One gateway sends the messages of all businesses from one address.
+  @Throttle({ default: { limit: 3000, ttl: 60000 } })
   async handleWebhook(
     @Param('instanceName') instanceName: string,
     @Req() req: any,
@@ -341,7 +342,7 @@ export class WhatsappController {
   }
 
   @Post('meta-webhook')
-  @Throttle({ default: { limit: 500, ttl: 60000 } })
+  @Throttle({ default: { limit: 3000, ttl: 60000 } })
   async handleMetaWebhook(
     @Body() body: any,
     @Req() req: any,
