@@ -4,7 +4,7 @@ import { Check, X } from "lucide-react";
 import SiteShell from "@/components/landing/SiteShell";
 import type { IndustryPack } from "@/content/industries/types";
 import { INDUSTRY_PACKS } from "@/content/industries";
-import { detectCountryCode } from "@/lib/country-codes";
+import { getInitialCountryIso } from "@/lib/zone-country";
 import {
   CURRENCY_TAX_LABELS,
   PRICING_CURRENCY_KEY,
@@ -308,11 +308,7 @@ function usePlan(pack: IndustryPack, plans: BackendPublicPlan[]) {
     if (saved) {
       loadForCurrency(saved);
     } else {
-      detectCountryCode()
-        .then((c) => {
-          if (live) loadForCurrency(mapCountryToCurrency(c?.country));
-        })
-        .catch(() => {});
+      loadForCurrency(mapCountryToCurrency(getInitialCountryIso()));
     }
     return () => {
       live = false;

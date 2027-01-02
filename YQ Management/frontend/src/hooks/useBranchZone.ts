@@ -6,3 +6,8 @@ export function useBranchZone(locationId?: string | null): string | undefined {
   const { allowedLocations, activeLocationId } = useLocation();
   return locationZone(allowedLocations, locationId, activeLocationId);
 }
+
+/** For day totals of a list: the clock of `locationId` or the selected branch, not of this device. */
+export function useListZone(locationId?: string | null): string {
+  return useBranchZone(locationId) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}

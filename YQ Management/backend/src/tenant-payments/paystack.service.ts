@@ -68,6 +68,7 @@ export class PaystackService {
           headers: {
             Authorization: `Bearer ${this.secretKey}`,
           },
+          signal: AbortSignal.timeout(20_000),
         },
       );
 
@@ -105,6 +106,7 @@ export class PaystackService {
 
     try {
       const res = await fetch(`${this.baseUrl}/subaccount`, {
+        signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.secretKey}`,
@@ -188,6 +190,7 @@ export class PaystackService {
       };
 
       const res = await fetch(`${this.baseUrl}/transaction/initialize`, {
+        signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.secretKey}`,
@@ -247,6 +250,7 @@ export class PaystackService {
           headers: {
             Authorization: `Bearer ${this.secretKey}`,
           },
+          signal: AbortSignal.timeout(20_000),
         },
       );
 

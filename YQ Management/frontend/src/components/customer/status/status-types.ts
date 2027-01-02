@@ -1,5 +1,5 @@
 import { tr } from '@/lib/i18n';
-import { getBackendUrl } from '@/lib/api';
+import { ApiError, getBackendUrl } from '@/lib/api';
 
 export interface StepFormField {
   id?: string;
@@ -95,9 +95,10 @@ export async function fetchVisitStatus(accessToken: string) {
   });
 
   if (!res.ok) {
-    if (res.status === 404) throw new Error('Visit not found');
+    // With the status, so the page can tell a wrong link from a server that is away.
+    if (res.status === 404) throw new ApiError(404, 'Visit not found');
     const errBody = await res.json().catch(() => null);
-    throw new Error(errBody?.message || tr('Failed to fetch visit status'));
+    throw new ApiError(res.status, errBody?.message || tr('Failed to fetch visit status'));
   }
   return res.json();
 }

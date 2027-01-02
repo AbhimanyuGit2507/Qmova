@@ -29,6 +29,7 @@ import { toPng } from 'html-to-image';
 import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 import { downloadIcsCalendar } from '../../../../lib/calendarExport';
 import { CustomerPortalShell } from '../../../../components/customer/CustomerPortalShell';
+import { CouldNotLoad } from '../../../../components/customer/CouldNotLoad';
 import { PhoneLookupForm } from '../../../../components/customer/PhoneLookupForm';
 import { OtpVerifyForm } from '../../../../components/customer/OtpVerifyForm';
 import { RescheduleModal } from '../../../../components/customer/RescheduleModal';
@@ -379,6 +380,11 @@ export default function StatusPage() {
     },
   });
 
+  // The first look does not wait for the live stream, which may not come.
+  useEffect(() => {
+    if (isReady && activeTokens && !recoveryMode) void manualRefresh();
+  }, [isReady, activeTokens, recoveryMode, manualRefresh]);
+
   const handleRequestOtp = async (
     channelToSend: 'phone' | 'email',
     contactVal: string,
@@ -461,6 +467,15 @@ export default function StatusPage() {
   };
 
   const bookingHref = buildTenantPortalPath('/booking', router.asPath, subStr);
+
+  // Nothing was ever shown and the last try failed: say so, or this spins for ever.
+  if (isLoading && activeTokens && (connectionState === 'offline' || connectionState === 'reconnecting')) {
+    return (
+      <CustomerPortalShell tenant={tenant} title={tr('We could not load this page')} mode="compact" maxWidth="sm">
+        <CouldNotLoad onRetry={manualRefresh} busy={isRefreshing} />
+      </CustomerPortalShell>
+    );
+  }
 
   if (isLoading) {
     return (

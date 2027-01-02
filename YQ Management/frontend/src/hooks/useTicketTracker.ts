@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { fetchApi } from '../lib/api';
+import { tr } from '@/lib/i18n';
 
 export interface UseTicketTrackerOptions {
   /** The secret of the ticket link: it proves this phone may follow the ticket. */
@@ -253,7 +254,7 @@ export function useTicketTracker({
       if (permission !== 'granted') {
         setPushError(
           permission === 'denied'
-            ? 'Notifications are blocked in your browser settings.'
+            ? tr('Notifications are blocked in your browser settings.')
             : null,
         );
         setIsPushLoading(false);
@@ -267,7 +268,7 @@ export function useTicketTracker({
 
       const reg = await getReadyServiceWorker(4000);
       if (!reg) {
-        setPushError('Background alerts require a supported browser session.');
+        setPushError(tr('This browser cannot show alerts. Keep this page open instead.'));
         setIsPushLoading(false);
         return false;
       }
@@ -289,7 +290,7 @@ export function useTicketTracker({
       return true;
     } catch (err) {
       console.error('Failed to subscribe to Web Push:', err);
-      setPushError('Could not enable push alerts. Please try again.');
+      setPushError(tr('Alerts could not be turned on. Please try again.'));
       setIsPushLoading(false);
       return false;
     }

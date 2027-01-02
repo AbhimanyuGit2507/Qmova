@@ -12,6 +12,7 @@ export interface SelectProps {
   id?: string;
   name?: string;
   className?: string;
+  'aria-label'?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
   children?: React.ReactNode;

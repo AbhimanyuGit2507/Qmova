@@ -1,5 +1,5 @@
 import React from "react";
-import type { GetServerSideProps } from "next";
+import type { GetStaticProps } from "next";
 import SiteShell from "@/components/landing/SiteShell";
 import Hero from "@/components/landing/home/Hero";
 import Explainer from "@/components/landing/home/Explainer";
@@ -58,8 +58,8 @@ export default function LandingPage({ initialPlans }: LandingPageProps) {
   );
 }
 
-export const getServerSideProps: GetServerSideProps<
-  LandingPageProps
-> = async () => ({
+/** Kept ready and renewed every five minutes, so the page opens at once. */
+export const getStaticProps: GetStaticProps<LandingPageProps> = async () => ({
   props: { initialPlans: await loadPublicPlansForPage() },
+  revalidate: 300,
 });

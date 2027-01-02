@@ -272,6 +272,7 @@ export function StationShiftBar({
               variant="outline"
               size="sm"
               onClick={generateAiBrief}
+              aria-label="AI Brief"
               disabled={!activeVisit}
             >
               <Sparkles className="size-3.5 text-primary" aria-hidden />
@@ -282,6 +283,7 @@ export function StationShiftBar({
           {showQrScan && (
             <Link
               href="/dashboard/scan"
+              aria-label="Scan QR"
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-on-surface hover:bg-accent transition-colors"
             >
               <QrCode className="size-3.5" aria-hidden />
@@ -289,7 +291,7 @@ export function StationShiftBar({
             </Link>
           )}
 
-          <Button type="button" variant="outline" size="sm" onClick={() => refetchVisits()}>
+          <Button type="button" variant="outline" size="sm" aria-label="Refresh" onClick={() => refetchVisits()}>
             <RefreshCw className="size-3.5" aria-hidden />
             <span className="hidden sm:inline">Refresh</span>
           </Button>

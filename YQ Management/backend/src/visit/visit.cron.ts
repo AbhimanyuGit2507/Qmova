@@ -10,6 +10,8 @@ import { WaitTooLongEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { isStaleVisit, unattendedSince } from './end-of-day';
+import { UNDER_WAY } from './visit-lifecycle';
+import { LEFT_OPEN } from '../tenant-payments/pay-link';
 import {
   planLook,
   resolveTenantPortalBaseUrl,
@@ -392,6 +394,7 @@ export class VisitCron {
           where: {
             status: 'DEFERRED',
             deferredUntil: { lte: now },
+            visit: UNDER_WAY,
           },
         }),
       );
@@ -458,7 +461,7 @@ export class VisitCron {
           },
           data: {
             status: 'CANCELLED',
-            refundReason: 'Checkout abandoned by customer',
+            refundReason: LEFT_OPEN,
           },
         }),
       );

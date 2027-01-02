@@ -71,7 +71,7 @@ export const ScheduleWidget = () => {
     <div className={PANEL}>
       <div className="mb-3 flex shrink-0 items-center justify-between">
         <div>
-          <h3 className="text-headline-sm font-bold">Today&apos;s schedule</h3>
+          <h2 className="text-headline-sm font-bold">Today&apos;s schedule</h2>
           <p className="text-body-sm text-on-surface-variant">
             {formatBranchDate(now, locationZone(allowedLocations, null, activeLocationId), {
               weekday: 'short',

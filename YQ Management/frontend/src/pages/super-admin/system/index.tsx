@@ -301,6 +301,7 @@ export default function SuperAdminSystemHubPage() {
                       <p className="text-xs text-on-surface-variant">{svc.desc}</p>
                     </div>
                     <Switch
+                      aria-label={svc.name}
                       checked={enabled}
                       onCheckedChange={(checked) => toggleMutation.mutate({ service: svc.key, enabled: checked })}
                     />

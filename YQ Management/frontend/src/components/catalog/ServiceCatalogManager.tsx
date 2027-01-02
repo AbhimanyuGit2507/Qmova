@@ -346,6 +346,7 @@ export function ServiceCatalogManager({
             </h5>
             <button
               type="button"
+              aria-label="Close"
               onClick={() => setIsImportModalOpen(false)}
               className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
             >
@@ -409,6 +410,7 @@ export function ServiceCatalogManager({
             </h5>
             <button
               type="button"
+              aria-label="Close"
               onClick={() => setIsAddingItem(false)}
               className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
             >
@@ -587,6 +589,7 @@ export function ServiceCatalogManager({
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setEditingItem(null)}
                 className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
               >

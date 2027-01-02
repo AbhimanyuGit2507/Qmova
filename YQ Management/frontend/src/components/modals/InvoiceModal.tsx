@@ -40,12 +40,12 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
 
   const issuer = invoice ? invoiceIssuer(invoice) : null;
 
-  const handleDownloadPdf = () => {
-    if (!downloadInvoicePdf(invoice)) toast.error('The PDF could not be made. Please try again.');
+  const handleDownloadPdf = async () => {
+    if (!(await downloadInvoicePdf(invoice))) toast.error('The PDF could not be made. Please try again.');
   };
 
-  const handlePrint = () => {
-    if (!printInvoice(invoice)) toast.error('Your browser blocked the print window. Download the PDF instead.');
+  const handlePrint = async () => {
+    if (!(await printInvoice(invoice))) toast.error('Your browser blocked the print window. Download the PDF instead.');
   };
 
   return (

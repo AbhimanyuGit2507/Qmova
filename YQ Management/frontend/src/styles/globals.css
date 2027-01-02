@@ -331,6 +331,13 @@ body {
   }
 }
 
+/* Below 16px an iPhone zooms the whole page when somebody starts to type. */
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(.text-xs, .text-sm, .text-body-sm, .text-body-md) {
+    font-size: 16px;
+  }
+}
+
 /* Custom Utilities for Landing Page */
 @layer utilities {
   .animate-blob {

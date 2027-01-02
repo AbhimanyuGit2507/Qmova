@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import type { GetServerSideProps } from 'next';
+import type { GetStaticPaths, GetStaticProps } from 'next';
 import { format } from 'date-fns';
 import { ArrowLeft } from 'lucide-react';
 import SiteShell from '@/components/landing/SiteShell';
@@ -114,15 +114,18 @@ export default function BlogPostPage({ blog }: { blog: Post }) {
   );
 }
 
-export const getServerSideProps: GetServerSideProps<{ blog: Post }> = async ({ params }) => {
+export const getStaticPaths: GetStaticPaths = () => ({
+  paths: BLOG_POSTS.map(({ slug }) => ({ params: { slug } })),
+  fallback: 'blocking',
+});
+
+export const getStaticProps: GetStaticProps<{ blog: Post }> = async ({ params }) => {
   const slug = String(params?.slug ?? '');
   const own = BLOG_POSTS.find((p) => p.slug === slug);
   if (own) return { props: { blog: own } };
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/public/blogs/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return { notFound: true };
-    return { props: { blog: (await res.json()) as Post } };
-  } catch {
-    return { notFound: true };
-  }
+  // When the server does not answer this throws, and visitors keep the copy from before.
+  const res = await fetch(`${getApiBaseUrl()}/public/blogs/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(4000) });
+  if (res.status === 404) return { notFound: true, revalidate: 60 };
+  if (!res.ok) throw new Error(`The blog answered ${res.status}`);
+  return { props: { blog: (await res.json()) as Post }, revalidate: 300 };
 };

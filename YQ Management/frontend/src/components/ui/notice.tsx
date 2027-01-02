@@ -20,7 +20,7 @@ export function Notice({ tone = 'info', title, icon, action, className, children
       {icon && <span className="mt-0.5 shrink-0 [&_svg]:size-4">{icon}</span>}
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold">{title}</p>}
-        {children && <div className={cn(title ? 'mt-0.5' : undefined, 'opacity-90')}>{children}</div>}
+        {children && <div className={cn(title && 'mt-0.5')}>{children}</div>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

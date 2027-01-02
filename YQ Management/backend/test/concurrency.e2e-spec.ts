@@ -64,7 +64,7 @@ maybe('concurrency (real DB, pool=5)', () => {
 
   afterAll(async () => {
     await app?.close();
-  });
+  }, 30_000);
 
   it('C1: 50 bookings for one slot never return 5xx', async () => {
     const res = await fire(50, (i) =>

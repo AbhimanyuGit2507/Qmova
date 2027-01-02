@@ -53,6 +53,8 @@ import {
 import { cn } from '../../../lib/utils';
 import { downloadFile } from '@/lib/download';
 import { useLocation } from '../../../components/LocationContext';
+import { fromBranchWall } from '@/lib/branch-time';
+import { useListZone } from '@/hooks/useBranchZone';
 import { useRouter } from 'next/router';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -132,15 +134,15 @@ export default function RecordsPage() {
       ? 'all'
       : 'custom';
 
+  const tz = useListZone(selectedLocationId);
   const effectiveEndDate = endDate || startDate;
   const customRangeParam =
     timeRange === 'Custom' && startDate && effectiveEndDate
-      ? `&startDate=${startDate.toISOString()}&endDate=${effectiveEndDate.toISOString()}`
+      ? `&startDate=${fromBranchWall(startDate, tz).toISOString()}&endDate=${fromBranchWall(effectiveEndDate, tz).toISOString()}`
       : '';
 
   const locParam = selectedLocationId && selectedLocationId !== 'all' ? `&locationId=${selectedLocationId}` : '';
   const svcParam = selectedServiceId && selectedServiceId !== 'all' ? `&serviceId=${selectedServiceId}` : '';
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   // Pass rating filter to server when in reviews view or when explicit star filter is set
   const ratingQueryParam =

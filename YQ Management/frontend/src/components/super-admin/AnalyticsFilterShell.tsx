@@ -187,7 +187,7 @@ export function AnalyticsFilterShell({
           </div>
 
           {onRefresh && (
-            <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching}>
+            <Button variant="outline" size="sm" aria-label="Refresh" onClick={onRefresh} disabled={isFetching}>
               <RefreshCw className={cn('size-3.5', isFetching && 'animate-spin')} />
             </Button>
           )}
@@ -216,6 +216,7 @@ export function AnalyticsFilterShell({
 
         <div className="w-[125px]">
           <Select
+            aria-label="Group by"
             value={filters.granularity}
             onValueChange={(v) => updateFilters({ granularity: v as 'day' | 'week' | 'month' })}
           >
@@ -227,6 +228,7 @@ export function AnalyticsFilterShell({
 
         <div className="min-w-[180px] flex-1 max-w-[230px]">
           <Select
+            aria-label="Industry"
             value={filters.industry}
             onValueChange={(v) => updateFilters({ industry: v || 'all' })}
           >
@@ -241,6 +243,7 @@ export function AnalyticsFilterShell({
 
         <div className="min-w-[180px] flex-1 max-w-[230px]">
           <Select
+            aria-label="Kind of business"
             value={filters.subIndustry}
             onValueChange={(v) => updateFilters({ subIndustry: v || 'all' })}
           >
@@ -255,6 +258,7 @@ export function AnalyticsFilterShell({
 
         <div className="min-w-[150px] max-w-[200px]">
           <Select
+            aria-label="Country"
             value={filters.country}
             onValueChange={(v) => updateFilters({ country: v || 'ALL' })}
           >

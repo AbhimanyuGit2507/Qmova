@@ -81,9 +81,9 @@ export default function LandingFooter() {
 
             {FOOTER_COLUMNS.map((col) => (
               <div key={col.title}>
-                <h3 className="text-[14px] font-semibold text-white mb-4">
+                <h2 className="text-[14px] font-semibold text-white mb-4">
                   {col.title}
-                </h3>
+                </h2>
                 <ul className="list-none flex flex-col gap-3">
                   {col.links.map((l) => (
                     <li key={l.href}>

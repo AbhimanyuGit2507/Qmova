@@ -183,7 +183,7 @@ describe('BookingRulesHooksService.reconcileRecentlyClosed', () => {
     prisma.cancellationPolicy.findMany.mockResolvedValue([{ tenantId: 't1' }]);
     prisma.waitlistEntry.findMany.mockResolvedValue([{ tenantId: 't1' }]);
     prisma.appointment.findMany.mockResolvedValue([
-      { ...appt(), updatedAt: hoursBefore(1) },
+      { ...appt(), updatedAt: hoursBefore(1), visits: [] },
     ]);
     const acted = await hooks.reconcileRecentlyClosed(new Date());
     expect(acted).toBe(1);

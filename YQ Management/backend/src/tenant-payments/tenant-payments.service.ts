@@ -37,7 +37,8 @@ import { formatMoney } from '../utils/money';
 import { ticketUrl } from '../utils/portal-url';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
-import { payLink, paymentFor, REPLACED } from './pay-link';
+import { dayRange } from '../common/day-range';
+import { LEFT_OPEN, payLink, paymentFor, REPLACED } from './pay-link';
 import { BranchScopedUser, scopeWhere } from '../membership/branch-scope.util';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
@@ -826,7 +827,8 @@ export class TenantPaymentsService {
       !supersededBy &&
       (payment.status === 'PENDING' ||
         payment.status === 'FAILED' ||
-        (payment.status === 'CANCELLED' && payment.refundReason === REPLACED));
+        (payment.status === 'CANCELLED' &&
+          [REPLACED, LEFT_OPEN].includes(payment.refundReason ?? '')));
     const bill =
       open && visit && !payment.visitStepId ? billOf(visit) : undefined;
     const paidSince =
@@ -1085,6 +1087,8 @@ export class TenantPaymentsService {
           {
             outcome: 'SUCCESS',
             staffNotes: 'Payment succeeded',
+            // This stage is paid for; what else is owed is asked for later.
+            allowUnpaid: true,
           },
         );
       }
@@ -1614,6 +1618,7 @@ export class TenantPaymentsService {
       status?: string;
       method?: string;
       timeframe?: string;
+      tz?: string;
       startDate?: string;
       endDate?: string;
       search?: string;
@@ -1675,30 +1680,8 @@ export class TenantPaymentsService {
     }
 
     // Date range filter
-    if (query.startDate || query.endDate) {
-      where.createdAt = {};
-      if (query.startDate) where.createdAt.gte = new Date(query.startDate);
-      if (query.endDate) where.createdAt.lte = new Date(query.endDate);
-    } else if (query.timeframe && query.timeframe !== 'all') {
-      const now = new Date();
-      if (query.timeframe === 'today') {
-        const start = new Date(
-          now.getFullYear(),
-          now.getMonth(),
-          now.getDate(),
-        );
-        where.createdAt = { gte: start };
-      } else if (query.timeframe === '7d' || query.timeframe === 'week') {
-        const past = new Date(now.getTime() - 7 * 86400000);
-        where.createdAt = { gte: past };
-      } else if (query.timeframe === '30d' || query.timeframe === 'month') {
-        const past = new Date(now.getTime() - 30 * 86400000);
-        where.createdAt = { gte: past };
-      } else if (query.timeframe === 'year') {
-        const past = new Date(now.getTime() - 365 * 86400000);
-        where.createdAt = { gte: past };
-      }
-    }
+    const { start, end } = dayRange(query, query.tz);
+    if (start) where.createdAt = { gte: start, ...(end && { lte: end }) };
 
     // Search filter across customer name, phone, email, description, stripe intent, receipt
     if (query.search && query.search.trim()) {

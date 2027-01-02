@@ -381,7 +381,7 @@ export class SuperAdminController {
         backendPublicUrl:
           process.env.BACKEND_PUBLIC_URL || process.env.APP_URL || 'Not set',
         webhookSecret: process.env.WEBHOOK_SECRET ? 'Configured' : 'Not set',
-        model: 'Per-tenant instances (tenant_{id})',
+        model: 'One connection per business',
       },
       payments: {
         provider: 'Multi-Provider (Ozow ZA + Stripe Global Recurring)',

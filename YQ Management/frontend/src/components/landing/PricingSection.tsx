@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { PLAN_FEATURE_CATALOG } from "@yq/shared";
-import { detectCountryCode } from "@/lib/country-codes";
 import { LANDING_SPRING } from "@/config/qmova-landing-assets";
 import {
   BackendPublicPlan,
@@ -118,7 +117,9 @@ export default function PricingSection({
       return () => window.clearTimeout(id);
     }
     let live = true;
-    detectCountryCode()
+    // The list of countries is large, so it is fetched after the page shows.
+    import("@/lib/country-codes")
+      .then((m) => m.detectCountryCode())
       .then((c) => {
         const want = mapCountryToCurrency(c?.country);
         if (live && currencies.includes(want)) setCurrency(want);

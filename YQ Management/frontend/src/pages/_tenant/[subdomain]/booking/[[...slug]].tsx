@@ -33,6 +33,7 @@ import { taxLabel } from '../../../../lib/tax-label';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
+import { CouldNotLoadPage } from '@/components/customer/CouldNotLoad';
 import { countryForZone, detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 import { useSlotAvailability } from '@/hooks/useSlotAvailability';
 import type { BookingService as Service, BookingQueue as Queue } from '../../../../components/booking/types';
@@ -50,7 +51,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
   try {
     const tenantRes = await ssrFetch(context.req, `/tenant/public/${subdomain}`);
-    if (!tenantRes.ok) return tenantRes.status === 404 ? { notFound: true } : { props: { tenant: null, services: [], queues: [], error: tr('Unable to load.') } };
+    if (!tenantRes.ok) return tenantRes.status === 404 ? { notFound: true } : { props: { tenant: null, services: [], queues: [], error: 'unreachable' } };
     const tenant = await tenantRes.json();
 
     const [servicesRes, queuesRes] = await Promise.all([
@@ -58,7 +59,9 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       ssrFetch(context.req, `/queue/public/tenant/${tenant.id}`),
     ]);
 
-    const servicesRaw: Service[] = servicesRes.ok ? await servicesRes.json() : [];
+    // An empty list would read as "nothing to book here".
+    if (!servicesRes.ok) throw new Error(`The services answered ${servicesRes.status}`);
+    const servicesRaw: Service[] = await servicesRes.json();
     const services: Service[] = servicesRaw.filter(
       (s: AnyFixMe) => !s.isArchived && s.name !== 'Archived Services' && !s.name?.toLowerCase()?.includes('archived services')
     );
@@ -68,7 +71,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 
     return { props: { tenant, services, queues, ipCountry } };
   } catch {
-    return { props: { tenant: null, services: [], queues: [], error: tr('Unable to load.'), ipCountry: null } };
+    return { props: { tenant: null, services: [], queues: [], error: 'unreachable', ipCountry: null } };
   }
 };
 
@@ -636,13 +639,36 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
           keepalive: true,
         }).catch(() => {});
       }
+      // That booking is given up. Whoever comes back finds their choices at the
+      // last step, not a payment for a cancelled booking.
+      try {
+        const key = `booking_state_${tenant?.id}`;
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+        if (saved) {
+          sessionStorage.setItem(
+            key,
+            JSON.stringify({ ...saved, step: 4, createdVisits: [], idempotencyKey: generateIdempotencyKey() }),
+          );
+        }
+      } catch {
+        // Without storage there is nothing to come back to.
+      }
+    };
+    // The browser can also bring the page back exactly as it was left.
+    const handleReturn = (e: PageTransitionEvent) => {
+      if (!e.persisted || isNavigatingToStatusRef.current || isRedirectingToGatewayRef.current) return;
+      resetIdempotencyKey();
+      setCreatedVisits([]);
+      setStep(4);
     };
 
+    window.addEventListener('pageshow', handleReturn);
     window.addEventListener('pagehide', handleUnload);
     return () => {
+      window.removeEventListener('pageshow', handleReturn);
       window.removeEventListener('pagehide', handleUnload);
     };
-  }, [step, createdVisits, baseUrl, idempotencyKey]);
+  }, [step, createdVisits, baseUrl, idempotencyKey, tenant?.id, generateIdempotencyKey, resetIdempotencyKey]);
 
   const toggleService = (id: string) => {
     setSelectedServiceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -953,6 +979,9 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         return;
       }
 
+      // Only now: after a failure the choices have to survive a reload.
+      if (tenant?.id) sessionStorage.removeItem(`booking_state_${tenant.id}`);
+      sessionStorage.removeItem('bookingState');
       redirectToStatus(data);
     } catch (err: AnyFixMe) {
       const msg = String(err?.message || '');
@@ -998,10 +1027,6 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       setLoading(false);
     }
     // Loading stays true on success to wait for router.push
-    if (typeof window !== 'undefined') {
-      if (tenant?.id) sessionStorage.removeItem(`booking_state_${tenant.id}`);
-      sessionStorage.removeItem('bookingState');
-    }
   };
 
   const selectedLocationObj = tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId);
@@ -1137,12 +1162,14 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     );
   }
 
-  if (error || !tenant || regionBlocked) {
+  if (error) return <CouldNotLoadPage />;
+
+  if (!tenant || regionBlocked) {
     return (
       <CustomerPortalShell tenant={tenant} title={tr('Booking Unavailable')} mode="minimal" maxWidth="sm">
         <div className="bg-card border border-border rounded-xl p-8 max-w-sm w-full text-center shadow-sm">
           <h1 className="text-xl font-bold mb-2 text-on-surface">{tr('Unavailable')}</h1>
-          <p className="text-on-surface-variant">{regionBlocked ? tr('Bookings are not currently available in your region.') : (error || tr('This portal is unavailable.'))}</p>
+          <p className="text-on-surface-variant">{regionBlocked ? tr('Bookings are not currently available in your region.') : tr('This portal is unavailable.')}</p>
         </div>
       </CustomerPortalShell>
     );

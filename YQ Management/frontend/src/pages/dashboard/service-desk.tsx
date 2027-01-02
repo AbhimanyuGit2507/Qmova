@@ -18,6 +18,8 @@ import { useSocket } from '../../components/SocketProvider';
 import { useUI } from '../../components/UIContext';
 import { VisitSheet, useVisitActions } from '../../components/visit-sheet';
 import { useMediaQuery } from '../../components/visit-sheet/useMediaQuery';
+import { daySpan, toBranchWall } from '@/lib/branch-time';
+import { useListZone } from '@/hooks/useBranchZone';
 import { useNow } from '../../components/visit-sheet/useNow';
 import { BoardColumns, type BoardColumn } from '../../components/live-board/BoardColumns';
 import { ListView } from '../../components/live-board/ListView';
@@ -96,7 +98,7 @@ export default function LiveBoard() {
   const { isSidebarCollapsed, setSidebarCollapsed } = useUI();
   const { socket } = useSocket();
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  useNow(30_000); // keeps waiting times on the cards fresh
+  const now = useNow(30_000); // keeps waiting times on the cards fresh
 
   // ── URL state: view, service filter, list column ──
   const view: BoardView = (['flow', 'stage', 'list'] as const).find((v) => v === one(router.query.view)) ?? 'flow';
@@ -140,7 +142,7 @@ export default function LiveBoard() {
 
   // ── Data ──
   const locId = activeLocationId && activeLocationId !== 'all' ? activeLocationId : null;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = useListZone(locId);
   const branchKey = locId ?? 'all';
   const {
     data: visitsRes,
@@ -154,6 +156,8 @@ export default function LiveBoard() {
     queryFn: () =>
       fetchApi(`/visits?scope=today&limit=500${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`),
     what: 'the queue',
+    // Changes come live. This is for the one that got lost on the way.
+    refetchInterval: 60_000,
     device: {
       name: `desk.visits.${branchKey}`,
       toDevice: (res) => ({ data: boardVisits(Array.isArray(res) ? res : res?.data), meta: { total: res?.meta?.total } }),
@@ -177,13 +181,9 @@ export default function LiveBoard() {
   );
   const visitTotal: number = boardRes?.meta?.total ?? visits.length;
 
-  const [dayRange] = useState(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setHours(23, 59, 59, 999);
-    return { start: start.toISOString(), end: end.toISOString() };
-  });
+  // Worked out again on every draw, so a board left open overnight shows the new day.
+  const span = daySpan(toBranchWall(now, tz), [tz]);
+  const dayRange = { start: span.start.toISOString(), end: span.end.toISOString() };
   const { data: schedule } = useBoardQuery({
     queryKey: ['schedule-view', 'board', activeLocationId, dayRange.start],
     queryFn: () =>
@@ -407,6 +407,7 @@ export default function LiveBoard() {
 
       <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-canvas">
         <div className="flex min-w-0 flex-1 flex-col">
+          <h1 className="sr-only">Service desk</h1>
           {/* Control bar */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2.5">
             <div className="relative min-w-0 flex-1 basis-40 sm:max-w-64">

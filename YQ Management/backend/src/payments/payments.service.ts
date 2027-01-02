@@ -185,6 +185,7 @@ export class PaymentsService {
     let directCheckoutUrl = 'https://pay.ozow.com/';
     try {
       const ozowRes = await fetch('https://api.ozow.com/postpaymentrequest', {
+        signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: {
           ApiKey: this.apiKey,
@@ -285,6 +286,7 @@ export class PaymentsService {
     let directCheckoutUrl = 'https://pay.ozow.com/';
     try {
       const ozowRes = await fetch('https://api.ozow.com/postpaymentrequest', {
+        signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: {
           ApiKey: this.apiKey,

@@ -1096,6 +1096,8 @@ model Appointment {
   @@index([serviceId])
   @@index([scheduledStart])
   @@index([googleEventId])
+  @@index([staffId, scheduledStart])
+  @@index([tenantId, updatedAt])
 }
 
 model Visit {
@@ -1175,6 +1177,10 @@ model Visit {
   @@index([flowId])
   @@index([serviceId, scheduledTime])
   @@index([tenantId, scheduledTime])
+  @@index([appointmentId])
+  @@index([assignedStaffId, scheduledTime])
+  @@index([queueId, currentState, completedAt])
+  @@index([serviceId, completedAt])
 }
 
 model VisitRecord {
@@ -1519,6 +1525,8 @@ model VisitStep {
   @@index([tenantId])
   @@index([status])
   @@index([templateStepId])
+  @@index([status, deferredUntil])
+  @@index([status, expiresAt])
 }
 
 model VisitStepEvent {
@@ -1634,6 +1642,8 @@ model BookingPayment {
   @@index([visitId])
   @@index([stripePaymentIntentId])
   @@index([paystackReference])
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
 }
 
 /// Buyer details a workspace wants printed on the invoices Qmova sends it.

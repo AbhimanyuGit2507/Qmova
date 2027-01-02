@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { VisitState } from '@prisma/client';
+import type { Prisma, VisitState } from '@prisma/client';
 
 /**
  * One place that says which visit state changes are allowed.
@@ -33,6 +33,26 @@ const ALL: VisitState[] = [
   'TRANSFERRED',
   'PENDING_PAYMENT',
 ];
+
+/**
+ * Visits whose stages may move by the clock: the customer is here, or comes
+ * back for a later stage. Not one that is over, and not a booking whose day
+ * is still to come.
+ */
+export const UNDER_WAY = {
+  currentState: {
+    notIn: [
+      'CREATED',
+      'SCHEDULED',
+      'PENDING_PAYMENT',
+      'COMPLETED',
+      'CANCELLED',
+      'NO_SHOW',
+      'MISSED',
+      'ABANDONED',
+    ],
+  },
+} satisfies Prisma.VisitWhereInput;
 
 const except = (...states: VisitState[]) =>
   ALL.filter((s) => !states.includes(s));

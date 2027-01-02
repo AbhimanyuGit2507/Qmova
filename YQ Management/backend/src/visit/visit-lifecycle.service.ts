@@ -896,6 +896,16 @@ export class VisitLifecycleService {
         },
         include: { customer: true, queue: true, service: true, location: true },
       });
+      // The Schedule, the no-show fee and the waitlist go by the booking.
+      if (visit.appointmentId) {
+        await tx.appointment.updateMany({
+          where: {
+            id: visit.appointmentId,
+            status: { notIn: ['REJECTED', 'CANCELLED', 'COMPLETED'] },
+          },
+          data: { status: 'NO_SHOW' },
+        });
+      }
 
       await tx.outboxEvent.create({
         data: {

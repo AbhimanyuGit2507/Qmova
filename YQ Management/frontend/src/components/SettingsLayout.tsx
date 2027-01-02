@@ -94,6 +94,10 @@ export default function SettingsLayout({
           .find((i) => isSettingsItemActive(i, effectivePath, effectiveTab))?.label || 'Settings'
       : pageTitle;
 
+  // For screen readers: the visible title sits in the bar above. Some pages have their own.
+  const ownTitle = /^\/dashboard\/settings(\/lines(\/\[id\])?|\/branch)?$/.test(router.pathname);
+  const title = !ownTitle && <h1 className="sr-only">{displayTitle}</h1>;
+
   const filteredGroups = useMemo(() => {
     const q = navFilter.trim().toLowerCase();
     if (!q) return groups;
@@ -223,7 +227,10 @@ export default function SettingsLayout({
             {headerAction && (
               <div className="mb-4 flex items-center justify-end">{headerAction}</div>
             )}
-            <div className="w-full">{children}</div>
+            <div className="w-full">
+              {title}
+              {children}
+            </div>
           </div>
         </div>
       ) : (
@@ -231,7 +238,10 @@ export default function SettingsLayout({
           {headerAction && (
             <div className="mb-4 flex items-center justify-end">{headerAction}</div>
           )}
-          <div className="w-full">{children}</div>
+          <div className="w-full">
+            {title}
+            {children}
+          </div>
         </div>
       )}
     </AdminLayout>

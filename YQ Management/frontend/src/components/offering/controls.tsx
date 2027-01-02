@@ -77,7 +77,7 @@ export function SectionHeading({
   return (
     <div className={cn('flex items-start justify-between gap-3', className)}>
       <div className="min-w-0">
-        <h4 className="text-sm font-semibold text-on-surface">{title}</h4>
+        <h2 className="text-sm font-semibold text-on-surface">{title}</h2>
         {description && <p className="mt-0.5 text-xs text-on-surface-variant">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

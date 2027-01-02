@@ -163,7 +163,7 @@ export default function CookieConsent() {
                   <button
                     type="button"
                     onClick={() => setShowModal(true)}
-                    className="font-semibold underline underline-offset-2 text-current hover:opacity-80 cursor-pointer"
+                    className="relative font-semibold underline underline-offset-2 text-current hover:opacity-80 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
                   >
                     View cookie details
                   </button>

@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import type { GetServerSideProps } from 'next';
+import type { GetStaticProps } from 'next';
 import SiteShell from '@/components/landing/SiteShell';
 import PricingSection from '@/components/landing/PricingSection';
 import { BackendPublicPlan, loadPublicPlansForPage } from '@/config/qmova-pricing';
@@ -79,6 +79,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
   );
 }
 
-export const getServerSideProps: GetServerSideProps = async () => ({
+export const getStaticProps: GetStaticProps = async () => ({
   props: { initialPlans: await loadPublicPlansForPage() },
+  revalidate: 300,
 });

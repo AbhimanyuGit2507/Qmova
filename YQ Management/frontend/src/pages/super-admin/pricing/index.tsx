@@ -286,7 +286,7 @@ export default function SuperAdminPricingPage() {
                     <div className="space-y-2">
                       {FEATURE_CATEGORIES.map((category) => (
                         <div key={category} className="space-y-1">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant/75">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
                             {category}
                           </p>
                           <div className="grid grid-cols-1 gap-1">
@@ -299,7 +299,7 @@ export default function SuperAdminPricingPage() {
                                   ) : (
                                     <X className="size-3.5 text-on-surface-variant/35 shrink-0" />
                                   )}
-                                  <span className={enabled ? 'text-on-surface' : 'text-on-surface-variant/55'}>
+                                  <span className={enabled ? 'text-on-surface' : 'text-on-surface-variant'}>
                                     {feat.label}
                                   </span>
                                 </div>
@@ -330,6 +330,7 @@ export default function SuperAdminPricingPage() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      aria-label={`Delete ${plan.name}`}
                       className="text-danger hover:bg-danger-soft"
                       onClick={() => setDeletePlanId(plan.id!)}
                     >

@@ -1,5 +1,4 @@
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import type jsPDF from 'jspdf';
 import { formatMinorCurrency } from './currency';
 
 export interface InvoiceData {
@@ -54,7 +53,9 @@ export function invoiceIssuer(invoice: Pick<InvoiceData, 'tenant' | 'totalTax' |
   };
 }
 
-function buildInvoice(invoice: InvoiceData): jsPDF {
+/** The PDF maker is large, so it is only fetched once somebody wants a PDF. */
+async function buildInvoice(invoice: InvoiceData): Promise<jsPDF> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -289,9 +290,9 @@ function buildInvoice(invoice: InvoiceData): jsPDF {
 const fileName = (invoice: InvoiceData) => `${invoiceIssuer(invoice).title.replace(/ /g, '-')}-${invoice.invoiceNumber || 'draft'}.pdf`;
 
 /** Saves the invoice as a PDF file. */
-export function downloadInvoicePdf(invoice: InvoiceData): boolean {
+export async function downloadInvoicePdf(invoice: InvoiceData): Promise<boolean> {
   try {
-    buildInvoice(invoice).save(fileName(invoice));
+    (await buildInvoice(invoice)).save(fileName(invoice));
     return true;
   } catch (err) {
     console.error('Failed to generate PDF:', err);
@@ -300,12 +301,17 @@ export function downloadInvoicePdf(invoice: InvoiceData): boolean {
 }
 
 /** Opens the same PDF in a new tab, ready to print. */
-export function printInvoice(invoice: InvoiceData): boolean {
+export async function printInvoice(invoice: InvoiceData): Promise<boolean> {
+  // Opened at the click itself, or the browser blocks it as a pop-up.
+  const tab = window.open('', '_blank');
+  if (!tab) return false;
   try {
-    const doc = buildInvoice(invoice);
+    const doc = await buildInvoice(invoice);
     doc.autoPrint();
-    return Boolean(window.open(doc.output('bloburl') as unknown as string, '_blank'));
+    tab.location.href = String(doc.output('bloburl'));
+    return true;
   } catch (err) {
+    tab.close();
     console.error('Failed to print invoice:', err);
     return false;
   }
