@@ -25,6 +25,8 @@ import {
 } from '../communication/visit-notification.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import type { OutboxEvent } from '@prisma/client';
+import { aFewAtOnce } from '../common/a-few-at-once';
 
 const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
   'VISIT_CREATED',
@@ -45,6 +47,9 @@ const RETRY_DELAYS_MS = [5_000, 30_000];
 /** How long a shutdown waits for the event in hand. Keep the drain time plus
  *  this well below SHUTDOWN_FORCE_EXIT_MS (see main.ts). */
 const SHUTDOWN_WAIT_MS = 5_000;
+const BUSINESSES_AT_ONCE = 8;
+/** An event taken this long ago and still not done goes back in the queue. */
+const STUCK_AFTER_MS = 5 * 60_000;
 
 /** Waiting, and not held back after a failed attempt. */
 const dueNow = () => ({
@@ -197,16 +202,26 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Recovers events stuck in PROCESSING state for more than 5 minutes. */
+  /** Gives back events that somebody took and never finished. */
   @Cron(CronExpression.EVERY_10_MINUTES)
   @SingleInstance('has.recoverStuckEvents', 580)
   async recoverStuckEvents() {
     try {
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+      const now = Date.now();
       const recovered = await withRlsBypass(this.prisma, (tx) =>
         tx.outboxEvent.updateMany({
-          where: { status: 'PROCESSING', createdAt: { lt: fiveMinutesAgo } },
-          data: { status: 'PENDING' },
+          where: {
+            status: 'PROCESSING',
+            OR: [
+              { nextAttemptAt: { lt: new Date(now) } },
+              // Taken by the version before this one, which kept no time.
+              {
+                nextAttemptAt: null,
+                createdAt: { lt: new Date(now - STUCK_AFTER_MS) },
+              },
+            ],
+          },
+          data: { status: 'PENDING', nextAttemptAt: null },
         }),
       );
       if (recovered.count > 0) {
@@ -229,61 +244,79 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
         }),
       );
 
+      // Businesses next to each other, the events of one in the order they came.
+      const turns = new Map<unknown, OutboxEvent[]>();
       for (const event of events) {
-        // Closing: the rest stays PENDING for another instance or the next start.
-        if (this.stopped) break;
-        // Atomic claim — prevents duplicate processing across multiple nodes
-        const claimed = await withRlsBypass(this.prisma, (tx) =>
-          tx.outboxEvent.updateMany({
-            where: { id: event.id, ...dueNow() },
-            data: { status: 'PROCESSING' },
-          }),
-        );
-        if (claimed.count === 0) continue; // Another instance claimed it first
-
-        const payloadObj =
-          event.payload && typeof event.payload === 'object'
-            ? (event.payload as Record<string, unknown>)
-            : {};
-
-        try {
-          await this.handleEvent(event.type, payloadObj);
-          await withRlsBypass(this.prisma, (tx) =>
-            tx.outboxEvent.update({
-              where: { id: event.id },
-              data: { status: 'COMPLETED', processedAt: new Date() },
-            }),
-          );
-        } catch (err: any) {
-          this.logger.error(
-            `Failed to process outbox event ${event.id}`,
-            err.stack,
-          );
-          const attempts =
-            typeof payloadObj._attempts === 'number' ? payloadObj._attempts : 0;
-          // A failure while closing is most likely our own closed queue, so it
-          // does not count and another instance may take the event at once.
-          const nextAttempts = this.stopped ? attempts : attempts + 1;
-          const exhausted = nextAttempts >= MAX_ATTEMPTS;
-          const nextAttemptAt =
-            this.stopped || exhausted
-              ? null
-              : new Date(Date.now() + RETRY_DELAYS_MS[nextAttempts - 1]);
-          await withRlsBypass(this.prisma, (tx) =>
-            tx.outboxEvent.update({
-              where: { id: event.id },
-              data: {
-                status: exhausted ? 'FAILED' : 'PENDING',
-                payload: { ...payloadObj, _attempts: nextAttempts } as any,
-                error: err.message || 'Unknown error',
-                nextAttemptAt,
-              },
-            }),
-          );
-        }
+        const { tenantId } = event.payload as { tenantId?: unknown };
+        turns.set(tenantId, [...(turns.get(tenantId) ?? []), event]);
       }
+      await aFewAtOnce(
+        [...turns.values()],
+        BUSINESSES_AT_ONCE,
+        async (turn) => {
+          for (const event of turn) await this.processEvent(event);
+        },
+        (_, err) => this.logger.error('Error polling outbox', err),
+      );
     } catch (err) {
       this.logger.error('Error polling outbox', err);
+    }
+  }
+
+  private async processEvent(event: OutboxEvent) {
+    // Closing: the rest stays PENDING for another instance or the next start.
+    if (this.stopped) return;
+    // Atomic claim — prevents duplicate processing across multiple nodes
+    const claimed = await withRlsBypass(this.prisma, (tx) =>
+      tx.outboxEvent.updateMany({
+        where: { id: event.id, ...dueNow() },
+        data: {
+          status: 'PROCESSING',
+          nextAttemptAt: new Date(Date.now() + STUCK_AFTER_MS),
+        },
+      }),
+    );
+    if (claimed.count === 0) return; // Another instance claimed it first
+
+    const payloadObj =
+      event.payload && typeof event.payload === 'object'
+        ? (event.payload as Record<string, unknown>)
+        : {};
+
+    try {
+      await this.handleEvent(event.type, payloadObj);
+      await withRlsBypass(this.prisma, (tx) =>
+        tx.outboxEvent.update({
+          where: { id: event.id },
+          data: { status: 'COMPLETED', processedAt: new Date() },
+        }),
+      );
+    } catch (err: any) {
+      this.logger.error(
+        `Failed to process outbox event ${event.id}`,
+        err.stack,
+      );
+      const attempts =
+        typeof payloadObj._attempts === 'number' ? payloadObj._attempts : 0;
+      // A failure while closing is most likely our own closed queue, so it
+      // does not count and another instance may take the event at once.
+      const nextAttempts = this.stopped ? attempts : attempts + 1;
+      const exhausted = nextAttempts >= MAX_ATTEMPTS;
+      const nextAttemptAt =
+        this.stopped || exhausted
+          ? null
+          : new Date(Date.now() + RETRY_DELAYS_MS[nextAttempts - 1]);
+      await withRlsBypass(this.prisma, (tx) =>
+        tx.outboxEvent.update({
+          where: { id: event.id },
+          data: {
+            status: exhausted ? 'FAILED' : 'PENDING',
+            payload: { ...payloadObj, _attempts: nextAttempts } as any,
+            error: err.message || 'Unknown error',
+            nextAttemptAt,
+          },
+        }),
+      );
     }
   }
 

@@ -212,4 +212,30 @@ describe('OutboxProcessorService retries', () => {
     expect(rows.map((r) => r.status)).toEqual(['PENDING', 'COMPLETED']);
     await service.onModuleDestroy();
   });
+
+  it('a slow business does not hold up another, and keeps its own order', async () => {
+    const { service, rows, send, start } = setup(3);
+    rows[2].payload = { tenantId: 't2' };
+    let finish = () => {};
+    send.mockReturnValueOnce(new Promise<void>((done) => (finish = done)));
+    await start();
+    expect(rows.map((r) => r.status)).toEqual([
+      'PROCESSING',
+      'PENDING',
+      'COMPLETED',
+    ]);
+    finish();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(rows[1].status).toBe('COMPLETED');
+    await service.onModuleDestroy();
+  });
+
+  it("notes until when a taken event is somebody's", async () => {
+    const { service, rows, send, start } = setup(1);
+    send.mockReturnValueOnce(new Promise<void>(() => {}));
+    await start();
+    expect(rows[0].status).toBe('PROCESSING');
+    expect(rows[0].nextAttemptAt!.getTime()).toBe(Date.now() + 5 * 60_000);
+    void service.onModuleDestroy();
+  });
 });

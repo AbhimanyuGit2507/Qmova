@@ -1,6 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
+import { InOrder } from '../../../common/in-order';
 import {
   GOOGLE_CALENDAR_QUEUE,
   INBOUND_JOB,
@@ -12,9 +13,11 @@ import { GoogleCalendarOutboundService } from './google-calendar-outbound.servic
 import { GoogleCalendarInboundService } from './google-calendar-inbound.service';
 import { isPermanentGoogleError } from './google-calendar-errors';
 
-@Processor(GOOGLE_CALENDAR_QUEUE)
+/** Calendars next to each other; the changes of one booking or calendar in order. */
+@Processor(GOOGLE_CALENDAR_QUEUE, { concurrency: 5 })
 export class GoogleCalendarSyncProcessor extends WorkerHost {
   private readonly logger = new Logger(GoogleCalendarSyncProcessor.name);
+  private readonly perCalendar = new InOrder();
 
   constructor(
     private readonly outbound: GoogleCalendarOutboundService,
@@ -23,7 +26,15 @@ export class GoogleCalendarSyncProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<OutboundJobData | InboundJobData>): Promise<void> {
+  process(job: Job<OutboundJobData | InboundJobData>): Promise<void> {
+    const key =
+      'watchId' in job.data ? job.data.watchId : job.data.appointmentId;
+    return this.perCalendar.run(key, () => this.sync(job));
+  }
+
+  private async sync(
+    job: Job<OutboundJobData | InboundJobData>,
+  ): Promise<void> {
     try {
       if (job.name === OUTBOUND_JOB) {
         await this.outbound.process(job.data as OutboundJobData);

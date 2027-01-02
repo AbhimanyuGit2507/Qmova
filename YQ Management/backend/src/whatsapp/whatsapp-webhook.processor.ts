@@ -2,7 +2,8 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { WhatsappService } from './whatsapp.service';
-import { chatOf, InOrder } from './webhook-order';
+import { InOrder } from '../common/in-order';
+import { chatOf } from './webhook-order';
 
 // Several chats at once: a slow reply in one must not hold up everybody else.
 @Processor('whatsapp-webhooks', { concurrency: 10 })

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { aFewAtOnce } from '../common/a-few-at-once';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { decryptFields } from '../crypto/field-crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -312,12 +313,14 @@ export class MetaTemplateService {
         take: 200,
       }),
     );
-    for (const { tenantId } of tenants) {
-      await this.sync(tenantId, { submitMissing: false }).catch((err: Error) =>
+    await aFewAtOnce(
+      tenants,
+      5,
+      ({ tenantId }) => this.sync(tenantId, { submitMissing: false }),
+      ({ tenantId }, err) =>
         this.logger.warn(
           `Template refresh failed for tenant ${tenantId}: ${err.message}`,
         ),
-      );
-    }
+    );
   }
 }

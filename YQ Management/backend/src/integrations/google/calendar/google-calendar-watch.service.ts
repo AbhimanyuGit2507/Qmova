@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
+import type { GoogleCalendarWatch } from '@prisma/client';
+import { aFewAtOnce } from '../../../common/a-few-at-once';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { GoogleService } from '../google.service';
 import { GOOGLE_CALENDAR_CLIENT_FACTORY } from './google-calendar.client';
@@ -162,17 +164,20 @@ export class GoogleCalendarWatchService implements OnModuleInit {
       ...locations.map((l) => l.tenantId),
       ...watches.map((w) => w.tenantId),
     ]);
-    for (const tenantId of tenants) {
-      await this.reconcile(
-        tenantId,
-        locations.filter((l) => l.tenantId === tenantId),
-        watches.filter((w) => w.tenantId === tenantId),
-      ).catch((err) =>
+    await aFewAtOnce(
+      [...tenants],
+      5,
+      (tenantId) =>
+        this.reconcile(
+          tenantId,
+          locations.filter((l) => l.tenantId === tenantId),
+          watches.filter((w) => w.tenantId === tenantId),
+        ),
+      (tenantId, err) =>
         this.logger.error(
           `Reconcile failed for tenant ${tenantId}: ${err.message}`,
         ),
-      );
-    }
+    );
   }
 
   private async reconcile(
@@ -327,44 +332,51 @@ export class GoogleCalendarWatchService implements OnModuleInit {
     await this.reconcileAll();
 
     const watches = await this.prisma.googleCalendarWatch.findMany();
-    for (const watch of watches) {
-      try {
-        const expiring =
-          !watch.expiration ||
-          watch.expiration.getTime() - now.getTime() < RENEW_WINDOW_MS;
-        if (this.webhookUrl && (!watch.channelId || expiring)) {
-          await this.startChannel(watch);
-        }
-
-        let syncToken = watch.syncToken;
-        if (
-          syncToken &&
-          (!watch.lastFullSyncAt ||
-            now.getTime() - watch.lastFullSyncAt.getTime() > FULL_RESYNC_MS)
-        ) {
-          await this.prisma.googleCalendarWatch.update({
-            where: { id: watch.id },
-            data: { syncToken: null },
-          });
-          syncToken = null;
-        }
-
-        const pollEvery =
-          watch.channelId && this.webhookUrl
-            ? PUSH_SAFETY_POLL_MS
-            : NO_PUSH_POLL_MS;
-        const due =
-          !watch.lastSyncedAt ||
-          !syncToken ||
-          now.getTime() - watch.lastSyncedAt.getTime() > pollEvery;
-        if (due) await this.enqueueSync(watch.id);
-      } catch (err: any) {
-        await this.recordError(watch.id, err.message);
+    await aFewAtOnce(
+      watches,
+      5,
+      (watch) =>
+        this.lookAfter(watch, now).catch(async (err: Error) => {
+          await this.recordError(watch.id, err.message);
+          throw err;
+        }),
+      (watch, err) =>
         this.logger.warn(
           `Calendar watch ${watch.id} maintenance failed: ${err.message}`,
-        );
-      }
+        ),
+    );
+  }
+
+  private async lookAfter(watch: GoogleCalendarWatch, now: Date) {
+    const expiring =
+      !watch.expiration ||
+      watch.expiration.getTime() - now.getTime() < RENEW_WINDOW_MS;
+    if (this.webhookUrl && (!watch.channelId || expiring)) {
+      await this.startChannel(watch);
     }
+
+    let syncToken = watch.syncToken;
+    if (
+      syncToken &&
+      (!watch.lastFullSyncAt ||
+        now.getTime() - watch.lastFullSyncAt.getTime() > FULL_RESYNC_MS)
+    ) {
+      await this.prisma.googleCalendarWatch.update({
+        where: { id: watch.id },
+        data: { syncToken: null },
+      });
+      syncToken = null;
+    }
+
+    const pollEvery =
+      watch.channelId && this.webhookUrl
+        ? PUSH_SAFETY_POLL_MS
+        : NO_PUSH_POLL_MS;
+    const due =
+      !watch.lastSyncedAt ||
+      !syncToken ||
+      now.getTime() - watch.lastSyncedAt.getTime() > pollEvery;
+    if (due) await this.enqueueSync(watch.id);
   }
 
   private async recordError(watchId: string, message: string) {

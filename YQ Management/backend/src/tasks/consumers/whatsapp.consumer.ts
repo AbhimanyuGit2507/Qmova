@@ -1,14 +1,17 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { InOrder } from '../../common/in-order';
 import {
   VisitNotificationService,
   VisitNotificationType,
 } from '../../communication/visit-notification.service';
 
-@Processor('queue_whatsapp')
+/** Many businesses at a time; the messages of one go out one by one, in order. */
+@Processor('queue_whatsapp', { concurrency: 20 })
 export class WhatsappConsumer extends WorkerHost {
   private readonly logger = new Logger(WhatsappConsumer.name);
+  private readonly perBusiness = new InOrder();
 
   constructor(
     private readonly visitNotificationService: VisitNotificationService,
@@ -16,7 +19,13 @@ export class WhatsappConsumer extends WorkerHost {
     super();
   }
 
-  async process(job: Job<any, any, string>): Promise<any> {
+  process(job: Job<any, any, string>): Promise<any> {
+    return this.perBusiness.run(String(job.data.payload?.tenantId), () =>
+      this.send(job),
+    );
+  }
+
+  private async send(job: Job<any, any, string>): Promise<void> {
     const { type, payload } = job.data;
 
     this.logger.debug(

@@ -9,7 +9,7 @@ import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
 import { PaystackService } from '../tenant-payments/paystack.service';
-import { PAYMENT_ABANDONED } from '../tenant-payments/confirm-paid-visit';
+import { giveUpOnPayment } from '../visit/close-visit';
 import { LEFT_OPEN } from '../tenant-payments/pay-link';
 import { UNDER_WAY } from '../visit/visit-lifecycle';
 
@@ -425,30 +425,7 @@ export class TasksService {
 
             // Confirmed abandoned: Cancel visit and payment records
             await this.prisma.$transaction(async (tx) => {
-              await tx.bookingPayment.updateMany({
-                where: { visitId: visit.id, status: 'PENDING' },
-                data: {
-                  status: 'CANCELLED',
-                  refundReason: LEFT_OPEN,
-                },
-              });
-              await tx.visit.updateMany({
-                where: { id: visit.id, currentState: 'PENDING_PAYMENT' },
-                data: {
-                  currentState: 'CANCELLED',
-                  cancelReason: PAYMENT_ABANDONED,
-                  completedAt: new Date(),
-                },
-              });
-              if (visit.appointmentId) {
-                await tx.appointment.updateMany({
-                  where: {
-                    id: visit.appointmentId,
-                    status: 'PENDING_VERIFICATION',
-                  },
-                  data: { status: 'CANCELLED' },
-                });
-              }
+              await giveUpOnPayment(tx, visit);
             });
             cleanedCount++;
           }
